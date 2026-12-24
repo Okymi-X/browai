@@ -1,0 +1,238 @@
+//! What may be opened, uploaded, saved and shown. Everything that crosses from the
+//! model or a web page into this machine is checked here.
+
+use anyhow::{Context, Result, bail};
+use std::path::{Component, Path, PathBuf};
+
+const SEARCH: &str = "https://duckduckgo.com/?q=";
+const SECRET_HEADERS: [&str; 6] = [
+    "authorization",
+    "cookie",
+    "proxy-authorization",
+    "set-cookie",
+    "x-api-key",
+    "x-csrf-token",
+];
+
+/// Turns what was typed into an address: a web address, a bare host, or search words.
+pub fn destination(typed: &str) -> Result<String> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        bail!("give an address or words to search for");
+    }
+    let lower = typed.to_ascii_lowercase();
+    if lower == "about:blank" || lower.starts_with("http://") || lower.starts_with("https://") {
+        return Ok(typed.to_owned());
+    }
+    if typed.contains(char::is_whitespace) {
+        return Ok(search(typed));
+    }
+    let host = host_part(&lower);
+    if is_local(host) {
+        return Ok(format!("http://{typed}"));
+    }
+    if let Some(scheme) = local_scheme(&lower) {
+        bail!("{scheme}: addresses are not allowed; only http and https open here");
+    }
+    if host.contains('.') && !host.starts_with('.') && !host.ends_with('.') {
+        return Ok(format!("https://{typed}"));
+    }
+    Ok(search(typed))
+}
+
+fn search(words: &str) -> String {
+    words.bytes().fold(SEARCH.to_owned(), |mut address, byte| {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            address.push(byte.into());
+        } else {
+            address.push_str(&format!("%{byte:02X}"));
+        }
+        address
+    })
+}
+
+fn host_part(address: &str) -> &str {
+    let host = address.split(['/', '?', '#']).next().unwrap_or(address);
+    match host.rsplit_once(':') {
+        Some((name, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => host,
+    }
+}
+
+fn is_local(host: &str) -> bool {
+    host == "localhost" || host == "[::1]" || host.parse::<std::net::Ipv4Addr>().is_ok()
+}
+
+/// The scheme of `address` when it has one, ignoring `host:port`.
+fn local_scheme(address: &str) -> Option<&str> {
+    let (scheme, rest) = address.split_once(':')?;
+    let is_port = rest.starts_with(|c: char| c.is_ascii_digit());
+    let is_scheme = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b));
+    (is_scheme && !is_port).then_some(scheme)
+}
+
+/// Whether a page may take a tab or frame to `address`.
+pub fn page_may_open(address: &str) -> bool {
+    let scheme = address.split(':').next().unwrap_or_default();
+    ["http", "https", "about", "blob", "data"]
+        .iter()
+        .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+}
+
+/// Resolves an upload path and checks it is a visible file inside an allowed folder.
+pub fn upload(path: &str, roots: &[PathBuf]) -> Result<PathBuf> {
+    let real = Path::new(path)
+        .canonicalize()
+        .with_context(|| format!("cannot open {path}"))?;
+    if !real.is_file() {
+        bail!("{path} is not a file");
+    }
+    let allowed = roots
+        .iter()
+        .filter_map(|root| root.canonicalize().ok())
+        .any(|root| {
+            real.strip_prefix(&root)
+                .is_ok_and(|inside| !is_hidden(inside))
+        });
+    if !allowed {
+        bail!(
+            "{path} is outside the allowed folders ({}) or is hidden. The person can allow a folder with --files",
+            roots
+                .iter()
+                .map(|r| r.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    Ok(real)
+}
+
+fn is_hidden(path: &Path) -> bool {
+    path.components().any(|part| match part {
+        Component::Normal(name) => name.to_string_lossy().starts_with('.'),
+        _ => false,
+    })
+}
+
+/// A free path in `folder` for a file name suggested by a website.
+pub fn save_path(folder: &Path, suggested: &str) -> PathBuf {
+    let name = safe_name(suggested);
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
+        _ => (name.as_str(), String::new()),
+    };
+    std::iter::once(folder.join(&name))
+        .chain((2..).map(|n| folder.join(format!("{stem}-{n}{extension}"))))
+        .find(|path| !path.exists())
+        .unwrap_or_else(|| folder.join(&name))
+}
+
+fn safe_name(suggested: &str) -> String {
+    let last = suggested.rsplit(['/', '\\']).next().unwrap_or_default();
+    let clean: String = last.chars().filter(|c| !c.is_control()).take(120).collect();
+    let clean = clean.trim_matches(['.', ' ']);
+    if clean.is_empty() {
+        "download".into()
+    } else {
+        clean.into()
+    }
+}
+
+pub fn is_secret_header(name: &str) -> bool {
+    SECRET_HEADERS
+        .iter()
+        .any(|secret| name.eq_ignore_ascii_case(secret))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn addresses_hosts_and_words() {
+        for (typed, expected) in [
+            ("https://a.test/x", "https://a.test/x"),
+            ("example.com/path?q=1", "https://example.com/path?q=1"),
+            ("localhost:3000/app", "http://localhost:3000/app"),
+            ("127.0.0.1:8080", "http://127.0.0.1:8080"),
+            ("example.com:8443", "https://example.com:8443"),
+            ("about:blank", "about:blank"),
+            ("rust", "https://duckduckgo.com/?q=rust"),
+            ("what is a&b", "https://duckduckgo.com/?q=what%20is%20a%26b"),
+        ] {
+            assert_eq!(destination(typed).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn local_schemes_are_refused() {
+        for bad in [
+            "file:///etc/passwd",
+            "FILE:/etc/passwd",
+            "javascript:alert(1)",
+            "webkit://gpu",
+            "",
+        ] {
+            assert!(destination(bad).is_err(), "{bad}");
+        }
+        assert!(!page_may_open("file:///etc/passwd"));
+        assert!(!page_may_open("mailto:a@b.test"));
+        assert!(page_may_open("HTTPS://a.test"));
+    }
+
+    #[test]
+    fn uploads_stay_inside_visible_allowed_folders() {
+        let base = std::env::temp_dir().join(format!("browai-policy-{}", std::process::id()));
+        let root = base.join("root");
+        fs::create_dir_all(root.join(".ssh")).unwrap();
+        for file in ["root/ok.txt", "root/.ssh/key", "outside.txt"] {
+            fs::write(base.join(file), "x").unwrap();
+        }
+        std::os::unix::fs::symlink(base.join("outside.txt"), root.join("link.txt")).unwrap();
+        let check = |path: &str| {
+            upload(
+                base.join(path).to_str().unwrap(),
+                std::slice::from_ref(&root),
+            )
+        };
+        assert!(check("root/ok.txt").is_ok());
+        for bad in [
+            "root/.ssh/key",
+            "outside.txt",
+            "root/link.txt",
+            "root/../outside.txt",
+            "root",
+            "root/none",
+        ] {
+            assert!(check(bad).is_err(), "{bad}");
+        }
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn download_names_cannot_leave_the_folder() {
+        let folder = Path::new("/nonexistent");
+        for (name, expected) in [
+            ("report.pdf", "report.pdf"),
+            ("../../.bashrc", "bashrc"),
+            ("a\\b\\c.exe", "c.exe"),
+            ("...", "download"),
+            ("", "download"),
+        ] {
+            assert_eq!(save_path(folder, name), folder.join(expected));
+        }
+    }
+
+    #[test]
+    fn an_existing_download_is_not_overwritten() {
+        let folder = std::env::temp_dir().join(format!("browai-save-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("a.txt"), "x").unwrap();
+        assert_eq!(save_path(&folder, "a.txt"), folder.join("a-2.txt"));
+        fs::remove_dir_all(folder).unwrap();
+    }
+}
