@@ -73,3 +73,35 @@
 - Depends: T-008
 - Acceptance: the page tests pass in the visible window; screenshots of light, dark, compact, split and phone states were inspected
 - Verification: 18 page scenarios pass hidden and in the visible window (Xvfb), 23 unit and 3 end-to-end tests pass, clippy clean; screenshots of light, dark, compact, split, phone, find, full screen, AI driving and hidden handoff inspected
+
+## T-010 Live vision: what changed, where, when and why
+- Status: todo
+- Type: feat
+- Branch: feat/T-010-live-vision
+- Depends: T-009
+- Acceptance: on the fixture site an action reports what it changed with place, time and cause; watching returns the moments as one image and stops at a change, when calm or at a text; nothing done by the person is reported
+- Verification: -
+
+## T-011 Settings the AI can see, change and remember, also per site
+- Status: todo
+- Type: feat
+- Branch: feat/T-011-settings
+- Depends: T-010
+- Acceptance: page tests cover reading the settings, language, own style, blocking, site permissions, and a site's settings surviving a restart; the proxy can only be set on the command line
+- Verification: -
+
+## T-012 Human checks with a standing permission of the person
+- Status: todo
+- Type: feat
+- Branch: feat/T-012-standing-permission
+- Depends: T-011
+- Acceptance: with the person's permission a check opens the window by itself and the action continues once the person passed it; without it nothing changes; the AI operates checks only on this machine's own pages and only when started for that
+- Verification: -
+
+## T-013 Installable package with launcher entry and icon
+- Status: todo
+- Type: chore
+- Branch: chore/T-013-package
+- Depends: T-012
+- Acceptance: makepkg builds a package whose binary, launcher entry and icon are valid
+- Verification: -

@@ -30,6 +30,9 @@ AI agents that browse through page dumps or headless scrapers miss what a person
 - R10 Tabs that last: pinned tabs, named spaces, split view, reopening, history and bookmarks, for the AI and the person.
 - R11 Formats: pages can be used as on a desktop, tablet or phone, upright or sideways, with touch.
 - R12 Human checks: they are recognised, automatic ones are waited for, and the others go to the person with control returning by itself.
+- R13 Live vision: the AI learns what changed on a page, where, when and why, and can watch it over time.
+- R14 Settings: the AI can see and change how pages are shown and loaded, for every site or one, and they are remembered.
+- R15 Standing permission: the person can allow human checks to be brought to them without being asked each time. Passing them stays with the person, because the check is the site's to waive, not theirs.
 
 ## Acceptance criteria
 - An MCP client completes a flow covering R1 to R5 against the local fixture site in the automated tests.
