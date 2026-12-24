@@ -9,9 +9,9 @@
 - Verification: `cargo test` -> 13 passed; `cargo clippy --all-targets -- -D warnings` -> clean (2026-12-24)
 
 ## T-002 WebKit tabs and perception: marks, screenshots, reading, search
-- Status: todo
+- Status: doing
 - Type: feat
-- Branch: -
+- Branch: feat/T-002-perception
 - Depends: T-001
 - Acceptance: on the fixture site, marks cover shadow DOM and cross-origin frames, exclude covered elements, and refs stay stable between looks
 - Verification: -
