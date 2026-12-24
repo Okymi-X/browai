@@ -148,7 +148,7 @@ pub fn key(view: &WebView, key: Key, pressed: bool, state: ModifierType) -> Resu
 }
 
 /// Names the model may use, and what GDK calls them.
-const NAMED_KEYS: [(&str, &str); 26] = [
+const NAMED_KEYS: [(&str, &str); 28] = [
     ("enter", "Return"),
     ("return", "Return"),
     ("esc", "Escape"),
@@ -172,9 +172,11 @@ const NAMED_KEYS: [(&str, &str); 26] = [
     ("pagedown", "Page_Down"),
     ("insert", "Insert"),
     ("ctrl", "Control_L"),
+    ("control", "Control_L"),
     ("shift", "Shift_L"),
     ("alt", "Alt_L"),
     ("meta", "Super_L"),
+    ("super", "Super_L"),
 ];
 
 impl Key {
