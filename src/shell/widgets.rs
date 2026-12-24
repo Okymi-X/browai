@@ -1,6 +1,7 @@
 //! Small pieces the parts of the window share.
 
 use gtk::cairo::{Context, Format, ImageSurface, Surface};
+use gtk::gdk::RGBA;
 use gtk::prelude::*;
 
 pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
@@ -24,6 +25,12 @@ pub fn set_class(widget: &impl IsA<gtk::Widget>, class: &str, on: bool) {
     } else {
         style.remove_class(class);
     }
+}
+
+/// One of the colours defined for the window.
+pub fn color(widget: &impl IsA<gtk::Widget>, name: &str) -> RGBA {
+    let color = widget.style_context().lookup_color(name);
+    color.unwrap_or(RGBA::WHITE)
 }
 
 pub fn row(space: i32, class: &str) -> gtk::Box {

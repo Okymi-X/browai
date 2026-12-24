@@ -9,9 +9,10 @@ Two interfaces. The MCP tool contract serves a model that sees one image and som
 - Sign-in or verification: `handoff` start, the person works in the window and presses the control button to give it back.
 
 ## Tools
-Twenty-two tools: `navigate look read find click hover drag scroll type press select answer tabs library wait watch evaluate inspect save settings handoff batch`.
+Twenty-three tools: `navigate look read find click hover drag mouse scroll type press select answer tabs library wait watch evaluate inspect save settings handoff batch`.
 - Places are given the same way everywhere: `ref`, or `x` and `y` in the latest image.
 - Actions return what happened, an image and the element list. `show` reduces that to `text` or `brief`; the definitions cost about 3,700 tokens once.
+- `mouse` moves, presses and releases one step at a time. The button stays down between calls, so the AI can look in between; other pointing actions are refused until it is released, and it is released when the person takes over.
 - `batch` steps use the same names and arguments as the tools.
 
 ## Live vision
@@ -42,6 +43,7 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 - The page is a card with round corners (9 px) on one surface that also carries the sidebar. The surface answers the only question that matters here, who is driving: all of it around the page turns yellow while the AI drives and goes back to its quiet colour for the person.
 - A rail over the page says the same in words, with the last action or the AI's request and one button that switches control. It stays visible in compact mode and in full screen. Without an AI it only appears for a message and leaves after 8 seconds.
 - While the AI drives, the page ignores the person's mouse and keyboard and the other controls are disabled, so nobody types into the other's work. `Take over` always works.
+- The AI has a cursor of its own over the page: a yellow arrowhead with an ink outline and a tag that says what it does ("click Add to cart"). It glides in 160 to 520 ms, starting and ending gently, frames the element it is about to use, and draws a ring while it presses. The frame goes with the end of the action, the tag 1.6 s later. It is drawn on the window, so pages and captures never contain it. With the desktop's animations off, in a hidden browser, or with `settings` `cursor: fast`, it jumps along in 80 ms.
 - Sidebar (244 px), top to bottom: compact mode, back, forward, reload; address and bookmark star; pinned tabs as an icon grid that is the same in every space; the space's name with its menu; its tabs; New tab; spaces, once there are two; desktop, tablet and phone format, and turning the device on its side.
 - Right click on a tab: pin, show next to this page, move to another space, close. Middle click closes.
 - The address palette opens addresses, searches, and offers open tabs, bookmarks and visited pages. Only the person sees that history.

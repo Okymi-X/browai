@@ -11,6 +11,7 @@
 - 2026-12-24 T-009: The window borrows ideas from Zen Browser (vertical tabs, framed page, spaces, compact mode, floating address palette) but no code or artwork, because Zen is MPL and its look is its own
 - 2026-12-24 T-009: A hidden browser moves its pages into the window only for handoff and back afterwards, so checks and sign-ins work without starting again
 - 2026-12-24 T-010: Causes of changes are concluded from timing and worded as 'after', because WebKit offers no real cause
+- 2026-12-24 T-014: The AI's cursor is a widget over the pages, not part of the page or the capture, so sites cannot see it and it cannot cover what the AI sees
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.

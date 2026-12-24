@@ -109,9 +109,9 @@
 - Verification: -
 
 ## T-014 A cursor of the AI's own, visible and under full control
-- Status: todo
+- Status: done
 - Type: feat
 - Branch: feat/T-014-ai-cursor
 - Depends: T-010
 - Acceptance: while the AI drives, its cursor glides over the page in the window, frames its target, shows presses and says what it does, without the page or the captures seeing it; a mouse tool holds a button across calls and page tests cover it
-- Verification: -
+- Verification: 28 unit, 3 end-to-end and 20 page scenarios passed hidden and in a visible window, including a button held across calls; cursor, frame, ring and tag inspected in screenshots on light and dark pages
