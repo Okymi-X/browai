@@ -85,7 +85,7 @@
 - Allow: srp src/news.js - the counted function is the wrapper of the whole frame script module; the functions inside stay small
 
 ## T-011 Settings the AI can see, change and remember, also per site
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-011-settings
 - Depends: T-014
