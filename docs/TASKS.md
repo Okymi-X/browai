@@ -102,7 +102,7 @@
 - Verification: 32 unit, 3 end-to-end and 24 page scenarios passed; in a virtual window the check came to the person by itself and the AI went on after it was passed, or elsewhere when nobody came; the notification was seen on an isolated message bus and names the site only
 
 ## T-013 Installable package with launcher entry and icon
-- Status: todo
+- Status: doing
 - Type: chore
 - Branch: chore/T-013-package
 - Depends: T-012
