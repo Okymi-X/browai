@@ -59,7 +59,7 @@
 - Verification: `cargo test` -> 22 unit, 3 end-to-end and 16 page scenarios passed, also in the visible window under Xvfb: size, identification, tap, swipe, rotation and zoom; Wikipedia and YouTube showed their phone and tablet layouts; clippy clean (2026-12-24)
 
 ## T-008 Human checks: recognise, wait, hand over, continue
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-008-human-checks
 - Depends: T-007
