@@ -126,7 +126,7 @@
 - Verification: 32 unit, 3 end-to-end and 24 page scenarios passed hidden and in a window; the redrawn mark matches the supplied picture to about one pixel; window, cursor, empty tab, tab icon and marks looked at in light and dark; contrasts computed
 
 ## T-016 Hidden pages without the driver of the graphics card
-- Status: todo
+- Status: doing
 - Type: fix
 - Branch: fix/T-016-hidden-memory
 - Depends: T-015
