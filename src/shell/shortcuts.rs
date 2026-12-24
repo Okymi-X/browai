@@ -29,35 +29,53 @@ pub fn connect(window: &gtk::Window, browser: &Weak<Browser>) {
 }
 
 fn run(browser: &Browser, shell: &Shell, state: ModifierType, key: &str) -> bool {
-    if state == CTRL | SHIFT {
-        return with_shift(browser, key);
+    if state == CTRL {
+        return on_window(browser, shell, key)
+            || on_tab(browser, key)
+            || zoom(browser, key)
+            || number(browser, key);
     }
-    if state == ALT {
-        return history(browser, key);
+    if state == CTRL | SHIFT {
+        // Plus needs shift on many keyboards.
+        return with_shift(browser, key) || zoom(browser, key);
     }
     if state == CTRL | ALT && key == "c" {
         shell.toggle_compact();
         return true;
     }
-    // Plus needs shift on many keyboards, so it is accepted with and without.
-    if state != CTRL {
-        return false;
-    }
+    state == ALT && history(browser, key)
+}
+
+fn on_window(browser: &Browser, shell: &Shell, key: &str) -> bool {
     match key {
         "t" => shell.ask_address(browser, true),
         "l" => shell.ask_address(browser, false),
         "f" => shell.find(),
+        "p" => shell.print(browser),
+        _ => return false,
+    }
+    true
+}
+
+fn on_tab(browser: &Browser, key: &str) -> bool {
+    match key {
         "r" => browser.go("reload"),
         "w" => browser.remove_tab(browser.active_tab()),
         "m" => browser.toggle_mute(browser.active_tab()),
         "d" => browser.toggle_bookmark(),
-        "p" => shell.print(browser),
-        "plus" | "equal" | "kp_add" => browser.zoom_by(1),
-        "minus" | "kp_subtract" => browser.zoom_by(-1),
-        "0" | "kp_0" => browser.zoom_by(0),
         "tab" => browser.step_tab(true),
-        _ => return number(browser, key),
+        _ => return false,
     }
+    true
+}
+
+fn zoom(browser: &Browser, key: &str) -> bool {
+    browser.zoom_by(match key {
+        "plus" | "equal" | "kp_add" => 1,
+        "minus" | "kp_subtract" => -1,
+        "0" | "kp_0" => 0,
+        _ => return false,
+    });
     true
 }
 
@@ -65,7 +83,6 @@ fn with_shift(browser: &Browser, key: &str) -> bool {
     match key {
         "t" => browser.tell(browser.reopen_tab()),
         "tab" | "iso_left_tab" => browser.step_tab(false),
-        "plus" | "equal" => browser.zoom_by(1),
         "m" => {
             let format = browser.format();
             let device = if format.device == Device::Phone {
