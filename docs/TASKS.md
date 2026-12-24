@@ -118,7 +118,7 @@
 - Verification: 28 unit, 3 end-to-end and 20 page scenarios passed hidden and in a visible window, including a button held across calls; cursor, frame, ring and tag inspected in screenshots on light and dark pages
 
 ## T-015 The Browai brand: logo, icons, cursor and colour rules
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-015-brand
 - Depends: T-013
