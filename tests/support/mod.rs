@@ -1,0 +1,63 @@
+//! A small web server for the pages in `tests/site`.
+
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::time::Duration;
+
+/// Serves the fixture site on both 127.0.0.1 and localhost and returns its port.
+pub fn serve() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind the fixture server");
+    let port = listener.local_addr().expect("server address").port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            std::thread::spawn(move || respond(stream, port));
+        }
+    });
+    port
+}
+
+fn respond(mut stream: TcpStream, port: u16) {
+    let lines: Vec<String> = BufReader::new(&stream)
+        .lines()
+        .map_while(Result::ok)
+        .take_while(|line| !line.is_empty())
+        .collect();
+    let target = lines
+        .first()
+        .and_then(|line| line.split(' ').nth(1))
+        .unwrap_or("/");
+    let signed_in = lines
+        .iter()
+        .any(|line| line.eq_ignore_ascii_case("authorization: Basic YW5uOnB3"));
+    let html = "Content-Type: text/html";
+    let page = |text: &str| text.replace("{{PORT}}", &port.to_string());
+    let (status, header, body) = match target.split('?').next().unwrap_or("/") {
+        "/" => ("200 OK", html, page(include_str!("../site/index.html"))),
+        "/frame.html" => ("200 OK", html, page(include_str!("../site/frame.html"))),
+        "/second.html" => ("200 OK", html, page(include_str!("../site/second.html"))),
+        "/report.bin" => (
+            "200 OK",
+            "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"../report.bin\"",
+            "report body".into(),
+        ),
+        "/slow" => {
+            std::thread::sleep(Duration::from_millis(700));
+            ("200 OK", "Content-Type: text/plain", "slow answer".into())
+        }
+        "/private" if signed_in => ("200 OK", html, "<title>Private</title>welcome ann".into()),
+        "/private" => (
+            "401 Unauthorized",
+            "WWW-Authenticate: Basic realm=\"vault\"",
+            String::new(),
+        ),
+        _ => ("404 Not Found", html, "missing".into()),
+    };
+    let head = format!(
+        "HTTP/1.1 {status}\r\n{header}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    // The browser may close the connection first, which is fine for a test server.
+    let _ = stream
+        .write_all(head.as_bytes())
+        .and_then(|()| stream.write_all(body.as_bytes()));
+}

@@ -2,7 +2,7 @@
 
 ## Engineering
 - All GTK and WebKit calls stay on the main thread.
-- `unsafe` is limited to `src/input.rs` and `src/frames.rs`, where the bindings have no safe equivalent.
+- `unsafe` is limited to `src/raw.rs` and `src/input.rs`, where the bindings have no safe equivalent.
 - Code that changes page state goes through the settle and dialog handling in one place; no tool sends input directly.
 - `src/agent.js` runs in an isolated world and must not mutate the page.
 

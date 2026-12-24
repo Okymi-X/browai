@@ -9,12 +9,16 @@
 - Verification: `cargo test` -> 13 passed; `cargo clippy --all-targets -- -D warnings` -> clean (2026-12-24)
 
 ## T-002 WebKit tabs and perception: marks, screenshots, reading, search
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-002-perception
 - Depends: T-001
 - Acceptance: on the fixture site, marks cover shadow DOM and cross-origin frames, exclude covered elements, and refs stay stable between looks
-- Verification: -
+- Verification: `cargo test` -> 14 unit tests passed, `tests/pages.rs` 4 scenarios passed against WebKitGTK 2.54.1; `cargo clippy --all-targets -- -D warnings` -> clean (2026-12-24)
+- Allow: risky src/raw.rs - the bindings lack these WebKit calls; each block states its safety argument
+- Allow: risky tests/site/index.html - fixture page builds its own shadow root from a constant string
+- Allow: design tests/site/*.html - fixture pages for automated tests, not product interface
+- Allow: debug tests/site/index.html - the page writes to the console on purpose so the log capture can be tested
 
 ## T-003 Input, prompts, downloads, browser window and handover
 - Status: todo

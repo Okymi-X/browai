@@ -1,3 +1,12 @@
+pub mod browser;
 pub mod config;
+pub mod frames;
+pub mod network;
+pub mod page;
+pub mod perceive;
 pub mod policy;
+pub mod prompt;
+mod raw;
+pub mod refs;
+pub mod shell;
 pub mod vision;
