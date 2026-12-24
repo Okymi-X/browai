@@ -1,0 +1,37 @@
+<!doctype html><meta charset=utf-8><title>Fixture</title>
+<style>body{margin:0;font:16px sans-serif}section{position:absolute}.tall{top:2400px;left:20px}</style>
+<section style="left:20px;top:10px"><h1>Fixture page</h1>
+<a href="/second.html">Second page</a> <a href="/second.html" target=_blank>Open in new tab</a>
+<button id=press onclick="log('pressed '+event.isTrusted+' '+event.detail)">Press me</button>
+<button id=covered>Covered</button></section>
+<div id=lid style="position:absolute;background:#ccc"></div>
+<section style="left:20px;top:140px"><form onsubmit="log('submitted '+new FormData(this).get('who'));return false">
+<label>Your name <input id=who name=who></label>
+<label>Secret <input type=password id=secret value=hunter2></label>
+<label><input type=checkbox id=agree> I agree</label>
+<label>Fruit <select id=fruit onchange="log('fruit '+this.value)"><option>Apple<option>Pear<option>Plum</select></label>
+<label>Day <input type=date id=day onchange="log('day '+this.value)"></label></form></section>
+<section style="left:20px;top:220px"><x-card></x-card></section>
+<section style="left:20px;top:300px"><iframe id=cross width=360 height=150 src="http://localhost:{{PORT}}/frame.html"></iframe></section>
+<section style="left:420px;top:300px">
+<button onclick="log('confirm '+confirm('Delete it?'))">Ask</button>
+<button onclick="log('prompt '+prompt('Your age?','30'))">Ask age</button>
+<label>File <input type=file id=file onchange="this.files[0].text().then(t=>log('file '+this.files[0].name+' '+t))"></label>
+<a href="/report.bin">Download report</a> <a href="mailto:a@b.test">Mail</a>
+<button onclick="navigator.geolocation.getCurrentPosition(()=>log('geo ok'),e=>log('geo '+e.code))">Where am I</button>
+<button onclick="fetch('/slow').then(r=>r.text()).then(t=>log(t))">Fetch slowly</button></section>
+<canvas id=pad width=200 height=120 style="position:absolute;left:440px;top:380px;background:#eef"></canvas>
+<div draggable=true id=card style="position:absolute;left:700px;top:380px;width:80px;height:40px;background:#fc9">Card</div>
+<div id=slot style="position:absolute;left:820px;top:380px;width:120px;height:80px;background:#9cf">Slot</div>
+<pre id=log style="position:absolute;left:20px;top:520px"></pre>
+<section class=tall><button onclick="log('deep')">Far below</button><p>The hidden treasure is here.</p>
+<iframe width=300 height=100 src="http://localhost:{{PORT}}/frame.html?low"></iframe></section>
+<script>
+const log=(t)=>{document.getElementById('log').textContent+=t+'\n';console.log(t)};
+const c=covered.getBoundingClientRect();Object.assign(lid.style,{left:c.left+'px',top:c.top+'px',width:c.width+'px',height:c.height+'px'});
+customElements.define('x-card',class extends HTMLElement{connectedCallback(){const r=this.attachShadow({mode:'open'});r.innerHTML='<button>Shadow button</button>';r.firstChild.onclick=()=>log('shadow')}});
+let path=[];pad.onmousedown=e=>path=[e.offsetX+','+e.offsetY];pad.onmousemove=e=>e.buttons&&path.push(e.offsetX);pad.onmouseup=e=>log('stroke '+path.length+' '+path[0]+' '+e.offsetX+','+e.offsetY);
+card.ondragstart=e=>e.dataTransfer.setData('text','card');slot.ondragover=e=>e.preventDefault();slot.ondrop=e=>{e.preventDefault();log('dropped '+e.dataTransfer.getData('text'))};
+addEventListener('keydown',e=>{if(e.ctrlKey||e.key.startsWith('Arrow'))log('key '+(e.ctrlKey?'ctrl+':'')+e.key+' '+e.code)});
+addEventListener('wheel',e=>window.wheeled=(window.wheeled||0)+e.deltaY);
+</script>

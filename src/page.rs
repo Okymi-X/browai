@@ -1,0 +1,329 @@
+//! One live page: a web view, its frames, its network log and whatever it is asking.
+
+use crate::browser::Browser;
+use crate::frames::Frames;
+use crate::network::Network;
+use crate::policy;
+use crate::prompt::Prompt;
+use gtk::cairo::ImageSurface;
+use gtk::glib::{self, prelude::*};
+use gtk::prelude::*;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
+use webkit2gtk::{
+    DeviceInfoPermissionRequest, GeolocationPermissionRequest, HardwareAccelerationPolicy,
+    LoadEvent, NavigationPolicyDecision, NavigationPolicyDecisionExt,
+    NotificationPermissionRequest, PermissionRequest, PermissionRequestExt, PolicyDecision,
+    PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt,
+    Settings, SettingsExt, SnapshotOptions, SnapshotRegion, URIRequestExt,
+    UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebContext, WebView, WebViewExt,
+};
+
+const FIRST_LOOK: Duration = Duration::from_millis(80);
+const POLL: Duration = Duration::from_millis(20);
+const QUIET: Duration = Duration::from_millis(220);
+const LOAD_LIMIT: Duration = Duration::from_secs(10);
+const BUSY_LIMIT: Duration = Duration::from_millis(2500);
+
+pub struct Page {
+    pub view: WebView,
+    pub frames: Rc<Frames>,
+    pub network: Rc<Network>,
+    pub pointer: Cell<Option<(f64, f64)>>,
+    prompt: RefCell<Option<Rc<Prompt>>>,
+    notes: RefCell<Vec<String>>,
+}
+
+/// What a new page is created from.
+pub enum Origin<'a> {
+    Context(&'a WebContext),
+    /// A page opened by another page shares its process and session.
+    Opener(&'a WebView),
+}
+
+impl Page {
+    pub fn new(origin: &Origin<'_>, hidden: bool, browser: &Weak<Browser>) -> Rc<Self> {
+        let (manager, frames) = Frames::install();
+        let builder = WebView::builder()
+            .user_content_manager(&manager)
+            .settings(&settings(hidden));
+        let view = match origin {
+            Origin::Context(context) => builder.web_context(*context).build(),
+            Origin::Opener(opener) => builder.related_view(*opener).build(),
+        };
+        let page = Rc::new(Self {
+            view,
+            frames,
+            network: Rc::default(),
+            pointer: Cell::default(),
+            prompt: RefCell::default(),
+            notes: RefCell::default(),
+        });
+        page.connect_loading(browser);
+        page.connect_policy();
+        page.connect_prompts(browser);
+        page.connect_windows(browser);
+        page
+    }
+
+    pub fn note(&self, text: impl Into<String>) {
+        self.notes.borrow_mut().push(text.into());
+    }
+
+    pub fn take_notes(&self) -> Vec<String> {
+        self.notes.take()
+    }
+
+    pub fn prompt(&self) -> Option<Rc<Prompt>> {
+        self.prompt.borrow().clone()
+    }
+
+    pub fn clear_prompt(&self) {
+        self.prompt.replace(None);
+    }
+
+    pub fn is_frozen(&self) -> bool {
+        self.prompt
+            .borrow()
+            .as_ref()
+            .is_some_and(|prompt| prompt.freezes_page())
+    }
+
+    pub fn address(&self) -> String {
+        self.view.uri().unwrap_or_default().into()
+    }
+
+    pub fn title(&self) -> String {
+        self.view.title().unwrap_or_default().into()
+    }
+
+    pub fn size(&self) -> (f64, f64) {
+        (
+            f64::from(self.view.allocated_width()),
+            f64::from(self.view.allocated_height()),
+        )
+    }
+
+    /// Waits until the page has loaded and stopped requesting things. Returns false when
+    /// it was still loading at the limit.
+    pub async fn settle(&self) -> bool {
+        glib::timeout_future(FIRST_LOOK).await;
+        let started = Instant::now();
+        let mut idle_since = started;
+        loop {
+            if self.is_frozen() {
+                return true;
+            }
+            let loading = self.view.is_loading();
+            if loading {
+                idle_since = Instant::now();
+            } else if self.network.is_quiet(QUIET) || idle_since.elapsed() > BUSY_LIMIT {
+                return true;
+            }
+            if started.elapsed() > LOAD_LIMIT {
+                return !loading;
+            }
+            glib::timeout_future(POLL).await;
+        }
+    }
+
+    pub async fn capture(&self) -> anyhow::Result<ImageSurface> {
+        let snapshot = self
+            .view
+            .snapshot_future(SnapshotRegion::Visible, SnapshotOptions::NONE);
+        let surface = glib::future_with_timeout(Duration::from_secs(10), snapshot)
+            .await
+            .map_err(|_| anyhow::anyhow!("the page did not draw in time"))??;
+        ImageSurface::try_from(surface).map_err(|_| anyhow::anyhow!("unexpected kind of capture"))
+    }
+
+    fn connect_loading(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let page = Rc::downgrade(self);
+        self.view.connect_load_changed(move |_, event| {
+            if let (Some(page), LoadEvent::Started) = (page.upgrade(), event) {
+                page.network.page_started();
+                page.clear_prompt();
+            }
+        });
+        let page = Rc::downgrade(self);
+        self.view.connect_load_failed(move |_, _, address, error| {
+            if let Some(page) = page.upgrade()
+                && !error.matches(webkit2gtk::NetworkError::Cancelled)
+                && !error.matches(webkit2gtk::PolicyError::FrameLoadInterruptedByPolicyChange)
+            {
+                page.note(format!("loading {address} failed: {}", error.message()));
+            }
+            false
+        });
+        let page = Rc::downgrade(self);
+        self.view
+            .connect_load_failed_with_tls_errors(move |_, address, certificate, problem| {
+                let Some(page) = page.upgrade() else {
+                    return false;
+                };
+                let host = address.split('/').nth(2).unwrap_or_default();
+                page.ask(Prompt::Certificate {
+                    address: address.to_owned(),
+                    host: host.split(':').next().unwrap_or_default().to_owned(),
+                    certificate: certificate.clone(),
+                    problem: format!("{problem:?}"),
+                });
+                true
+            });
+        let (network, owner) = (self.network.clone(), browser.clone());
+        self.view
+            .connect_resource_load_started(move |_, resource, request| {
+                let watched = owner
+                    .upgrade()
+                    .is_some_and(|browser| !browser.person_in_control());
+                network.track(resource, request, watched);
+            });
+        let page = Rc::downgrade(self);
+        self.view.connect_web_process_terminated(move |_, reason| {
+            if let Some(page) = page.upgrade() {
+                page.note(format!(
+                    "the page crashed ({reason:?}); reload it to continue"
+                ));
+            }
+        });
+    }
+
+    fn connect_policy(self: &Rc<Self>) {
+        let page = Rc::downgrade(self);
+        self.view.connect_decide_policy(move |_, decision, kind| {
+            let Some(page) = page.upgrade() else {
+                return false;
+            };
+            match kind {
+                PolicyDecisionType::Response => download_if_not_shown(decision),
+                _ => page.refuse_local_address(decision),
+            }
+        });
+    }
+
+    fn refuse_local_address(&self, decision: &PolicyDecision) -> bool {
+        let address = decision
+            .downcast_ref::<NavigationPolicyDecision>()
+            .and_then(NavigationPolicyDecisionExt::navigation_action)
+            .and_then(|action| action.request())
+            .and_then(|request| request.uri())
+            .unwrap_or_default();
+        let allowed = address.is_empty() || policy::page_may_open(&address);
+        if !allowed {
+            self.note(format!(
+                "the page tried to open {address}, which this browser does not allow"
+            ));
+            decision.ignore();
+        }
+        !allowed
+    }
+
+    fn ask(&self, prompt: Prompt) {
+        self.prompt.replace(Some(Rc::new(prompt)));
+    }
+
+    /// Prompts go to the AI while it has control and to the normal dialogs otherwise.
+    fn connect_prompts(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let handler = {
+            let (page, browser) = (Rc::downgrade(self), browser.clone());
+            move |prompt: Prompt| {
+                let person = browser
+                    .upgrade()
+                    .is_none_or(|browser| browser.person_in_control());
+                match page.upgrade() {
+                    Some(page) if !person => {
+                        page.ask(prompt);
+                        true
+                    }
+                    _ => false,
+                }
+            }
+        };
+        let ask = handler.clone();
+        self.view
+            .connect_script_dialog(move |_, dialog| ask(Prompt::Dialog(dialog.clone())));
+        let ask = handler.clone();
+        self.view
+            .connect_run_file_chooser(move |_, request| ask(Prompt::Files(request.clone())));
+        let ask = handler.clone();
+        self.view
+            .connect_authenticate(move |_, request| ask(Prompt::SignIn(request.clone())));
+        let ask = handler.clone();
+        self.view
+            .connect_show_option_menu(move |_, menu, _, _| ask(Prompt::Options(menu.clone())));
+        self.view.connect_permission_request(move |_, request| {
+            let wants = permission_name(request);
+            if !handler(Prompt::Permission {
+                wants,
+                request: request.clone(),
+            }) {
+                request.deny();
+            }
+            true
+        });
+    }
+
+    fn connect_windows(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let owner = browser.clone();
+        self.view.connect_create(move |view, _| {
+            let page = owner.upgrade()?.open_tab(&Origin::Opener(view));
+            Some(page.view.clone().upcast())
+        });
+        let owner = browser.clone();
+        self.view.connect_close(move |view| {
+            if let Some(browser) = owner.upgrade() {
+                browser.close_view(view);
+            }
+        });
+        let owner = browser.clone();
+        self.view.connect_context_menu(move |_, _, _, _| {
+            owner
+                .upgrade()
+                .is_some_and(|browser| !browser.person_in_control())
+        });
+    }
+}
+
+fn download_if_not_shown(decision: &PolicyDecision) -> bool {
+    let is_file = decision
+        .downcast_ref::<ResponsePolicyDecision>()
+        .is_some_and(|response| !response.is_mime_type_supported());
+    if is_file {
+        decision.download();
+    }
+    is_file
+}
+
+fn permission_name(request: &PermissionRequest) -> String {
+    if request.is::<GeolocationPermissionRequest>() {
+        "to know your location".into()
+    } else if request.is::<NotificationPermissionRequest>() {
+        "to show notifications".into()
+    } else if request.is::<DeviceInfoPermissionRequest>() {
+        "to list cameras and microphones".into()
+    } else if let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() {
+        if media.is_for_video_device() {
+            "to use the camera"
+        } else {
+            "to use the microphone"
+        }
+        .into()
+    } else {
+        format!("a permission ({})", request.type_().name())
+    }
+}
+
+fn settings(hidden: bool) -> Settings {
+    let settings = Settings::new();
+    // Pages kept for the back button cost memory and would answer with stale content.
+    settings.set_enable_page_cache(false);
+    settings.set_enable_write_console_messages_to_stdout(true);
+    settings.set_enable_smooth_scrolling(false);
+    settings.set_enable_media_stream(true);
+    settings.set_javascript_can_access_clipboard(true);
+    if hidden {
+        settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
+    }
+    settings
+}

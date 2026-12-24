@@ -8,9 +8,12 @@
 - `src/policy.rs`: what may be opened, uploaded, saved and shown (trust boundary).
 - `src/vision.rs`: image size limits, coordinate scaling, drawing marks, JPEG encoding.
 - `src/frames.rs`, `src/agent.js`: a perception script in an isolated world in every frame, and the private channel to it.
+- `src/perceive.rs`, `src/refs.rs`: one view of the page from all frames, with stable element numbers.
 - `src/input.rs`: real GDK mouse, wheel and keyboard events.
-- `src/tab.rs`, `src/browser.rs`: tabs, prompts, downloads, network log, settling, sleeping tabs.
-- `src/window.rs`: the browser window for the person.
+- `src/page.rs`, `src/prompt.rs`, `src/network.rs`: one live page, what it asks, what it requests, when it has settled.
+- `src/browser.rs`: session storage, sandbox, tabs, sleeping tabs, downloads.
+- `src/raw.rs`: the few WebKit calls without safe bindings.
+- `src/shell.rs`: the browser window for the person, or an offscreen one.
 - `src/actions.rs`, `src/observe.rs`: what the AI can do and what it gets back.
 - `src/server.rs`: MCP tools.
 
