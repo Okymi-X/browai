@@ -27,12 +27,12 @@
 - Allow: risky src/input.rs - GDK has no safe way to build events; each block states its safety argument
 
 ## T-004 MCP server, batch tool and command line
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-004-mcp-server
 - Depends: T-003
 - Acceptance: an end-to-end test drives the built binary over stdio and receives text and image observations
-- Verification: -
+- Verification: `cargo test` -> 18 unit tests, 3 end-to-end tests over stdio and 12 page scenarios passed; the release build completed searches, map zoom and drag, and WebGL capture on public sites; clippy clean (2026-12-24)
 
 ## T-005 Measure and reduce memory
 - Status: todo

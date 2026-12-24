@@ -32,10 +32,10 @@
 
 ## Dependencies
 - System: GTK 3, WebKitGTK 4.1 API (2.40 or later). GStreamer plugins for audio and video.
-- Crates: `gtk`, `webkit2gtk`, `rmcp` (MCP), `tokio` (MCP thread only), `serde`, `serde_json`, `schemars`, `jpeg-encoder`, `rustix` (safe descriptor handling), `lexopt`, `anyhow`.
+- Crates: `gtk`, `webkit2gtk`, `rmcp` (MCP), `tokio` (MCP thread only), `serde`, `serde_json`, `schemars`, `jpeg-encoder`, `base64`, `rustix` (safe descriptor handling), `lexopt`, `anyhow`.
 
 ## Deployment
-`cargo build --release` produces one binary. The MCP client starts it; the window opens on the first tool call.
+`cargo build --release` produces one binary. The MCP client starts it (standard input is a pipe or socket); the window opens on the first tool call and the program ends with the client. Started from a terminal or a launcher it is an ordinary browser window without AI.
 
 ## Tradeoffs
 - WebKit over Servo: Servo is pure Rust but still fails on many real sites.

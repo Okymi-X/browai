@@ -168,6 +168,8 @@ fn draw_mark(cr: &Context, view: &View, mark: &Mark) -> Result<()> {
 
 fn draw_pointer(cr: &Context, (x, y): (f64, f64)) -> Result<()> {
     for (color, width) in [(MARK_INK, 4.0), (MARK_FILL, 2.0)] {
+        // Otherwise a line connects the ring to whatever was drawn before.
+        cr.new_path();
         cr.arc(x, y, 7.0, 0.0, std::f64::consts::TAU);
         set_color(cr, color);
         cr.set_line_width(width);

@@ -16,6 +16,7 @@ pub mod policy;
 pub mod prompt;
 mod raw;
 pub mod refs;
+pub mod server;
 pub mod session;
 pub mod shell;
 pub mod vision;

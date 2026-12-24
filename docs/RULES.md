@@ -22,4 +22,5 @@
 - `cargo fmt` and `cargo clippy --all-targets -- -D warnings` are clean.
 
 ## Operations
-- The original stdout belongs to MCP. File descriptor 1 is redirected at startup, because the engine prints there.
+- The original stdout belongs to MCP. File descriptors 1 and 2 are redirected before the engine starts; page messages go to `inspect`, everything else to the original stderr.
+- One browser per profile, guarded by a lock file. A second one runs as a private session and tells the AI.

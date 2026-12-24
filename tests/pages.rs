@@ -234,6 +234,10 @@ async fn clicks_reach_every_kind_of_place(fixture: &Fixture) {
     fixture.open("/").await;
     fixture.click("Press me").await;
     fixture.logged("pressed true 1").await;
+    fixture.click("Drawn switch").await;
+    fixture.logged("switch true").await;
+    fixture.click("Tiny choice").await;
+    fixture.logged("tiny").await;
     fixture.click("Shadow button").await;
     fixture.logged("shadow").await;
     fixture.click("Frame button").await;

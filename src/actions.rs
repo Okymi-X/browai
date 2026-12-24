@@ -3,16 +3,18 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-/// What to return after the action.
+// What to return after the action. Twelve tools repeat this schema, so it stays short
+// and the server instructions explain the values.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(inline)]
 pub enum Show {
-    /// Screenshot with numbered elements, and the list of elements.
+    // Screenshot with numbered elements, and the list of elements.
     #[default]
     Image,
-    /// Only the list of elements. Cheaper.
+    // Only the list of elements.
     Text,
-    /// Only what happened. Cheapest.
+    // Only what happened.
     Brief,
 }
 
@@ -58,6 +60,7 @@ pub struct Find {
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(inline)]
 pub enum MouseButton {
     #[default]
     Left,
