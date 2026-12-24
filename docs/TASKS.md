@@ -102,12 +102,12 @@
 - Verification: 32 unit, 3 end-to-end and 24 page scenarios passed; in a virtual window the check came to the person by itself and the AI went on after it was passed, or elsewhere when nobody came; the notification was seen on an isolated message bus and names the site only
 
 ## T-013 Installable package with launcher entry and icon
-- Status: doing
+- Status: done
 - Type: chore
 - Branch: chore/T-013-package
 - Depends: T-012
 - Acceptance: makepkg builds a package whose binary, launcher entry and icon are valid
-- Verification: -
+- Verification: makepkg built the package and ran 32 unit tests; its binary started and opened a page over MCP, the launcher entry passed desktop-file-validate, and the icon was looked at in seven sizes on light and dark
 
 ## T-014 A cursor of the AI's own, visible and under full control
 - Status: done

@@ -1,0 +1,34 @@
+# Builds the browser from this repository. In this folder: makepkg -si
+
+pkgname=browai
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='A web browser that an AI drives over MCP and a person can take over'
+arch=('x86_64' 'aarch64')
+license=('LicenseRef-unpublished')
+depends=('webkit2gtk-4.1' 'gtk3' 'cairo' 'glib2' 'glibc' 'libgcc' 'bubblewrap' 'xdg-dbus-proxy')
+makedepends=('cargo')
+optdepends=('gst-plugins-good: common video and sound on websites'
+            'gst-libav: more video and sound formats'
+            'gst-plugins-bad: adaptive video streams')
+options=('!debug' '!lto')
+
+_repository="$startdir/.."
+
+build() {
+  cd "$_repository"
+  cargo build --release --locked
+}
+
+check() {
+  cd "$_repository"
+  # The page tests need a desktop session: cargo test
+  cargo test --locked --lib
+}
+
+package() {
+  cd "$_repository"
+  install -Dm755 target/release/browai "$pkgdir/usr/bin/browai"
+  install -Dm644 packaging/browai.desktop "$pkgdir/usr/share/applications/browai.desktop"
+  install -Dm644 brand/app-icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/browai.svg"
+}
