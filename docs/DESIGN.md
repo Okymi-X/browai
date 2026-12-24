@@ -11,8 +11,16 @@ Two interfaces. The MCP tool contract serves a model that sees one image and som
 ## States
 - Prompt open (dialog, file chooser, permission, sign-in box, certificate, option menu): described in the result and resolved with the single `answer` tool. A script dialog freezes the page, so only its text is returned.
 - Page still loading after the cap: reported as such, never as finished.
-- Person in control: every tool except `handoff` is refused.
+- Person in control: every tool except `handoff` is refused, a running action stops, and requests are not recorded.
+- Window closed by the person: its tabs are gone and the next call says so once; the one after opens the window again.
+- Question left open when the person takes over: shown in the control rail with OK and Cancel.
 - Stale ref: refused with the advice to look again; never guessed.
+
+## Window
+- One rail under the address bar answers the only question that matters here: who is driving. Yellow (`#FFE14D`, ink `#16171A`, contrast 13:1), the colour of the marks, means the AI; paper `#F4F3EF` means the person. It also carries the last action or the AI's request, and one button that switches control.
+- While the AI drives, the page ignores the person's mouse and keyboard and the other controls are disabled, so nobody types into the other's work. `Take over` always works.
+- Everything else is quiet: system font, 3 px corners, one line weight, no shadows. State is never shown by colour alone: the rail says it in words and sleeping tabs are italic with a tooltip.
+- Shortcuts for the person: Ctrl+T, Ctrl+W, Ctrl+L, Ctrl+R, Alt+Left, Alt+Right.
 
 ## Accessibility
 Element names come from the accessible name first (label, aria, alt), so a site with good accessibility is also easier for the model.

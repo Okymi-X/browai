@@ -14,7 +14,8 @@
     number: "spinbutton", search: "searchbox" };
   const PICKED_BY_VALUE = new Set(["date", "time", "month", "week", "datetime-local", "color", "range"]);
 
-  const token = crypto.randomUUID();
+  // randomUUID exists only on secure pages; this works on plain http as well.
+  const token = [...crypto.getRandomValues(new Uint32Array(4))].map((part) => part.toString(36)).join("-");
   const ids = new WeakMap();
   const elements = new Map();
   let lastId = 0;
@@ -238,6 +239,10 @@
     return false;
   }
 
+  function announce(element) {
+    for (const type of ["input", "change"]) element.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+  }
+
   const holdsText = (node, wanted) => clean(node.textContent).toLowerCase().includes(wanted);
 
   // Whether this element, and not one inside it, is where the wanted text is.
@@ -315,6 +320,45 @@
       return { box: contentBox(frame) };
     },
 
+    // Picks entries of a select element by label or value, as its own list would.
+    choose({ id, options }) {
+      const element = elementOf(id);
+      if (element.tagName !== "SELECT") throw new Error("this is not a select element; click it instead");
+      const picked = options.map((wanted) => [...element.options].find((option) =>
+        !option.disabled && (clean(option.label) === clean(wanted) || option.value === wanted)));
+      const missing = options.filter((_, index) => !picked[index]);
+      if (missing.length) throw new Error(`no option ${missing.map((name) => `"${name}"`).join(", ")}; ${stateOf(element)}`);
+      if (picked.length > 1 && !element.multiple) throw new Error("only one option can be chosen here");
+      for (const option of element.options) option.selected = picked.includes(option);
+      announce(element);
+      return describe(element);
+    },
+
+    setValue({ id, value }) {
+      const element = elementOf(id);
+      element.value = value;
+      if (element.value !== value) throw new Error(`"${value}" is not valid for a ${element.type} field`);
+      announce(element);
+      return describe(element);
+    },
+
+    // Native drag and drop belongs to the desktop, so for draggable elements the same
+    // sequence of drag events is sent to the page instead.
+    dragDrop({ from, to }) {
+      const source = topAt(...from)?.closest('[draggable="true"]');
+      if (!source) return { done: false };
+      const dataTransfer = new DataTransfer();
+      const fire = (element, type, [clientX, clientY]) => element.dispatchEvent(new DragEvent(type,
+        { bubbles: true, cancelable: true, composed: true, dataTransfer, clientX, clientY }));
+      fire(source, "dragstart", from);
+      const goal = topAt(...to) || document.body;
+      fire(goal, "dragenter", to);
+      const accepted = !fire(goal, "dragover", to);
+      if (accepted) fire(goal, "drop", to);
+      fire(source, "dragend", to);
+      return { done: true, accepted };
+    },
+
     contains({ text }) {
       return { found: clean(document.body?.innerText).toLowerCase().includes(clean(text).toLowerCase()) };
     },
@@ -377,12 +421,20 @@
     return ` ${REF_OPEN}${id}${REF_CLOSE} ${role} "${name}"${state ? ` (${state})` : ""}${address} `;
   }
 
+  const send = (message) => window.webkit.messageHandlers.browai.postMessage(JSON.stringify(
+    { token, path: path(), url: location.href, hidden: document.hidden, ...message }));
+
+  // News that needs no reply; the browser never answers it.
+  const notify = (message) => { send({ ...message, notice: true }).catch(() => {}); };
+
   async function serve() {
-    let message = { token, path: path(), url: location.href };
+    let message = {};
     for (;;) {
-      const reply = await window.webkit.messageHandlers.browai.postMessage(JSON.stringify(message));
+      const reply = await send(message);
+      // The browser drops the request when it no longer needs this document.
+      if (!reply) return;
       const { id, command, args } = JSON.parse(reply);
-      message = { token, path: path(), url: location.href, id };
+      message = { id };
       try {
         message.result = commands[command](args);
       } catch (error) {
@@ -392,7 +444,9 @@
   }
 
   addEventListener("pagehide", () => {
-    window.webkit.messageHandlers.browai.postMessage(JSON.stringify({ token, closed: true }));
+    notify({ closed: true });
   });
+  // Tabs opened by a page share its channel, so each frame says whether it is in front.
+  document.addEventListener("visibilitychange", () => notify({}), true);
   serve();
 })();

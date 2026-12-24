@@ -5,10 +5,18 @@ mod support;
 
 use browai::browser::Browser;
 use browai::config::Config;
+use browai::control::{self, At, Click, Typing};
+use browai::downloads::State;
+use browai::page::Page;
 use browai::perceive::{self, Survey};
+use browai::policy;
+use browai::prompt::Answer;
+use browai::session::Session;
 use browai::shell::Shell;
 use gtk::glib;
+use serde_json::{Value, json};
 use std::rc::Rc;
+use std::time::Duration;
 
 struct Fixture {
     browser: Rc<Browser>,
@@ -23,6 +31,28 @@ impl Fixture {
             .unwrap();
         assert!(page.settle().await, "the page kept loading");
         self.look().await
+    }
+
+    async fn click(&self, name: &str) -> Rc<Page> {
+        let survey = self.look().await;
+        let at = At::Ref(number(&survey, name).unwrap_or_else(|| panic!("no {name}")));
+        let page = self.browser.page();
+        control::click(&self.browser, &page, at, Click::default())
+            .await
+            .unwrap();
+        let page = self.browser.page();
+        page.settle().await;
+        page
+    }
+
+    /// Waits for a line the fixture page writes when something happened.
+    async fn logged(&self, line: &str) {
+        let page = self.browser.page();
+        let limit = Duration::from_secs(3);
+        if control::wait_for(&page, line, false, limit).await.is_err() {
+            let text = perceive::outline(&page, &self.browser.refs).await.unwrap();
+            panic!("\"{line}\" did not happen:\n{text}");
+        }
     }
 
     async fn look(&self) -> Survey {
@@ -42,18 +72,29 @@ fn number(survey: &Survey, name: &str) -> Option<u32> {
 
 fn main() {
     let port = support::serve();
+    // The same scenarios run in the visible window, for example under Xvfb.
+    let hidden = std::env::var_os("BROWAI_TEST_WINDOW").is_none();
     gtk::init().expect("a display is needed");
+    let uploads = std::env::temp_dir().join(format!("browai-uploads-{}", std::process::id()));
+    std::fs::create_dir_all(&uploads).unwrap();
+    std::fs::write(uploads.join("note.txt"), "hello upload").unwrap();
     let config = Config {
         profile_dir: None,
-        hidden: true,
-        size: (1280, 800),
-        upload_roots: vec![],
+        hidden,
+        size: if hidden { (1280, 800) } else { (1280, 920) },
+        upload_roots: vec![uploads.clone()],
         downloads: std::env::temp_dir().join(format!("browai-test-{}", std::process::id())),
         live_tabs: 2,
         open: None,
     };
-    let shell = Shell::hidden(config.size);
+    let shell = if hidden {
+        Shell::hidden(config.size)
+    } else {
+        Shell::window(config.size)
+    };
     let browser = Browser::new(config, shell).unwrap();
+    browser.attach_ai();
+    browser.shell.show();
     let fixture = Fixture {
         browser,
         site: format!("http://127.0.0.1:{port}"),
@@ -63,6 +104,14 @@ fn main() {
         reads_and_finds(&fixture).await;
         captures_the_page(&fixture).await;
         idle_tabs_sleep_and_wake(&fixture).await;
+        clicks_reach_every_kind_of_place(&fixture).await;
+        types_and_fills_forms(&fixture).await;
+        drags_and_scrolls(&fixture).await;
+        answers_prompts(&fixture).await;
+        uploads_and_downloads(&fixture).await;
+        opens_and_refuses_addresses(&fixture).await;
+        sessions_report_and_debug(&fixture).await;
+        nothing_works_while_the_person_drives(&fixture).await;
     });
     println!("all page tests passed");
 }
@@ -179,4 +228,369 @@ async fn idle_tabs_sleep_and_wake(fixture: &Fixture) {
     page.settle().await;
     assert_eq!(page.title(), "Second", "history survives sleep");
     println!("ok idle_tabs_sleep_and_wake");
+}
+
+async fn clicks_reach_every_kind_of_place(fixture: &Fixture) {
+    fixture.open("/").await;
+    fixture.click("Press me").await;
+    fixture.logged("pressed true 1").await;
+    fixture.click("Shadow button").await;
+    fixture.logged("shadow").await;
+    fixture.click("Frame button").await;
+    fixture.logged("Frame pressed true").await;
+    let page = fixture.browser.page();
+    let far = perceive::find(&page, &fixture.browser.refs, "Far below")
+        .await
+        .unwrap()[0]
+        .number;
+    control::click(&fixture.browser, &page, At::Ref(far), Click::default())
+        .await
+        .unwrap();
+    fixture.logged("deep").await;
+    println!("ok clicks_reach_every_kind_of_place");
+}
+
+async fn types_and_fills_forms(fixture: &Fixture) {
+    let survey = fixture.open("/").await;
+    let (browser, page) = (&fixture.browser, fixture.browser.page());
+    let at = |name: &str| Some(At::Ref(number(&survey, name).unwrap()));
+    let typing = |text: &str, into, replace, submit| Typing {
+        text: text.into(),
+        into,
+        replace,
+        submit,
+    };
+    control::type_text(
+        browser,
+        &page,
+        &typing("wrong", at("Your name"), false, false),
+    )
+    .await
+    .unwrap();
+    let name = "Zo\u{eb} O'Neil @#{}<> \u{4f60}\u{597d}";
+    control::type_text(browser, &page, &typing(name, at("Your name"), true, true))
+        .await
+        .unwrap();
+    fixture.logged(&format!("submitted {name}")).await;
+    control::type_text(
+        browser,
+        &page,
+        &typing("2026-12-24", at("Day"), false, false),
+    )
+    .await
+    .unwrap();
+    fixture.logged("day 2026-12-24").await;
+    let fruit = number(&survey, "Fruit").unwrap();
+    control::choose(browser, &page, fruit, &["Pear".into()])
+        .await
+        .unwrap();
+    fixture.logged("fruit Pear").await;
+    assert!(
+        control::choose(browser, &page, fruit, &["Rock".into()])
+            .await
+            .is_err()
+    );
+    control::press(&page, "ctrl+k", Duration::ZERO)
+        .await
+        .unwrap();
+    fixture.logged("key ctrl+k KeyK").await;
+    let frame = Some(At::Ref(number(&survey, "Frame field").unwrap()));
+    control::type_text(browser, &page, &typing("inside", frame, false, false))
+        .await
+        .unwrap();
+    let field = fixture.look().await;
+    let field = field
+        .elements
+        .iter()
+        .find(|e| e.about.name == "Frame field")
+        .unwrap();
+    assert_eq!(field.about.state, "value \"inside\"");
+    println!("ok types_and_fills_forms");
+}
+
+async fn drags_and_scrolls(fixture: &Fixture) {
+    fixture.open("/").await;
+    let (browser, page) = (&fixture.browser, fixture.browser.page());
+    let path = [
+        At::Image(460.0, 400.0),
+        At::Image(500.0, 450.0),
+        At::Image(560.0, 420.0),
+    ];
+    control::drag(browser, &page, &path).await.unwrap();
+    fixture.logged("20,20 120,40").await;
+    let card = [At::Image(740.0, 400.0), At::Image(880.0, 420.0)];
+    control::drag(browser, &page, &card).await.unwrap();
+    fixture.logged("dropped card").await;
+    control::scroll(browser, &page, None, (0.0, 600.0))
+        .await
+        .unwrap();
+    page.settle().await;
+    let moved = fixture.look().await.scroll.y;
+    assert!((560..=640).contains(&moved), "asked for 600, moved {moved}");
+    println!("ok drags_and_scrolls");
+}
+
+async fn answers_prompts(fixture: &Fixture) {
+    fixture.open("/").await;
+    let browser = &fixture.browser;
+    let page = fixture.click("Ask").await;
+    assert!(page.is_frozen() && page.prompt().unwrap().describe().contains("Delete it?"));
+    browser
+        .answer(
+            &page,
+            &Answer {
+                accept: true,
+                ..Answer::default()
+            },
+        )
+        .unwrap();
+    fixture.logged("confirm true").await;
+    let page = fixture.click("Ask age").await;
+    browser
+        .answer(
+            &page,
+            &Answer {
+                text: Some("41".into()),
+                ..Answer::default()
+            },
+        )
+        .unwrap();
+    fixture.logged("prompt 41").await;
+    let page = fixture.click("Where am I").await;
+    assert!(page.prompt().unwrap().describe().contains("location"));
+    browser.answer(&page, &Answer::default()).unwrap();
+    fixture.logged("geo 1").await;
+    let page = fixture.click("Fruit").await;
+    assert!(
+        page.prompt()
+            .unwrap()
+            .describe()
+            .contains("Apple / Pear / Plum")
+    );
+    browser
+        .answer(
+            &page,
+            &Answer {
+                option: Some("Plum".into()),
+                ..Answer::default()
+            },
+        )
+        .unwrap();
+    fixture.logged("fruit Plum").await;
+    assert!(
+        browser.answer(&page, &Answer::default()).is_err(),
+        "nothing is open now"
+    );
+
+    browser
+        .navigate(&page, &format!("{}/private", fixture.site))
+        .unwrap();
+    page.settle().await;
+    assert!(page.prompt().unwrap().describe().contains("vault"));
+    let sign_in = Answer {
+        user: Some("ann".into()),
+        password: Some("pw".into()),
+        ..Answer::default()
+    };
+    browser.answer(&page, &sign_in).unwrap();
+    fixture.logged("welcome ann").await;
+    println!("ok answers_prompts");
+}
+
+async fn uploads_and_downloads(fixture: &Fixture) {
+    fixture.open("/").await;
+    let browser = &fixture.browser;
+    let page = fixture.click("File").await;
+    let file = browser.config.upload_roots[0].join("note.txt");
+    let files = vec![policy::upload(file.to_str().unwrap(), &browser.config.upload_roots).unwrap()];
+    browser
+        .answer(
+            &page,
+            &Answer {
+                files,
+                ..Answer::default()
+            },
+        )
+        .unwrap();
+    fixture.logged("file note.txt hello upload").await;
+
+    fixture.click("Download report").await;
+    let saved = browser.downloads.files();
+    for _ in 0..40 {
+        if *saved[0].state.borrow() == State::Done {
+            break;
+        }
+        glib::timeout_future(Duration::from_millis(50)).await;
+    }
+    let path = saved[0].path.borrow().clone();
+    assert_eq!(path.parent(), Some(browser.config.downloads.as_path()));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "report body");
+    println!("ok uploads_and_downloads");
+}
+
+async fn opens_and_refuses_addresses(fixture: &Fixture) {
+    fixture.open("/").await;
+    let before = fixture.browser.tabs().len();
+    let page = fixture.click("Mail").await;
+    assert!(
+        page.take_notes()
+            .iter()
+            .any(|note| note.contains("mailto:a@b.test"))
+    );
+    let page = fixture.click("Open in new tab").await;
+    assert_eq!(page.title(), "Second");
+    assert_eq!(fixture.browser.tabs().len(), before + 1);
+    assert!(
+        number(&fixture.look().await, "Home").is_some(),
+        "the new tab can be read"
+    );
+    let id = fixture
+        .browser
+        .tabs()
+        .into_iter()
+        .find(|tab| tab.active)
+        .unwrap()
+        .id;
+    fixture.browser.close_tab(id).unwrap();
+    fixture.browser.page().settle().await;
+    assert!(
+        number(&fixture.look().await, "Press me").is_some(),
+        "and so can its opener"
+    );
+
+    // The engine does not treat "localhost" as secure, like any plain http site.
+    let plain = fixture.site.replace("127.0.0.1", "localhost");
+    fixture
+        .browser
+        .navigate(&fixture.browser.page(), &plain)
+        .unwrap();
+    fixture.browser.page().settle().await;
+    assert!(number(&fixture.look().await, "Press me").is_some());
+    println!("ok opens_and_refuses_addresses");
+}
+
+async fn act(session: &Session, action: Value) -> Result<String, String> {
+    let action = serde_json::from_value(action).expect("a valid action");
+    session
+        .perform(action, false)
+        .await
+        .map(|reply| reply.text)
+        .map_err(|error| format!("{error:#}"))
+}
+
+async fn sessions_report_and_debug(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let opened = act(&session, json!({"action": "navigate", "to": fixture.site}))
+        .await
+        .unwrap();
+    assert!(
+        opened.contains("\"Fixture\"") && opened.contains("Press me"),
+        "{opened}"
+    );
+    let zoomed = json!({"action": "look", "region": [440, 380, 200, 120]});
+    act(&session, zoomed).await.unwrap();
+    let dot = json!({"action": "click", "x": 300, "y": 150, "show": "brief"});
+    act(&session, dot).await.unwrap();
+    fixture.logged("stroke 1 100,50").await;
+
+    let sum = json!({"action": "evaluate", "script": "return {sum: await Promise.resolve(1 + 2)}"});
+    assert_eq!(act(&session, sum).await.unwrap(), "{\"sum\":3}");
+    let broken = json!({"action": "evaluate", "script": "return nope()"});
+    assert!(act(&session, broken).await.unwrap_err().contains("nope"));
+    let dialog = json!({"action": "evaluate", "script": "alert('hi')"});
+    assert!(
+        act(&session, dialog)
+            .await
+            .unwrap()
+            .contains("alert dialog: \"hi\"")
+    );
+    let look = act(&session, json!({"action": "look"})).await.unwrap_err();
+    assert!(look.contains("waiting for an answer"), "{look}");
+    act(&session, json!({"action": "answer", "accept": true}))
+        .await
+        .unwrap();
+
+    let network = act(
+        &session,
+        json!({"action": "inspect", "what": "network", "filter": "frame.html"}),
+    )
+    .await
+    .unwrap();
+    assert!(network.contains("200 text/html"), "{network}");
+    let id: u32 = network.split(' ').next().unwrap().parse().unwrap();
+    let body = act(
+        &session,
+        json!({"action": "inspect", "what": "response", "id": id}),
+    )
+    .await
+    .unwrap();
+    assert!(body.contains("did not keep this body"), "{body}");
+    let main = json!({"action": "inspect", "what": "network", "filter": "GET 200 text/html"});
+    let id: u32 = act(&session, main)
+        .await
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let body = act(
+        &session,
+        json!({"action": "inspect", "what": "response", "id": id}),
+    )
+    .await
+    .unwrap();
+    assert!(body.contains("<title>Fixture"), "{body}");
+
+    for format in ["pdf", "mhtml", "jpeg"] {
+        let saved = act(&session, json!({"action": "save", "format": format}))
+            .await
+            .unwrap();
+        let size = std::fs::metadata(saved.trim_start_matches("saved "))
+            .unwrap()
+            .len();
+        assert!(size > 1000, "{format} has {size} bytes");
+    }
+    act(&session, json!({"action": "settings", "size": "390x844"}))
+        .await
+        .unwrap();
+    act(&session, json!({"action": "navigate", "to": "reload"}))
+        .await
+        .unwrap();
+    let width = json!({"action": "evaluate", "script": "return innerWidth"});
+    assert_eq!(act(&session, width).await.unwrap(), "390");
+    act(
+        &session,
+        json!({"action": "settings", "size": "auto", "clear_data": true}),
+    )
+    .await
+    .unwrap();
+    println!("ok sessions_report_and_debug");
+}
+
+async fn nothing_works_while_the_person_drives(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let browser = fixture.browser.clone();
+    glib::timeout_add_local_once(Duration::from_millis(300), move || {
+        browser.hand_over(true, "")
+    });
+    let waiting = act(&session, json!({"action": "wait", "seconds": 20})).await;
+    assert!(
+        waiting.unwrap_err().contains("the person took over"),
+        "a running action stops"
+    );
+    for action in [
+        json!({"action": "look"}),
+        json!({"action": "read"}),
+        json!({"action": "press", "keys": "a"}),
+        json!({"action": "inspect", "what": "network"}),
+        json!({"action": "tabs"}),
+        json!({"action": "evaluate", "script": "return 1"}),
+    ] {
+        let refused = act(&session, action).await.unwrap_err();
+        assert!(refused.contains("the person is driving"), "{refused}");
+    }
+    fixture.browser.hand_over(false, "");
+    act(&session, json!({"action": "look"})).await.unwrap();
+    println!("ok nothing_works_while_the_person_drives");
 }

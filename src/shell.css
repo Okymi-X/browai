@@ -1,0 +1,31 @@
+/* The window says one thing at a glance: who is driving. Yellow is the AI, the same
+   yellow as the marks it sees on the page. Everything else stays quiet. */
+@define-color ink #16171a;
+@define-color paper #f4f3ef;
+@define-color line #c9c6bc;
+@define-color quiet #55534b;
+@define-color ai #ffe14d;
+
+window.browai, .browai .bar { background: @paper; color: @ink; }
+.browai .bar { padding: 6px 8px; }
+.browai .bar button { background: none; border: 1px solid transparent; box-shadow: none; text-shadow: none;
+  color: @ink; border-radius: 3px; min-height: 28px; min-width: 28px; padding: 0 6px; }
+.browai .bar button:hover { border-color: @line; }
+.browai .bar button:focus, .browai .rail button:focus { outline: 2px solid @ink; outline-offset: 1px; }
+.browai .bar button:disabled { color: @line; }
+.browai entry { background: #ffffff; color: @ink; border: 1px solid @line; border-radius: 3px; box-shadow: none; min-height: 30px; }
+.browai entry:focus { border-color: @ink; }
+
+.browai .tabs { border-bottom: 1px solid @line; padding: 6px 8px 0; background: @paper; }
+.browai .tab { border: 1px solid transparent; border-bottom: none; border-radius: 3px 3px 0 0; }
+.browai .tab.active { background: #ffffff; border-color: @line; }
+.browai .tab button { background: none; border: none; box-shadow: none; text-shadow: none; color: @ink;
+  min-height: 28px; min-width: 24px; padding: 0 6px; }
+.browai .tab.asleep label { color: @quiet; font-style: italic; }
+.browai .tab button:focus { outline: 2px solid @ink; outline-offset: -3px; }
+
+.browai .rail { padding: 5px 12px; border-top: 1px solid @line; border-bottom: 1px solid @line; background: @paper; color: @ink; }
+.browai .rail.ai { background: @ai; border-color: @ink; }
+.browai .rail .who { font-weight: bold; }
+.browai .rail button { background: @ink; color: @paper; border: none; border-radius: 3px; box-shadow: none;
+  text-shadow: none; min-height: 28px; padding: 0 12px; }

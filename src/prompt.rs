@@ -44,22 +44,17 @@ impl Prompt {
         matches!(self, Self::Dialog(_))
     }
 
+    /// What is being asked, and how the model answers it.
     pub fn describe(&self) -> String {
+        format!("{}. {}", self.question(), self.how_to_answer())
+    }
+
+    /// What is being asked, in words that suit the person as well.
+    pub fn question(&self) -> String {
         match self {
-            Self::Dialog(dialog) => {
-                let message = dialog.message().unwrap_or_default();
-                match dialog.dialog_type() {
-                    ScriptDialogType::Alert => format!("alert dialog: \"{message}\". Close it with answer accept=true"),
-                    ScriptDialogType::Confirm => format!("confirm dialog: \"{message}\". answer accept=true or false"),
-                    ScriptDialogType::Prompt => format!(
-                        "input dialog: \"{message}\" (default \"{}\"). answer with text, or accept=false",
-                        dialog.prompt_get_default_text().unwrap_or_default()
-                    ),
-                    _ => "the page asks to confirm leaving it. answer accept=true to leave or false to stay".into(),
-                }
-            }
+            Self::Dialog(dialog) => dialog_question(dialog),
             Self::Files(request) => format!(
-                "file chooser ({}{}). answer with files=[paths], or accept=false",
+                "file chooser ({}{})",
                 if request.selects_multiple() {
                     "several files"
                 } else {
@@ -67,28 +62,48 @@ impl Prompt {
                 },
                 accepted_types(request)
             ),
-            Self::Permission { wants, .. } => {
-                format!("the site wants {wants}. answer accept=true or false")
-            }
+            Self::Permission { wants, .. } => format!("the site wants {wants}"),
             Self::SignIn(request) => format!(
-                "{} asks for a user name and password (realm \"{}\"). answer with user and password, or accept=false",
+                "{} asks for a user name and password (realm \"{}\")",
                 request.host().unwrap_or_default(),
                 request.realm().unwrap_or_default()
             ),
-            Self::Certificate { host, problem, .. } => format!(
-                "the certificate of {host} is not trusted ({problem}). answer accept=true only if the person agreed to open it anyway"
-            ),
+            Self::Certificate { host, problem, .. } => {
+                format!("the certificate of {host} is not trusted ({problem})")
+            }
             Self::Options(menu) => {
                 let labels: Vec<_> = option_labels(menu)
                     .into_iter()
                     .map(|(_, label)| label)
                     .collect();
-                format!(
-                    "open list of options: {}. answer with option=\"label\", or accept=false",
-                    labels.join(" / ")
-                )
+                format!("open list of options: {}", labels.join(" / "))
             }
         }
+    }
+
+    fn how_to_answer(&self) -> &'static str {
+        match self {
+            Self::Dialog(dialog) => match dialog.dialog_type() {
+                ScriptDialogType::Alert => "Close it with answer accept=true",
+                ScriptDialogType::Prompt => "answer with text, or accept=false",
+                _ => "answer accept=true or false",
+            },
+            Self::Files(_) => "answer with files=[paths], or accept=false",
+            Self::Permission { .. } => "answer accept=true or false",
+            Self::SignIn(_) => "answer with user and password, or accept=false",
+            Self::Certificate { .. } => {
+                "answer accept=true only if the person agreed to open it anyway"
+            }
+            Self::Options(_) => "answer with option=label, or accept=false",
+        }
+    }
+
+    /// Whether a plain yes settles it, without a file, a password or a choice.
+    pub fn takes_plain_yes(&self) -> bool {
+        matches!(
+            self,
+            Self::Dialog(_) | Self::Permission { .. } | Self::Certificate { .. }
+        )
     }
 
     pub fn resolve(&self, answer: &Answer) -> Result<()> {
@@ -191,4 +206,17 @@ fn pick_option(menu: &OptionMenu, answer: &Answer) -> Result<()> {
     }
     menu.close();
     Ok(())
+}
+
+fn dialog_question(dialog: &ScriptDialog) -> String {
+    let message = dialog.message().unwrap_or_default();
+    match dialog.dialog_type() {
+        ScriptDialogType::Alert => format!("alert dialog: \"{message}\""),
+        ScriptDialogType::Confirm => format!("confirm dialog: \"{message}\""),
+        ScriptDialogType::Prompt => format!(
+            "input dialog: \"{message}\" (default \"{}\")",
+            dialog.prompt_get_default_text().unwrap_or_default()
+        ),
+        _ => "the page asks to confirm leaving it".into(),
+    }
 }

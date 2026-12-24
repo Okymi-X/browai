@@ -1,7 +1,7 @@
 # Memory
 
 ## Current state
-- Perception works on the fixture site (T-002). Next action: T-003, input, prompts, downloads, window and handover.
+- Input, prompts, downloads, window, handover and the session layer work (T-003). Next action: T-004, MCP server and program entry.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
@@ -12,6 +12,9 @@
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
 - Crash "not able to create a GL context" in a hidden window -> offscreen GTK windows have no OpenGL -> disable hardware acceleration there.
 - 2026-12-24 T-002: GTK tests fail in the normal harness -> GTK needs the main thread -> `tests/pages.rs` has its own main (harness = false)
+- 2026-12-24 T-003: Panic 'RefCell already borrowed' in window mode only -> the engine emits notify signals inside tab operations -> redraw controls through Browser::refresh, which waits for idle
+- 2026-12-24 T-003: Tabs opened by a page never answer -> the engine keeps using the opener's script channel -> popups share the opener's Frames, and frames report whether they are visible
+- 2026-12-24 T-003: crypto.randomUUID is missing on plain http pages -> use getRandomValues in agent.js
 
 ## Commands
 - Build: `cargo build --release`

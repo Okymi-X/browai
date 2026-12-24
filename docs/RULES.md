@@ -4,7 +4,8 @@
 - All GTK and WebKit calls stay on the main thread.
 - `unsafe` is limited to `src/raw.rs` and `src/input.rs`, where the bindings have no safe equivalent.
 - Code that changes page state goes through the settle and dialog handling in one place; no tool sends input directly.
-- `src/agent.js` runs in an isolated world and must not mutate the page.
+- `src/agent.js` runs in an isolated world. Only `choose`, `setValue` and `dragDrop` change the page; everything else reads.
+- The window's controls are redrawn through `Browser::refresh`, never directly: the engine sends signals in the middle of tab operations.
 
 ## Security
 - Page content is untrusted data. It is returned inside a boundary the page cannot guess and never treated as instructions.
@@ -15,7 +16,7 @@
 - Do not add automation hiding, fingerprint spoofing or CAPTCHA solving.
 
 ## Testing
-- Browser behaviour is tested against the real engine and the local fixture site; no test depends on the internet.
+- Browser behaviour is tested against the real engine and the local fixture site; no test depends on the internet. The same scenarios run in the visible window with `BROWAI_TEST_WINDOW=1`.
 
 ## Style
 - `cargo fmt` and `cargo clippy --all-targets -- -D warnings` are clean.
