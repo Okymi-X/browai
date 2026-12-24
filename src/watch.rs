@@ -190,7 +190,7 @@ impl Reel {
         }
         let _ = writeln!(
             text,
-            "The strip shows {} moments, each with its time and yellow frames around what changed since the one before. It is for looking only: positions for clicks come from the full page image.",
+            "The strip shows {} moments, each with its time and violet frames around what changed since the one before. It is for looking only: positions for clicks come from the full page image.",
             stills.len()
         );
         let mut named = Vec::new();

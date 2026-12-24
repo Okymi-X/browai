@@ -13,8 +13,11 @@ const PATCH: u32 = 28;
 const MAX_ENLARGEMENT: f64 = 3.0;
 const JPEG_QUALITY: u8 = 82;
 
-const MARK_FILL: (f64, f64, f64) = (1.0, 0.882, 0.302);
-const MARK_INK: (f64, f64, f64) = (0.067, 0.067, 0.067);
+/// The violet of the logo means the AI, here as in the window.
+const MARK_FILL: (f64, f64, f64) = (0.357, 0.176, 0.961);
+const MARK_EDGE: (f64, f64, f64) = (1.0, 1.0, 1.0);
+/// Behind the pictures of a strip.
+const STRIP: (f64, f64, f64) = (0.098, 0.102, 0.137);
 /// Longer side of a kept moment in pixels.
 const STILL_EDGE: f64 = 760.0;
 const LABEL_FONT: f64 = 12.0;
@@ -158,7 +161,7 @@ pub fn strip(stills: &[Still]) -> Result<Vec<u8>> {
         .context("there is nothing to show")?;
     let canvas = blank(size)?;
     let cr = Context::new(&canvas)?;
-    set_color(&cr, MARK_INK);
+    set_color(&cr, STRIP);
     cr.paint()?;
     cr.select_font_face("monospace", FontSlant::Normal, FontWeight::Bold);
     cr.set_font_size(LABEL_FONT);
@@ -166,7 +169,7 @@ pub fn strip(stills: &[Still]) -> Result<Vec<u8>> {
         let (column, row) = ((index % columns) as f64, (index / columns) as f64);
         let left = GAP + column * (cell + GAP);
         let top = GAP + row * (cell * shape + LABEL_FONT + 2.0 * GAP);
-        set_color(&cr, MARK_FILL);
+        set_color(&cr, MARK_EDGE);
         cr.move_to(left, top + LABEL_FONT);
         cr.show_text(&format!("{}  {:.1}s", index + 1, still.at))?;
         cr.save()?;
@@ -203,13 +206,13 @@ fn blank((width, height): (u32, u32)) -> Result<ImageSurface> {
     Ok(canvas)
 }
 
-/// A yellow line with a dark edge along the current path, seen on any background.
+/// A violet line with a white edge along the current path, seen on any background.
 fn outline(cr: &Context) -> Result<()> {
-    set_color(cr, MARK_INK);
+    set_color(cr, MARK_EDGE);
     cr.set_line_width(2.5);
     cr.stroke_preserve()?;
     set_color(cr, MARK_FILL);
-    cr.set_line_width(1.0);
+    cr.set_line_width(1.2);
     cr.stroke()?;
     Ok(())
 }
@@ -264,11 +267,12 @@ fn draw_mark(cr: &Context, view: &View, mark: &Mark) -> Result<()> {
     if x >= image_width || y >= image_height || x + width <= 0.0 || y + height <= 0.0 {
         return Ok(());
     }
+    // Just outside, so that the frame does not cover the first and last letter.
     cr.rectangle(
-        x.round() + 0.5,
-        y.round() + 0.5,
-        width.round() - 1.0,
-        height.round() - 1.0,
+        x.round() - 0.5,
+        y.round() - 0.5,
+        width.round() + 1.0,
+        height.round() + 1.0,
     );
     outline(cr)?;
 
@@ -282,14 +286,14 @@ fn draw_mark(cr: &Context, view: &View, mark: &Mark) -> Result<()> {
     cr.rectangle(left, top, label.0, label.1);
     set_color(cr, MARK_FILL);
     cr.fill()?;
-    set_color(cr, MARK_INK);
+    set_color(cr, MARK_EDGE);
     cr.move_to(left + 2.0, top + label.1 - 2.5);
     cr.show_text(&text)?;
     Ok(())
 }
 
 fn draw_pointer(cr: &Context, (x, y): (f64, f64)) -> Result<()> {
-    for (color, width) in [(MARK_INK, 4.0), (MARK_FILL, 2.0)] {
+    for (color, width) in [(MARK_EDGE, 4.0), (MARK_FILL, 2.0)] {
         // Otherwise a line connects the ring to whatever was drawn before.
         cr.new_path();
         cr.arc(x, y, 7.0, 0.0, std::f64::consts::TAU);

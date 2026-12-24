@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <title>Browai</title>
+  <g transform="translate(95 50) scale(1)" fill="#fff" stroke="#fff" stroke-width="44" stroke-linejoin="round">
+  <path  d="M155 60h40v90h-40z"/>
+  <path  d="M0 123A45 45 0 0 1 62 81C170 120 286 173 388 227A44 44 0 0 1 387 303.500L284 359Q280 361 282 365L323.3 439A54 54 0 0 1 232.8 497.400L164 406Q161.5 402.5 157.5 405L69.4 462.800A45 45 0 0 1 0 425z"/>
+  <circle  cx="175" cy="42" r="52"/>
+  </g>
+  <g transform="translate(95 50) scale(1)">
+  <path fill="#191a23" d="M155 60h40v90h-40z"/>
+  <path fill="#191a23" d="M0 123A45 45 0 0 1 62 81C170 120 286 173 388 227A44 44 0 0 1 387 303.500L284 359Q280 361 282 365L323.3 439A54 54 0 0 1 232.8 497.400L164 406Q161.5 402.5 157.5 405L69.4 462.800A45 45 0 0 1 0 425z"/>
+  <circle fill="#5b2df5" cx="175" cy="42" r="52"/>
+  <rect fill="#fff" x="35" y="188" width="256" height="156" rx="57"/>
+  <rect fill="#191a23" x="82" y="220" width="50" height="92" rx="25"/>
+  <rect fill="#191a23" x="196" y="220" width="50" height="92" rx="25"/>
+  </g>
+</svg>

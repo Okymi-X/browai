@@ -1,6 +1,6 @@
-/* The page floats on one calm surface that also carries the tabs. While the AI drives,
-   the surface around the page turns the yellow of the marks the AI sees, so who is in
-   control is visible from across the room. */
+/* The page floats on one calm surface that also carries the tabs. Violet means the AI, as
+   in the logo: while it drives, the surface around the page turns violet, so who is in
+   control is visible from across the room. Nothing else in the window is violet. */
 window.browai, .browai .sidebar { background: @surface; color: @ink; }
 .browai .frame.ai { background: @ai; }
 .browai button { background: none; border: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
@@ -10,7 +10,7 @@ window.browai, .browai .sidebar { background: @surface; color: @ink; }
 .browai button:disabled { color: alpha(@ink, 0.35); }
 .browai button:focus { outline: 2px solid @ink; outline-offset: -2px; }
 .browai entry { background: none; border: none; box-shadow: none; color: @ink; caret-color: @ink; }
-.browai entry selection { background: @ai; color: @on_ai; }
+.browai entry selection { background: @ink; color: @surface; }
 .browai .quiet { color: @quiet; }
 
 .browai .page { background: white; }
@@ -61,3 +61,5 @@ window.browai, .browai .sidebar { background: @surface; color: @ink; }
 .browai .findbar entry { min-height: 30px; padding: 0 10px; }
 /* The words next to the cursor of the AI. */
 .browai .hand { color: @on_ai; font-weight: bold; font-size: 12px; }
+/* An empty page is white in both appearances. */
+.browai .welcome label { color: #535a66; }

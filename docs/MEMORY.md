@@ -14,6 +14,7 @@
 - 2026-12-24 T-014: The AI's cursor is a widget over the pages, not part of the page or the capture, so sites cannot see it and it cannot cover what the AI sees
 - 2026-12-24 T-011: The AI cannot set a proxy, only the command line can, because where traffic goes is the person's decision
 - 2026-12-24 T-012: Standing permission brings human checks to the person at once but never lets the AI pass them, because the check belongs to the site; --own-checks covers pages of this computer only
+- 2026-12-24 T-015: Violet from the logo means the AI everywhere (surface, cursor, marks) and nothing else, replacing the earlier yellow
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -36,3 +37,4 @@
 - Build: `cargo build --release`
 - Test: `cargo test`
 - Lint: `cargo clippy --all-targets -- -D warnings`
+- Icons: edit brand/mark.svg, then python3 brand/build.py

@@ -2,6 +2,7 @@
 //! what it is about to use, when it presses and what it is doing. It is part of the
 //! window, not of the page, so neither the page nor the AI's captures contain it.
 
+use super::brand::Pointer;
 use super::widgets::color;
 use crate::vision::Rect;
 use gtk::cairo::{Context, Error, LineJoin};
@@ -14,8 +15,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use webkit2gtk::WebView;
 
-/// An arrowhead without a tail, tip first, so it is not mistaken for the person's.
-const ARROW: [(f64, f64); 4] = [(0.0, 0.0), (3.4, 23.0), (9.2, 14.6), (19.4, 13.0)];
+/// Height of the pointer from the logo, with its white edge.
+const POINTER: f64 = 46.0;
 const RING: f64 = 10.0;
 /// How far and how long the ring of a press spreads.
 const SPREAD: f64 = 14.0;
@@ -24,7 +25,7 @@ const SPREADING: Duration = Duration::from_millis(280);
 const LINGER: Duration = Duration::from_millis(1600);
 const TAG_WIDTH: i32 = 240;
 /// Where the tag hangs from the tip.
-const TAG: (f64, f64) = (16.0, 20.0);
+const TAG: (f64, f64) = (33.0, 19.0);
 
 #[derive(Default)]
 struct State {
@@ -39,6 +40,7 @@ struct State {
 
 pub struct Cursor {
     pub widget: gtk::DrawingArea,
+    pointer: Pointer,
     state: RefCell<State>,
     is_fast: Cell<bool>,
 }
@@ -47,6 +49,7 @@ impl Cursor {
     pub fn new() -> Rc<Self> {
         let cursor = Rc::new(Self {
             widget: gtk::DrawingArea::new(),
+            pointer: Pointer::new(),
             state: RefCell::default(),
             is_fast: Cell::default(),
         });
@@ -187,21 +190,8 @@ impl Cursor {
             return Ok(());
         };
         self.draw_press(cr, &state, (x, y))?;
-        let scale = if state.is_pressed { 0.86 } else { 1.0 };
-        for (index, (across, down)) in ARROW.into_iter().enumerate() {
-            let (across, down) = (x + across * scale, y + down * scale);
-            if index == 0 {
-                cr.move_to(across, down);
-            } else {
-                cr.line_to(across, down);
-            }
-        }
-        cr.close_path();
-        self.use_color(cr, "on_ai", 1.0);
-        cr.set_line_width(4.0);
-        cr.stroke_preserve()?;
-        self.use_color(cr, "ai", 1.0);
-        cr.fill()?;
+        let scale = if state.is_pressed { 0.88 } else { 1.0 };
+        self.pointer.draw(cr, (x, y), POINTER * scale)?;
         self.draw_tag(cr, &state.doing, (x, y))
     }
 
@@ -268,7 +258,7 @@ impl Cursor {
         Ok(())
     }
 
-    /// Yellow between two dark lines can be seen on every page.
+    /// Violet between two white lines can be seen on every page.
     fn outline(&self, cr: &Context, outer: f64, inner: f64) -> Result<(), Error> {
         self.use_color(cr, "on_ai", 1.0);
         cr.set_line_width(outer);

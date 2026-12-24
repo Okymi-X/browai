@@ -1,6 +1,7 @@
 //! The browser window for the person. A hidden browser keeps its pages offscreen and
 //! borrows this window only while the person has to do something.
 
+mod brand;
 pub mod cursor;
 mod findbar;
 mod offstage;
@@ -10,6 +11,7 @@ mod sidebar;
 mod widgets;
 
 use crate::browser::Browser;
+use brand::Welcome;
 use cursor::Cursor;
 use findbar::FindBar;
 use gtk::cairo;
@@ -21,14 +23,16 @@ use palette::Palette;
 use sidebar::Sidebar;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
-use webkit2gtk::{PrintOperation, PrintOperationExt, WebView};
+use webkit2gtk::{PrintOperation, PrintOperationExt, WebView, WebViewExt};
 use widgets::{color, row, set_class, short_label};
 
 const STYLE: &str = include_str!("shell.css");
-const LIGHT: &str = "@define-color surface #e8e6de; @define-color raised #ffffff; @define-color ink #17181b;
-  @define-color quiet #55534b; @define-color line #c9c6bc; @define-color ai #ffe14d; @define-color on_ai #17181b;";
-const DARK: &str = "@define-color surface #1d1e21; @define-color raised #33353a; @define-color ink #f1efe8;
-  @define-color quiet #b3b0a6; @define-color line #45474d; @define-color ai #ffe14d; @define-color on_ai #17181b;";
+/// The colours of the logo and what follows from them; docs/DESIGN.md has the rules.
+const LIGHT: &str = "@define-color surface #e9eaf0; @define-color raised #ffffff; @define-color ink #191a23;
+  @define-color quiet #535a66; @define-color line #c5c8d4; @define-color ai #5b2df5; @define-color on_ai #ffffff;";
+/// The violet is a little lighter here, to stand out from the ink around it.
+const DARK: &str = "@define-color surface #191a23; @define-color raised #2f313d; @define-color ink #f1f1f6;
+  @define-color quiet #a9aebb; @define-color line #434655; @define-color ai #6c45ff; @define-color on_ai #ffffff;";
 /// Space around the pages, and between the two pages of a split view.
 const GAP: i32 = 8;
 const CORNER: i32 = 9;
@@ -60,6 +64,8 @@ pub struct Shell {
     palette: Rc<Palette>,
     findbar: Rc<FindBar>,
     pub(crate) cursor: Rc<Cursor>,
+    /// The logo over a page that shows nothing yet.
+    welcome: Welcome,
     compact: Cell<bool>,
     initial: (i32, i32),
     /// The page size, when it does not follow the window.
@@ -100,6 +106,7 @@ impl Shell {
         load_style();
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         window.set_title("Browai");
+        window.set_icon_name(Some("browai"));
         window.set_default_size(width, height);
         window.style_context().add_class("browai");
         let (pages, aside) = (
@@ -134,6 +141,7 @@ impl Shell {
             palette: Palette::new(),
             findbar: FindBar::new(),
             cursor: Cursor::new(),
+            welcome: Welcome::new(),
             compact: Cell::default(),
             initial: (width, height),
             fixed: Cell::default(),
@@ -147,6 +155,9 @@ impl Shell {
         self.content.set_border_width(GAP as u32);
         self.content.pack_start(&self.rail.row, false, false, 0);
         self.content.pack_start(&self.card, true, true, 0);
+        self.card.add_overlay(&self.welcome.widget);
+        self.card
+            .set_overlay_pass_through(&self.welcome.widget, true);
         self.card.add_overlay(&self.cursor.widget);
         self.card
             .set_overlay_pass_through(&self.cursor.widget, true);
@@ -350,6 +361,10 @@ impl Shell {
         let is_driven = browser.has_ai() && !person;
         set_class(&self.surface, "ai", is_driven);
         self.cursor.widget.set_visible(is_driven);
+        let is_empty = browser
+            .current()
+            .is_some_and(|page| page.address().is_empty() && !page.view.is_loading());
+        self.welcome.update(is_empty, is_driven);
         self.rail.update(browser);
         self.sidebar.update(browser);
         if !person {

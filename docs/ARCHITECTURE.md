@@ -20,6 +20,7 @@
 - `src/control.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on both.
 - `src/human.rs`: recognises human checks, waits for automatic ones, keeps the AI off the others. New services are added to `CHECKS` in `src/agent.js`.
 - `src/human.rs`, `src/session/handing.rs`, `src/notify.rs`: recognising human checks, giving the browser to the person and back, and the notification for it.
+- `brand/`: the logo and `build.py`, which makes the icons. `src/shell/brand.rs` shows them in the window.
 - `src/options.rs`: what is set for every site and per site, kept in `settings.json` of the profile. `src/browser/configuring.rs` applies it, `src/blocking.rs` compiles blocked hosts into rules of the engine.
 - `src/news.js`, `src/timeline.rs`: what changes in each frame, and the story of a page: actions, requests and changes with their likely cause.
 - `src/watch.rs`, `src/motion.rs`: watching over time: which moments to keep and where the picture changed.
