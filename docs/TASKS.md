@@ -143,7 +143,7 @@
 - Verification: 38 unit, 3 end-to-end and 25 page scenarios passed hidden and in a window; every state of the bar looked at in light and dark, in a narrow window, phone format and split view; clicks and Escape of a person played on a test display
 
 ## T-018 Window frame with its own controls
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-018-window-frame
 - Depends: T-017
