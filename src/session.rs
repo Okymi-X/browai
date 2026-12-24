@@ -200,6 +200,37 @@ impl Session {
             Action::Look(look) => self.look(page, look).await,
             Action::Read(read) => self.read(page, read.offset).await,
             Action::Find(find) => self.find(page, &find.text).await,
+            Action::Type(typing) => {
+                let into = optional(typing.place)?;
+                let show = typing.show;
+                let typing = Typing {
+                    text: typing.text,
+                    into,
+                    replace: typing.replace,
+                    submit: typing.submit,
+                };
+                acted(control::type_text(browser, page, &typing).await?, show)
+            }
+            Action::Press(press) => {
+                let hold = Duration::from_millis(press.hold_ms.unwrap_or(0));
+                for _ in 0..press.times.unwrap_or(1).clamp(1, 100) {
+                    control::press(page, &press.keys, hold).await?;
+                }
+                acted(format!("pressed {}", press.keys), press.show)
+            }
+            Action::Select(choice) => acted(
+                control::choose(browser, page, choice.number, &choice.options).await?,
+                choice.show,
+            ),
+            other => self.dispatch_pointer(page, other).await,
+        }
+    }
+
+    /// Actions of the mouse or finger.
+    async fn dispatch_pointer(&self, page: &Rc<Page>, action: Action) -> Result<Done> {
+        let browser = &self.browser;
+        let acted = |what: String, show| Ok(Done::Acted(what, show));
+        match action {
             Action::Click(click) => {
                 let what = control::click(browser, page, at(click.place)?, how(&click)?).await?;
                 acted(what, click.show)
@@ -234,28 +265,6 @@ impl Session {
                     scroll.show,
                 )
             }
-            Action::Type(typing) => {
-                let into = optional(typing.place)?;
-                let show = typing.show;
-                let typing = Typing {
-                    text: typing.text,
-                    into,
-                    replace: typing.replace,
-                    submit: typing.submit,
-                };
-                acted(control::type_text(browser, page, &typing).await?, show)
-            }
-            Action::Press(press) => {
-                let hold = Duration::from_millis(press.hold_ms.unwrap_or(0));
-                for _ in 0..press.times.unwrap_or(1).clamp(1, 100) {
-                    control::press(page, &press.keys, hold).await?;
-                }
-                acted(format!("pressed {}", press.keys), press.show)
-            }
-            Action::Select(choice) => acted(
-                control::choose(browser, page, choice.number, &choice.options).await?,
-                choice.show,
-            ),
             other => self.dispatch_browser(page, other).await,
         }
     }
