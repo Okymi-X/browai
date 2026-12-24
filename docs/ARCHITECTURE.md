@@ -47,6 +47,8 @@
 ## Deployment
 `cargo build --release` produces one binary. The MCP client starts it (standard input is a pipe or socket); the window opens on the first tool call and the program ends with the client. Started from a terminal or a launcher it is an ordinary browser window without AI.
 
+`packaging/PKGBUILD` makes an Arch Linux package with the launcher entry and the icon: `cd packaging && makepkg -si`.
+
 ## Memory
 Proportional set size of all processes, hidden release build against headless Chromium with a fresh profile, public sites, 2026-12-24. Two to six runs each; live sites vary, which is why four awake sites came out slightly below Chromium in one session and slightly above it in the next.
 

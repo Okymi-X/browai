@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Browai
+GenericName=Web Browser
+Comment=A web browser that an AI and you can both drive
+Exec=browai
+Icon=browai
+Terminal=false
+Categories=Network;WebBrowser;
+Keywords=web;internet;ai;mcp;
+StartupWMClass=browai
+StartupNotify=true
