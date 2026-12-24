@@ -1,8 +1,9 @@
-//! Keyboard shortcuts of the person. They do nothing while the AI drives.
+//! Keyboard shortcuts of the person. While the AI drives there is only Escape, to take over.
 
 use super::Shell;
 use crate::browser::Browser;
 use crate::format::{Device, Format};
+use crate::input;
 use gtk::gdk::ModifierType;
 use gtk::glib::Propagation;
 use gtk::prelude::*;
@@ -15,11 +16,19 @@ const SHIFT: ModifierType = ModifierType::SHIFT_MASK;
 pub fn connect(window: &gtk::Window, browser: &Weak<Browser>) {
     let owner = browser.clone();
     window.connect_key_press_event(move |_, event| {
-        let Some(browser) = owner.upgrade().filter(|b| b.person_in_control()) else {
+        // The engine hands keys of the AI on to the window when the page has no use for them.
+        let Some(browser) = owner.upgrade().filter(|_| !input::is_ours(event)) else {
             return Propagation::Proceed;
         };
         let state = event.state() & (CTRL | ALT | SHIFT);
         let name = event.keyval().name().unwrap_or_default();
+        if !browser.person_in_control() {
+            if name == "Escape" && state.is_empty() && !browser.shell.rail.is_open() {
+                browser.hand_over(true, "");
+                return Propagation::Stop;
+            }
+            return Propagation::Proceed;
+        }
         if run(&browser, &browser.shell, state, &name.to_ascii_lowercase()) {
             Propagation::Stop
         } else {

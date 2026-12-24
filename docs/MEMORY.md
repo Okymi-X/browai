@@ -15,6 +15,7 @@
 - 2026-12-24 T-011: The AI cannot set a proxy, only the command line can, because where traffic goes is the person's decision
 - 2026-12-24 T-012: Standing permission brings human checks to the person at once but never lets the AI pass them, because the check belongs to the site; --own-checks covers pages of this computer only
 - 2026-12-24 T-015: Violet from the logo means the AI everywhere (surface, cursor, marks) and nothing else, replacing the earlier yellow
+- 2026-12-24 T-017: The window stays quiet while the AI drives: a violet ring marks the page it uses and a two-line bar tells the step; motion only while a step runs
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -33,6 +34,8 @@
 - 2026-12-24 T-010: The first key after opening a page is ignored -> document.hasFocus() is still false -> control::take_keyboard waits 60 ms after giving the page the focus
 - 2026-12-24 T-011: A blocked host does not open when visited from a page that blocks it -> the rules of the old page are checked before the new address is known -> the last rule exempts top-level documents
 - 2026-12-24 T-016: Hidden pages take 70 MB more each on computers with NVIDIA -> page processes load that driver through EGL -> engine::prepare selects Mesa when another graphics unit exists
+- 2026-12-24 T-017: A label that starts to wrap later does not make its box higher -> GTK keeps the old request mode -> set line wrap once at creation
+- 2026-12-24 T-017: Clicks of the person never reach the page's event guard while the AI drives -> the cursor layer covers the page -> handle them on Cursor::widget
 
 ## Commands
 - Build: `cargo build --release`

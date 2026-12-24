@@ -40,17 +40,32 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 - Person in control: every tool except `handoff` is refused, a running action stops, and requests are not recorded.
 - Window closed by the person: its tabs are gone and the next call says so once; the one after opens the window again.
 - Page crashed: loaded again once and reported, because typed text is lost. If it crashes again within a minute it is left alone until someone reloads it.
-- Question left open when the person takes over: shown in the control rail with OK and Cancel.
+- Question left open when the person takes over: shown in the bar with OK and Cancel.
 - Human check: one in front of the whole page gets 12 seconds to pass by itself. If it stays, the reply says HUMAN CHECK, its controls carry no numbers, and `handoff` with `check` gives the window to the person until it is passed. The clearance is an ordinary cookie, so a profile remembers it and a private session does not.
 - Human check with standing permission: the window comes to the person at once, with a notification, and the action continues when the check is passed. If nobody touches the browser in about half a minute, the AI gets control back and goes on elsewhere; the same page is not brought a second time.
 - Stale ref: refused with the advice to look again; never guessed.
 
 ## Window
 The layout takes its ideas from Zen Browser: vertical tabs, one calm frame around the page, spaces, compact mode and an address field that floats over the page. Only ideas were taken; no code, icons or artwork.
-- The page is a card with round corners (9 px) on one surface that also carries the sidebar. The surface answers the only question that matters here, who is driving: all of it around the page turns violet while the AI drives and goes back to its quiet colour for the person.
-- A rail over the page says the same in words, with the last action or the AI's request and one button that switches control. It stays visible in compact mode and in full screen. Without an AI it only appears for a message and leaves after 8 seconds.
-- While the AI drives, the page ignores the person's mouse and keyboard and the other controls are disabled, so nobody types into the other's work. `Take over` always works.
-- The AI has a cursor of its own over the page: the pointer with the face from the logo, with a white edge, and a violet tag that says what it does ("click Add to cart"). It glides in 160 to 520 ms, starting and ending gently, frames the element it is about to use, and draws a ring while it presses. The frame goes with the end of the action, the tag 1.6 s later. It is drawn on the window, so pages and captures never contain it. With the desktop's animations off, in a hidden browser, or with `settings` `cursor: fast`, it jumps along in 80 ms.
+- The page is a card with round corners (9 px) on one quiet surface that also carries the sidebar. While the AI drives, the page has a violet ring of 3 px; in a split view only the page it uses. The place of the ring is always kept free, so the page keeps its size when control changes.
+- The bar over the page answers three questions in two lines: who is driving, what happens now, and what the person can do. It stays visible in compact mode and in full screen. Without an AI it only appears for a message and leaves after 8 seconds.
+- While the AI drives, the page ignores the person's mouse and keyboard and the other controls are disabled, so nobody types into the other's work. Trying it shows the way out in the bar and highlights `Take over`, which always works, as does Escape.
+
+| The bar | First line | Second line |
+|---|---|---|
+| A step is running | AI is driving | the step with its target ("Clicking "Sign in""); a ring turns around the face |
+| Between steps | AI is driving | the last step, then "thinking 5 s", after a minute "no new step for 2 min"; nothing moves |
+| A step failed | AI is driving | "Did not work: ..." |
+| The person tried the page | AI is driving | "Take over first to use the page yourself", for 2.6 s |
+| The person drives | You are driving | that the AI waits |
+| The AI asks for something | The AI needs you | nothing; the request stands below as a message, and the bar has a violet outline |
+| A question was left open | The page is still asking | the question, with OK and Cancel |
+
+- A request of the AI is a message to read, not a status line. It starts where the title does and uses the width under it, in lines of at most 68 characters with a height of 1.3. The first sentence says what to do (15 px, ink); the explanation or the steps follow (14 px, quiet). It is never cut: a reason of more than 500 characters goes back to the AI to be said shorter. Line breaks stay, and the text can be selected, for a code or an address.
+- Motion in the bar means that the browser is carrying out a step, nothing else. With the desktop's animations off the ring stands still.
+- The clock button lists the last 50 steps with their time, newest first, and why one did not work or was cut off. The person can read it at any time.
+- The first line comes from Browai only. Names from pages and texts from the AI are in the second line, as plain text.
+- The AI has a cursor of its own over the page: the pointer with the face from the logo, with a white edge, and a violet tag that says what it does (clicking "Add to cart"). It glides in 160 to 520 ms, starting and ending gently, frames the element it is about to use, and draws a ring while it presses. The frame goes with the end of the action, the tag 1.6 s later. It is drawn on the window, so pages and captures never contain it. With the desktop's animations off, in a hidden browser, or with `settings` `cursor: fast`, it jumps along in 80 ms.
 - Sidebar (244 px), top to bottom: compact mode, back, forward, reload; address and bookmark star; pinned tabs as an icon grid that is the same in every space; the space's name with its menu; its tabs; New tab; spaces, once there are two; desktop, tablet and phone format, and turning the device on its side.
 - Right click on a tab: pin, show next to this page, move to another space, close. Middle click closes.
 - The address palette opens addresses, searches, and offers open tabs, bookmarks and visited pages. Only the person sees that history.
@@ -73,6 +88,7 @@ An empty tab shows the logo, and its entry in the sidebar the small mark. The hi
 
 | Shortcut | Does |
 |---|---|
+| Escape, while the AI drives | take over |
 | Ctrl+T, Ctrl+W, Ctrl+Shift+T | new tab, close, open again |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1 to 9 | next tab, previous, by place |
 | Ctrl+L, Alt+Left, Alt+Right, Ctrl+R | address, back, forward, reload |
@@ -91,7 +107,7 @@ The logo is a mouse pointer with a face and an antenna: a browser with someone a
 | White | `#FFFFFF` | the face, pages, text on violet |
 | Slate | `#707883` | the word "browser" and its lines; for text only the quiet colours of the window |
 
-- Violet means the AI: the letters AI, the surface while it drives, its cursor and tag, the marks in its images. Buttons, links and selections of the person are never violet.
+- Violet means the AI: the letters AI, its face in the bar, the ring around the page it drives, its cursor and tag, the marks in its images. Buttons, links and selections of the person are never violet.
 - Text keeps at least 4.5:1: white on violet 6.7:1, on light violet 5.3:1, quiet text 5.8:1 or more. Violet around ink keeps 3:1.
 - No gradients, shadows or other tints of the logo. On dark ground use `logo-dark.svg`; on pictures and unknown ground `app-icon.svg` or `favicon.svg`, which bring their own edge.
 - Room around the logo: at least the diameter of the antenna's ball. The full logo is at least 120 px wide; below that only the mark. Below 32 px use `favicon.svg`, which has larger eyes and no smile.

@@ -134,6 +134,7 @@ fn main() {
         own_checks_can_be_operated(&fixture).await;
         allowed_checks_come_by_themselves(&fixture).await;
         nothing_works_while_the_person_drives(&fixture).await;
+        the_person_can_follow_the_steps(&fixture).await;
     });
     println!("all page tests passed");
 }
@@ -1283,7 +1284,29 @@ async fn nothing_works_while_the_person_drives(fixture: &Fixture) {
         let refused = act(&session, action).await.unwrap_err();
         assert!(refused.contains("the person is driving"), "{refused}");
     }
+    let steps = fixture.browser.activity.steps();
+    assert_eq!(steps[0].what, "Waiting for the page");
+    assert_eq!(
+        steps[0].problem.as_deref(),
+        Some("stopped halfway"),
+        "the person sees what they interrupted"
+    );
     fixture.browser.hand_over(false, "");
     act(&session, json!({"action": "look"})).await.unwrap();
     println!("ok nothing_works_while_the_person_drives");
+}
+
+async fn the_person_can_follow_the_steps(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let activity = &fixture.browser.activity;
+    let before = activity.count();
+    act(&session, json!({"action": "look"})).await.unwrap();
+    assert_eq!(activity.now(), "Looked at the page");
+    act(&session, json!({"action": "click", "ref": 999_999}))
+        .await
+        .unwrap_err();
+    assert_eq!(activity.now(), "Did not work: clicking");
+    assert_eq!(activity.count() - before, 2);
+    assert!(!activity.is_working());
+    println!("ok the_person_can_follow_the_steps");
 }

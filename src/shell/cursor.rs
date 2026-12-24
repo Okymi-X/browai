@@ -27,6 +27,8 @@ const TAG_WIDTH: i32 = 240;
 /// Where the tag hangs from the tip.
 const TAG: (f64, f64) = (33.0, 19.0);
 
+type Listener = Box<dyn Fn(&str)>;
+
 #[derive(Default)]
 struct State {
     tip: Option<(f64, f64)>,
@@ -43,6 +45,8 @@ pub struct Cursor {
     pointer: Pointer,
     state: RefCell<State>,
     is_fast: Cell<bool>,
+    /// Hears everything the cursor says.
+    listener: RefCell<Option<Listener>>,
 }
 
 impl Cursor {
@@ -52,6 +56,7 @@ impl Cursor {
             pointer: Pointer::new(),
             state: RefCell::default(),
             is_fast: Cell::default(),
+            listener: RefCell::default(),
         });
         cursor.widget.style_context().add_class("hand");
         cursor.widget.set_no_show_all(true);
@@ -91,8 +96,15 @@ impl Cursor {
         self.change(|state| state.target = area);
     }
 
+    pub fn on_words(&self, listener: impl Fn(&str) + 'static) {
+        self.listener.replace(Some(Box::new(listener)));
+    }
+
     /// Says what is being done, until something else is said or `rest`.
     pub fn does(&self, what: &str) {
+        if let Some(listener) = self.listener.borrow().as_ref() {
+            listener(what);
+        }
         self.change(|state| {
             state.doing = what.to_owned();
             state.turn += 1;

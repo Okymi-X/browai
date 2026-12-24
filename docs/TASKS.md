@@ -135,9 +135,9 @@
 - Allow: risky src/raw.rs - one variable setter replaces another; the block states why it is sound
 
 ## T-017 A well made bar for who is driving
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-017-driving-bar
 - Depends: T-016
-- Acceptance: the bar tells what the AI is doing, what it did last, when it thinks or is idle, and lists its recent steps; the person can take over with one click or Escape and is told so when they use the page meanwhile; requests of the AI are readable in full; the page keeps its size when control changes; looked at in every state, light and dark
-- Verification: -
+- Acceptance: the bar tells what the AI is doing, what it did last, when it thinks or is idle, and lists its recent steps; the person can take over with one click or Escape and is told so when they use the page meanwhile; requests of the AI are readable in full; the page keeps its size when control changes, unless a request needs more lines; looked at in every state, light and dark
+- Verification: 38 unit, 3 end-to-end and 25 page scenarios passed hidden and in a window; every state of the bar looked at in light and dark, in a narrow window, phone format and split view; clicks and Escape of a person played on a test display

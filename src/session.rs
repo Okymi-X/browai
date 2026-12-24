@@ -2,6 +2,7 @@
 //! waits for the page to settle and reports what the page looks like afterwards.
 
 mod handing;
+mod telling;
 
 use crate::actions::{self as a, Action, MouseButton, Place, Shelf, Show, TabAction};
 use crate::browser::Browser;
@@ -30,6 +31,8 @@ use webkit2gtk::WebViewExt;
 
 const PAGE_OF_TEXT: usize = 14_000;
 const MAX_WAIT: f64 = 30.0;
+/// How much of an error the person sees in the list of steps.
+const PROBLEM: usize = 160;
 
 const POLL: Duration = Duration::from_millis(100);
 
@@ -169,13 +172,23 @@ impl Session {
         let before = (page.address(), page.title());
         timeline::begin(&page, &self.browser.refs).await;
         let started = timeline::now();
-        page.cursor.does(looking(&action));
+        let _step = self.browser.begin_step();
+        page.cursor.does(&telling::doing(&action));
+        let told = telling::done(&action);
         let done = self.dispatch(&page, action).await;
         page.cursor.rest();
+        match &done {
+            Ok(Done::Told(_)) => self.browser.activity.did(&told),
+            Ok(Done::Acted(what, _)) => self.browser.activity.did(what),
+            Err(error) => {
+                let why = devtools::shorten(&error.to_string(), PROBLEM);
+                self.browser.activity.failed(&why);
+            }
+        }
+        self.browser.refresh();
         match done? {
             Done::Told(reply) => Ok(reply),
             Done::Acted(what, show) => {
-                self.browser.set_status(&what);
                 if is_act {
                     page.timeline.acted(started, &what);
                 }
@@ -314,8 +327,7 @@ impl Session {
                 }
                 self.browser.configure(settings).await?;
                 Ok(Done::Acted(
-                    "changed the settings; what decides how pages load applies from the next one"
-                        .into(),
+                    "changed the settings; pages that are open follow after the next load".into(),
                     Show::Brief,
                 ))
             }
@@ -545,19 +557,6 @@ fn optional(place: Place) -> Result<Option<At>> {
 
 fn at(place: Place) -> Result<At> {
     optional(place)?.ok_or_else(|| anyhow!("say where: ref, or x and y"))
-}
-
-/// What the cursor says about actions that do not point at anything.
-fn looking(action: &Action) -> &'static str {
-    match action {
-        Action::Navigate(_) => "open a page",
-        Action::Look(_) => "look",
-        Action::Read(_) => "read",
-        Action::Find(_) => "search the page",
-        Action::Watch(_) => "watch",
-        Action::Wait(_) => "wait",
-        _ => "",
-    }
 }
 
 fn which(button: MouseButton) -> Button {

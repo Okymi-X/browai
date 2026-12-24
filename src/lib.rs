@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod activity;
 pub mod blocking;
 pub mod browser;
 pub mod config;
