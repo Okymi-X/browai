@@ -6,6 +6,8 @@ pub mod cursor;
 mod findbar;
 mod offstage;
 mod palette;
+pub mod rail;
+mod request;
 mod shortcuts;
 mod sidebar;
 mod widgets;
@@ -20,6 +22,7 @@ use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
 use offstage::Offstage;
 use palette::Palette;
+use rail::Rail;
 use sidebar::Sidebar;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
@@ -33,8 +36,11 @@ const LIGHT: &str = "@define-color surface #e9eaf0; @define-color raised #ffffff
 /// The violet is a little lighter here, to stand out from the ink around it.
 const DARK: &str = "@define-color surface #191a23; @define-color raised #2f313d; @define-color ink #f1f1f6;
   @define-color quiet #a9aebb; @define-color line #434655; @define-color ai #6c45ff; @define-color on_ai #ffffff;";
-/// Space around the pages, and between the two pages of a split view.
-const GAP: i32 = 8;
+/// Space around the pages.
+const GAP: i32 = 5;
+/// The ring around a page, violet while the AI drives it and invisible otherwise, so that
+/// the page keeps its size when control changes.
+const RING: i32 = 3;
 const CORNER: i32 = 9;
 /// How far from the edge the pointer brings the hidden sidebar back.
 const EDGE: i32 = 6;
@@ -45,8 +51,8 @@ pub struct Shell {
     pages: gtk::Stack,
     /// Holds the second page of a split view.
     aside: gtk::Box,
-    /// The frames around those two, and the row they stand in.
-    frames: [gtk::Overlay; 2],
+    /// What is around those two, and the row they stand in.
+    frames: [Frame; 2],
     area: gtk::Box,
     pub hidden: bool,
     /// Where a hidden browser draws its pages.
@@ -60,27 +66,24 @@ pub struct Shell {
     drawer: gtk::Revealer,
     edge: gtk::EventBox,
     sidebar: Sidebar,
-    rail: Rail,
+    pub(crate) rail: Rc<Rail>,
     palette: Rc<Palette>,
     findbar: Rc<FindBar>,
     pub(crate) cursor: Rc<Cursor>,
     /// The logo over a page that shows nothing yet.
     welcome: Welcome,
     compact: Cell<bool>,
+    /// A page fills the screen.
+    is_full: Cell<bool>,
     initial: (i32, i32),
     /// The page size, when it does not follow the window.
     fixed: Cell<Option<(i32, i32)>>,
 }
 
-/// Says who is driving and lets the person change it.
-struct Rail {
-    row: gtk::Box,
-    who: gtk::Label,
-    status: gtk::Label,
-    switch: gtk::Button,
-    /// Answer a question the AI left open when the person took over.
-    yes: gtk::Button,
-    no: gtk::Button,
+/// A page with its round corners and the ring that says who drives it.
+struct Frame {
+    ring: gtk::Box,
+    page: gtk::Overlay,
 }
 
 impl Shell {
@@ -117,11 +120,11 @@ impl Shell {
         let area = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
         area.set_homogeneous(true);
         for frame in &frames {
-            area.pack_start(frame, true, true, 0);
+            area.pack_start(&frame.ring, true, true, 0);
         }
         area.show_all();
-        frames[1].hide();
-        frames[1].set_no_show_all(true);
+        frames[1].ring.hide();
+        frames[1].ring.set_no_show_all(true);
         let shell = Self {
             pages,
             aside,
@@ -131,8 +134,8 @@ impl Shell {
             offscreen: hidden.then(Offstage::new),
             window,
             card: gtk::Overlay::new(),
-            surface: row(0, "frame"),
-            content: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            surface: row(0, "surface"),
+            content: gtk::Box::new(gtk::Orientation::Vertical, GAP),
             dock: gtk::Box::new(gtk::Orientation::Horizontal, 0),
             drawer: gtk::Revealer::new(),
             edge: gtk::EventBox::new(),
@@ -143,6 +146,7 @@ impl Shell {
             cursor: Cursor::new(),
             welcome: Welcome::new(),
             compact: Cell::default(),
+            is_full: Cell::default(),
             initial: (width, height),
             fixed: Cell::default(),
         };
@@ -153,7 +157,7 @@ impl Shell {
     fn lay_out(&self) {
         self.dock.add(&self.sidebar.widget);
         self.content.set_border_width(GAP as u32);
-        self.content.pack_start(&self.rail.row, false, false, 0);
+        self.content.pack_start(&self.rail.widget, false, false, 0);
         self.content.pack_start(&self.card, true, true, 0);
         self.card.add_overlay(&self.welcome.widget);
         self.card
@@ -218,7 +222,7 @@ impl Shell {
             self.aside
                 .set_child_packing(right, true, true, 0, gtk::PackType::Start);
         }
-        self.frames[1].set_visible(right.is_some());
+        self.frames[1].ring.set_visible(right.is_some());
         self.fit();
     }
 
@@ -230,9 +234,14 @@ impl Shell {
 
     /// Applies the page size to the page or pages on screen.
     fn fit(&self) {
+        let edge = if self.is_shown() && !self.is_full.get() {
+            RING
+        } else {
+            0
+        };
         let (align, width, below) = if self.is_shown() {
             self.area.set_size_request(-1, -1);
-            let room = self.area.allocated_height();
+            let room = self.area.allocated_height() - 2 * edge;
             match self.fixed.get() {
                 // The window may be lower than the device; then the page is as well.
                 Some((width, height)) => (gtk::Align::Center, width, (room - height).max(0)),
@@ -243,14 +252,22 @@ impl Shell {
             (gtk::Align::Fill, -1, 0)
         };
         for frame in &self.frames {
-            frame.set_halign(align);
-            frame.set_size_request(width, -1);
-            frame.set_margin_bottom(below);
+            frame.ring.set_halign(align);
+            frame.ring.set_margin_bottom(below);
+            frame.page.set_size_request(width, -1);
+            frame.page.set_margin_top(edge);
+            frame.page.set_margin_bottom(edge);
+            frame.page.set_margin_start(edge);
+            frame.page.set_margin_end(edge);
         }
     }
 
     fn fit_offscreen(&self) {
-        let pages = if self.frames[1].is_visible() { 2 } else { 1 };
+        let pages = if self.frames[1].ring.is_visible() {
+            2
+        } else {
+            1
+        };
         let (width, height) = self.fixed.get().map_or(self.initial, |(width, height)| {
             (width * pages + GAP * (pages - 1), height)
         });
@@ -329,6 +346,24 @@ impl Shell {
         self.follow_window(&owner);
         self.sidebar.connect(&owner);
         self.rail.connect(&owner);
+        // The layer of the cursor covers the page, so clicks of the person end there.
+        let refuses = owner.clone();
+        self.cursor
+            .widget
+            .add_events(gdk::EventMask::BUTTON_PRESS_MASK);
+        self.cursor.widget.connect_button_press_event(move |_, _| {
+            if let Some(browser) = refuses.upgrade() {
+                browser.shell.rail.remind(&browser);
+            }
+            Propagation::Stop
+        });
+        let hears = owner.clone();
+        self.cursor.on_words(move |words| {
+            if let Some(browser) = hears.upgrade() {
+                browser.activity.does(words);
+                browser.refresh();
+            }
+        });
         self.palette.connect(&owner);
         self.findbar.connect(&owner);
         self.connect_drawer();
@@ -356,10 +391,15 @@ impl Shell {
             });
     }
 
+    /// Redraws everything that shows the state of the browser.
     pub(crate) fn update(&self, browser: &Browser) {
         let person = browser.person_in_control();
         let is_driven = browser.has_ai() && !person;
-        set_class(&self.surface, "ai", is_driven);
+        let active = browser.current().and_then(|page| holder(&page.view));
+        let is_aside = active.as_ref() == Some(self.aside.upcast_ref());
+        for (frame, is_active) in self.frames.iter().zip([!is_aside, is_aside]) {
+            set_class(&frame.ring, "driven", is_driven && is_active);
+        }
         self.cursor.widget.set_visible(is_driven);
         let is_empty = browser
             .current()
@@ -391,6 +431,8 @@ impl Shell {
         self.dock.set_visible(!full && !self.compact.get());
         self.content
             .set_border_width(if full { 0 } else { GAP as u32 });
+        self.is_full.set(full);
+        self.fit();
     }
 
     pub(crate) fn ask_address(&self, browser: &Browser, in_new_tab: bool) {
@@ -435,75 +477,9 @@ impl Shell {
     }
 }
 
-impl Rail {
-    fn new() -> Self {
-        let rail = Self {
-            row: row(10, "rail"),
-            who: gtk::Label::new(None),
-            status: short_label(""),
-            switch: gtk::Button::with_label(""),
-            yes: gtk::Button::with_label("OK"),
-            no: gtk::Button::with_label("Cancel"),
-        };
-        rail.who.style_context().add_class("who");
-        rail.row.pack_start(&rail.who, false, false, 0);
-        rail.row.pack_start(&rail.status, true, true, 0);
-        rail.row.pack_end(&rail.switch, false, false, 0);
-        for answer in [&rail.no, &rail.yes] {
-            answer.set_no_show_all(true);
-            rail.row.pack_end(answer, false, false, 0);
-        }
-        rail
-    }
-
-    fn connect(&self, browser: &Weak<Browser>) {
-        for (button, accept) in [(&self.yes, true), (&self.no, false)] {
-            let owner = browser.clone();
-            button.connect_clicked(move |_| {
-                if let Some(browser) = owner.upgrade() {
-                    browser.answer_for_person(accept);
-                }
-            });
-        }
-        let owner = browser.clone();
-        self.switch.connect_clicked(move |_| {
-            if let Some(browser) = owner.upgrade() {
-                let person = !browser.person_in_control();
-                browser.hand_over(person, if person { "You took over." } else { "" });
-            }
-        });
-    }
-
-    fn update(&self, browser: &Browser) {
-        let person = browser.person_in_control();
-        let has_status = !browser.status().is_empty();
-        self.row.set_visible(browser.has_ai() || has_status);
-        self.who.set_visible(browser.has_ai());
-        self.switch.set_visible(browser.has_ai());
-        let (who, action) = if person {
-            ("You are driving", "Give back to AI")
-        } else {
-            ("AI is driving", "Take over")
-        };
-        self.who.set_text(who);
-        self.switch.set_label(action);
-        let question = browser
-            .current()
-            .and_then(|page| page.prompt())
-            .filter(|_| person);
-        let plain = question.as_ref().is_some_and(|q| q.takes_plain_yes());
-        self.yes.set_visible(plain);
-        self.no.set_visible(question.is_some());
-        self.status.set_text(&match question {
-            Some(prompt) => format!("Still open: {}", prompt.question()),
-            None => browser.status(),
-        });
-    }
-}
-
 /// Puts a page into a frame with round corners. The engine always draws rectangles, so
 /// the corners are painted over with the colour of the surface.
-fn framed(page: &impl IsA<gtk::Widget>) -> gtk::Overlay {
+fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
     let frame = gtk::Overlay::new();
     page.style_context().add_class("page");
     frame.add(page);
@@ -527,7 +503,9 @@ fn framed(page: &impl IsA<gtk::Widget>) -> gtk::Overlay {
         frame.add_overlay(&corner);
         frame.set_overlay_pass_through(&corner, true);
     }
-    frame
+    let ring = row(0, "ring");
+    ring.pack_start(&frame, true, true, 0);
+    Frame { ring, page: frame }
 }
 
 fn paint_corner(
@@ -536,29 +514,27 @@ fn paint_corner(
     (x, y): (f64, f64),
 ) -> Result<(), cairo::Error> {
     let size = f64::from(CORNER);
-    let color = surface_color(corner);
-    context.set_source_rgba(color.red(), color.green(), color.blue(), color.alpha());
+
     context.set_fill_rule(cairo::FillRule::EvenOdd);
     context.rectangle(0.0, 0.0, size, size);
     let center = (size * (1.0 - x), size * (1.0 - y));
     context.new_sub_path();
     context.arc(center.0, center.1, size, 0.0, std::f64::consts::TAU);
     context.clip();
-    context.paint()
+    let surface = color(corner, "surface");
+    for color in [Some(surface), ring_color(corner)].into_iter().flatten() {
+        context.set_source_rgba(color.red(), color.green(), color.blue(), color.alpha());
+        context.paint()?;
+    }
+    Ok(())
 }
 
-/// The colour of the surface the page lies on right now.
-fn surface_color(widget: &impl IsA<gtk::Widget>) -> RGBA {
-    let mut around = widget.parent();
-    while let Some(parent) = around {
-        if parent.style_context().has_class("frame") {
-            let driven = parent.style_context().has_class("ai");
-            let name = if driven { "ai" } else { "surface" };
-            return color(&parent, name);
-        }
-        around = parent.parent();
-    }
-    RGBA::WHITE
+/// The colour the ring around a corner has right now, also while it changes.
+fn ring_color(corner: &gtk::DrawingArea) -> Option<RGBA> {
+    let ring = corner.parent()?.parent()?;
+    let style = ring.style_context();
+    let color = style.style_property_for_state("background-color", ring.state_flags());
+    color.get().ok()
 }
 
 fn holder(widget: &impl IsA<gtk::Widget>) -> Option<gtk::Container> {

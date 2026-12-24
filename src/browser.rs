@@ -3,6 +3,7 @@
 mod configuring;
 mod tabbing;
 
+use crate::activity::Activity;
 use crate::blocking::Blocker;
 use crate::config::Config;
 use crate::console::Console;
@@ -60,6 +61,9 @@ pub struct Browser {
     /// The person used the browser since they got control.
     is_here: Cell<bool>,
     status: RefCell<String>,
+    /// What the AI asks the person to do.
+    request: RefCell<String>,
+    pub activity: Activity,
     redraw: Cell<bool>,
     resting: Cell<bool>,
     /// An AI is connected, so control can change hands.
@@ -112,6 +116,8 @@ impl Browser {
             person: Cell::new(false),
             is_here: Cell::default(),
             status: RefCell::default(),
+            request: RefCell::default(),
+            activity: Activity::default(),
             redraw: Cell::default(),
             resting: Cell::default(),
             ai: Cell::default(),
@@ -133,7 +139,10 @@ impl Browser {
     pub fn hand_over(&self, to_person: bool, status: &str) {
         self.person.set(to_person);
         self.is_here.set(false);
+        self.request.take();
+        self.shell.cursor.rest();
         if !to_person {
+            self.activity.rest();
             self.shell.lend(false);
             // What the person did is not told.
             for page in self.tabs.borrow().iter().filter_map(Tab::page) {
@@ -145,6 +154,37 @@ impl Browser {
             let _ = hand::let_go(&page, ModifierType::empty());
         }
         self.set_status(status);
+    }
+
+    /// Gives control to the person and tells them what the AI needs from them.
+    pub fn ask_person(&self, request: &str) {
+        self.hand_over(true, "");
+        self.request_of_ai(request);
+    }
+
+    /// Shows a request to the person, who may be driving already.
+    pub fn request_of_ai(&self, request: &str) {
+        self.request.replace(request.to_owned());
+        self.refresh();
+    }
+
+    pub(crate) fn request(&self) -> String {
+        self.request.borrow().clone()
+    }
+
+    /// Marks the start of a step of the AI. It is over when the result is dropped, also
+    /// when the person or the caller cut it off.
+    pub(crate) fn begin_step(self: &Rc<Self>) -> impl Drop + use<> {
+        struct Under(Rc<Browser>);
+        impl Drop for Under {
+            fn drop(&mut self) {
+                self.0.activity.rest();
+                self.0.refresh();
+            }
+        }
+        self.activity.begin();
+        self.set_status("");
+        Under(self.clone())
     }
 
     /// Whether the person did something since they got control.

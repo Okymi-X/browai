@@ -419,6 +419,9 @@ impl Page {
                 browser.person_acts();
             }
             if is_input && ai_drives && !input::is_ours(event) {
+                if matches!(event.event_type(), ButtonPress | KeyPress | TouchBegin) {
+                    browser.shell.rail.remind(&browser);
+                }
                 glib::Propagation::Stop
             } else {
                 glib::Propagation::Proceed

@@ -4,18 +4,41 @@ use super::{CLOSED, POLL, Session};
 use crate::actions::{self as a, Show};
 use crate::human::{self, Check};
 use crate::observe::{self, Reply};
-use crate::{devtools, notify, policy};
+use crate::{notify, policy};
 use anyhow::{Result, bail};
 use gtk::glib;
 use std::time::{Duration, Instant};
 
 /// Shorter than the usual limit MCP clients put on one call.
 pub const PATIENCE: Duration = Duration::from_secs(45);
+/// The longest request. The person sees all of it, so a longer one goes back to the AI.
+const REQUEST: usize = 500;
 const CALM: Duration = Duration::from_millis(1200);
+
+/// A request as the person gets to see it: whole, with its lines, without control characters.
+fn readable(request: &str) -> Result<String> {
+    let lines = request.lines().map(|line| {
+        let words: Vec<_> = line.split_whitespace().collect();
+        words.join(" ").replace(char::is_control, "")
+    });
+    let lines: Vec<_> = lines.filter(|line| !line.is_empty()).collect();
+    let text = lines.join("\n");
+    let length = text.chars().count();
+    if length == 0 {
+        bail!("say in reason what the person should do");
+    }
+    if length > REQUEST {
+        bail!(
+            "the reason has {length} characters. Say it in at most {REQUEST}, so that the person reads it: first what to do, in one short sentence"
+        );
+    }
+    Ok(text)
+}
 
 impl Session {
     /// Lets the person drive and waits until they give control back.
     pub(super) async fn hand_off(&self, ask: &a::Handoff) -> Result<Reply> {
+        let reason = readable(&ask.reason)?;
         let is_driving = self.browser.person_in_control();
         if ask.check && !is_driving && !self.check_is_open().await {
             return Ok(
@@ -23,9 +46,10 @@ impl Session {
             );
         }
         self.browser.shell.show();
-        if !is_driving {
-            let reason = devtools::shorten(&ask.reason, 300);
-            self.lend(&format!("The AI asks: {reason}"));
+        if is_driving {
+            self.browser.request_of_ai(&reason);
+        } else {
+            self.lend(&reason);
         }
         if !self.wait_for_person(ask.check, self.patience).await? {
             return Ok(String::from(
@@ -44,7 +68,7 @@ impl Session {
         };
         let address = self.browser.page().address();
         self.lend(&format!(
-            "Human check by {}: please pass it, then the AI goes on by itself.",
+            "Please pass the human check by {}. Then the AI goes on by itself.",
             check.by
         ));
         // The action has already waited for the check to pass by itself.
@@ -91,10 +115,10 @@ impl Session {
         (was_refused || check.whole).then_some(check)
     }
 
-    fn lend(&self, status: &str) {
+    fn lend(&self, request: &str) {
         let page = self.browser.page();
         let was_looking = self.browser.shell.is_active();
-        self.browser.hand_over(true, status);
+        self.browser.ask_person(request);
         self.browser.shell.lend(true);
         self.browser.shell.raise();
         if self.browser.config.notify && !was_looking {
@@ -147,5 +171,22 @@ impl Session {
         }
         glib::timeout_future(CALM).await;
         !self.check_is_open().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{REQUEST, readable};
+
+    #[test]
+    fn requests_reach_the_person_whole_or_not_at_all() {
+        let steps = "Please do this:\n\n\n  1. Sign  in\r\n2. Open\u{7} the orders\n";
+        assert_eq!(
+            readable(steps).unwrap(),
+            "Please do this:\n1. Sign in\n2. Open the orders"
+        );
+        assert!(readable(" \n ").is_err());
+        assert!(readable(&"a".repeat(REQUEST)).is_ok());
+        assert!(readable(&"a".repeat(REQUEST + 1)).is_err());
     }
 }

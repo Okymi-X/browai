@@ -25,6 +25,7 @@
 - `src/news.js`, `src/timeline.rs`: what changes in each frame, and the story of a page: actions, requests and changes with their likely cause.
 - `src/watch.rs`, `src/motion.rs`: watching over time: which moments to keep and where the picture changed.
 - `src/raw.rs`: the few WebKit calls without safe bindings.
+- `src/activity.rs`: what the AI is doing and its last steps, in words for the person; `src/session/telling.rs` has the words. `src/shell/rail.rs` (the bar) and `src/shell/request.rs` (a request of the AI) show them.
 - `src/shell.rs`, `src/shell.css`: the window for the person, its layout and colours, and the offscreen place of a hidden browser. `src/shell/`: its parts, `offstage.rs` (the window of a hidden browser), `sidebar.rs`, `palette.rs`, `findbar.rs`, `shortcuts.rs`, and `widgets.rs` with what they share. The parts only call `Browser`; they hold no browser state.
 - `src/actions.rs`, `src/session.rs`, `src/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.
 - `src/devtools.rs`, `src/console.rs`, `src/memory.rs`: scripts, console, network, saved pages and memory use.

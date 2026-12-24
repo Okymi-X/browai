@@ -385,7 +385,8 @@ pub struct Settings {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct Handoff {
-    /// What the person should do, in one sentence. It is shown in the window.
+    /// What the person should do, shown to them in full. Start with that in one short sentence.
+    /// If needed, explain after it, or list steps on lines of their own. At most 500 characters.
     pub reason: String,
     /// The person only has to pass a human check: control comes back by itself once it is passed.
     #[serde(default)]

@@ -4,7 +4,7 @@
 use anyhow::{Context, Result, bail};
 use std::path::{Component, Path, PathBuf};
 
-const SEARCH: &str = "https://duckduckgo.com/?q=";
+pub const SEARCH: &str = "https://duckduckgo.com/?q=";
 const SECRET_HEADERS: [&str; 6] = [
     "authorization",
     "cookie",

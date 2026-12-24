@@ -43,7 +43,7 @@ impl Spot {
     fn describe(&self) -> String {
         match &self.target {
             Some(target) => format!("{} \"{}\"", target.about.role, target.about.name),
-            None => format!("{:.0},{:.0}", self.point.0, self.point.1),
+            None => format!("the page at {:.0},{:.0}", self.point.0, self.point.1),
         }
     }
 }
@@ -110,9 +110,9 @@ async fn place(browser: &Browser, page: &Page, at: At) -> Result<Spot> {
 /// Shows the person what is about to happen, and where.
 fn announce(page: &Page, verb: &str, spot: &Spot) {
     let target = spot.target.as_ref();
-    let name = target.map_or("", |target| match target.about.name.as_str() {
-        "" => &target.about.role,
-        name => name,
+    let name = target.map_or_else(String::new, |target| match target.about.name.as_str() {
+        "" => format!("the {}", target.about.role),
+        name => format!("\"{name}\""),
     });
     page.cursor.does(format!("{verb} {name}").trim_end());
     page.cursor
@@ -121,7 +121,7 @@ fn announce(page: &Page, verb: &str, spot: &Spot) {
 
 pub async fn hover(browser: &Browser, page: &Page, at: At) -> Result<String> {
     let spot = spot(browser, page, at).await?;
-    announce(page, "point at", &spot);
+    announce(page, "pointing at", &spot);
     hand::glide(page, spot.point, ModifierType::empty()).await?;
     Ok(format!("pointing at {}", spot.describe()))
 }
@@ -130,10 +130,10 @@ pub async fn click(browser: &Browser, page: &Page, at: At, click: Click) -> Resu
     hand::free(page)?;
     let spot = spot(browser, page, at).await?;
     let verb = match (click.button, click.count) {
-        (Button::Right, _) => "right-click",
-        (Button::Middle, _) => "middle-click",
-        (Button::Left, 2) => "double-click",
-        (Button::Left, _) => "click",
+        (Button::Right, _) => "right-clicking",
+        (Button::Middle, _) => "middle-clicking",
+        (Button::Left, 2) => "double-clicking",
+        (Button::Left, _) => "clicking",
     };
     announce(page, verb, &spot);
     click_at(page, spot.point, click).await?;
@@ -154,7 +154,7 @@ pub async fn drag(browser: &Browser, page: &Page, path: &[At]) -> Result<String>
     };
     hand::free(page)?;
     let from = spot(browser, page, *first).await?;
-    announce(page, "drag", &from);
+    announce(page, "dragging", &from);
     let start = from.point;
     let mut points = Vec::with_capacity(path.len() - 1);
     for at in &path[1..] {
@@ -215,9 +215,9 @@ pub async fn scroll(
         None => (width / 2.0, height / 2.0),
     };
     page.cursor.does(match (dx, dy) {
-        (_, down) if down > 0.0 => "scroll down",
-        (_, down) if down < 0.0 => "scroll up",
-        _ => "scroll sideways",
+        (_, down) if down > 0.0 => "scrolling down",
+        (_, down) if down < 0.0 => "scrolling up",
+        _ => "scrolling sideways",
     });
     hand::glide(page, point, ModifierType::empty()).await?;
     let notch = notch_length(height);
@@ -247,7 +247,7 @@ pub async fn type_text(browser: &Browser, page: &Page, typing: &Typing) -> Resul
     let target = match typing.into {
         Some(at) => {
             let spot = spot(browser, page, at).await?;
-            announce(page, "type into", &spot);
+            announce(page, "typing into", &spot);
             if let Some(target) = spot.target.as_ref().filter(|target| target.by_value) {
                 let args = json!({ "id": target.local, "value": typing.text });
                 page.frames
@@ -259,7 +259,7 @@ pub async fn type_text(browser: &Browser, page: &Page, typing: &Typing) -> Resul
             format!(" into {}", spot.describe())
         }
         None => {
-            page.cursor.does("type");
+            page.cursor.does("typing");
             hand::take_keyboard(page).await?;
             String::new()
         }
@@ -320,9 +320,9 @@ pub async fn mouse(
         Some(at) => {
             let spot = spot(browser, page, at).await?;
             let verb = match (act, page.held.get()) {
-                (MouseAct::Press, _) => "hold",
-                (_, Some(_)) => "drag to",
-                (_, None) => "move to",
+                (MouseAct::Press, _) => "holding",
+                (_, Some(_)) => "dragging to",
+                (_, None) => "moving to",
             };
             announce(page, verb, &spot);
             hand::travel(page, spot.point, time.map(|t| t.min(MAX_HOLD)), none).await?;
@@ -347,7 +347,7 @@ pub async fn mouse(
 /// Presses a key or combination and holds it for `hold`.
 pub async fn press(page: &Page, combination: &str, hold: Duration) -> Result<String> {
     let (state, key) = input::combination(combination)?;
-    page.cursor.does(&format!("press {combination}"));
+    page.cursor.does(&format!("pressing {combination}"));
     human::keep_off(page, None).await?;
     hand::take_keyboard(page).await?;
     stroke(page, state, key, KEYSTROKE.max(hold.min(MAX_HOLD))).await?;
@@ -362,6 +362,8 @@ pub async fn choose(
     options: &[String],
 ) -> Result<String> {
     let target = perceive::locate(page, &browser.refs, number).await?;
+    page.cursor
+        .does(&format!("choosing {}", options.join(", ")));
     let args = json!({ "id": target.local, "options": options });
     page.frames
         .call::<Value>(&target.token, "choose", args)
