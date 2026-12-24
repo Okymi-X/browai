@@ -122,7 +122,7 @@ fn an_ai_browses_over_stdio() {
     let site = format!("http://127.0.0.1:{}", support::serve());
     let mut client = Client::start(&["--profile", "single"]);
     let tools = client.request("tools/list", json!({}));
-    assert_eq!(tools["tools"].as_array().unwrap().len(), 22);
+    assert_eq!(tools["tools"].as_array().unwrap().len(), 23);
 
     let page = client.call("navigate", json!({"to": site}));
     assert!(

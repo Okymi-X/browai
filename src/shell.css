@@ -59,3 +59,5 @@ window.browai, .browai .sidebar { background: @surface; color: @ink; }
 .browai .palette row:selected { background: alpha(@ink, 0.12); color: @ink; }
 .browai .findbar { padding: 4px; border-radius: 10px; }
 .browai .findbar entry { min-height: 30px; padding: 0 10px; }
+/* The words next to the cursor of the AI. */
+.browai .hand { color: @on_ai; font-weight: bold; font-size: 12px; }

@@ -354,7 +354,8 @@
     reveal({ id }) {
       const element = elementOf(id);
       if (!target(element)) element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-      return { place: target(element), tag: element.tagName, type: element.type || "", draggable: element.draggable,
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return { place: target(element), area: [left, top, width, height], tag: element.tagName, type: element.type || "", draggable: element.draggable,
         byValue: element.tagName === "INPUT" && PICKED_BY_VALUE.has(element.type), ...describe(element) };
     },
 

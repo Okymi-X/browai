@@ -16,7 +16,8 @@
 - `src/engine.rs`: profile folder and lock, site data, memory limits, sandbox.
 - `src/library.rs`: history, bookmarks and saved tabs, as JSON files in the profile folder.
 - `src/downloads.rs`: files saved by websites.
-- `src/control.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on `src/input.rs`.
+- `src/hand.rs`: the AI's mouse or finger: how it travels, presses, holds and lets go, built on `src/input.rs`. `src/shell/cursor.rs` shows it to the person.
+- `src/control.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on both.
 - `src/human.rs`: recognises human checks, waits for automatic ones, keeps the AI off the others. New services are added to `CHECKS` in `src/agent.js`.
 - `src/news.js`, `src/timeline.rs`: what changes in each frame, and the story of a page: actions, requests and changes with their likely cause.
 - `src/watch.rs`, `src/motion.rs`: watching over time: which moments to keep and where the picture changed.

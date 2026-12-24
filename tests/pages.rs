@@ -487,6 +487,34 @@ async fn drags_and_scrolls(fixture: &Fixture) {
     let card = [At::Image(740.0, 400.0), At::Image(880.0, 420.0)];
     control::drag(browser, &page, &card).await.unwrap();
     fixture.logged("dropped card").await;
+    // The same held step by step, looking in between.
+    let session = Session::new(browser.clone());
+    let mouse = async |step: Value| {
+        let mut fields = step;
+        fields["action"] = "mouse".into();
+        fields["show"] = "brief".into();
+        act(&session, fields).await
+    };
+    let start = json!({"do": "press", "x": 470, "y": 410});
+    mouse(start.clone()).await.unwrap();
+    assert!(mouse(start).await.unwrap_err().contains("still held"));
+    mouse(json!({"x": 520, "y": 430, "seconds": 0.2}))
+        .await
+        .unwrap();
+    fixture.look().await;
+    let click = json!({"action": "click", "x": 500, "y": 400});
+    assert!(
+        act(&session, click)
+            .await
+            .unwrap_err()
+            .contains("still held")
+    );
+    mouse(json!({"do": "release", "x": 600, "y": 440}))
+        .await
+        .unwrap();
+    fixture.logged("30,30 160,60").await;
+    let nothing = mouse(json!({"do": "release"})).await.unwrap_err();
+    assert!(nothing.contains("no mouse button"), "{nothing}");
     control::scroll(browser, &page, None, (0.0, 600.0))
         .await
         .unwrap();

@@ -162,7 +162,7 @@ struct Entry {
     schema: fn() -> Result<Arc<JsonObject>, String>,
 }
 
-const TOOLS: [Entry; 22] = [
+const TOOLS: [Entry; 23] = [
     Entry {
         name: "navigate",
         about: "Open an address, search the web, or go back, forward, reload or stop.",
@@ -204,6 +204,12 @@ const TOOLS: [Entry; 22] = [
         about: "Drag along a path: sliders, maps, drawing, drag and drop.",
         reads: false,
         schema: schema_for_input::<a::Drag>,
+    },
+    Entry {
+        name: "mouse",
+        about: "Move, hold and release the mouse step by step, looking in between: precise sliders, drawing, games.",
+        reads: false,
+        schema: schema_for_input::<a::Mouse>,
     },
     Entry {
         name: "scroll",

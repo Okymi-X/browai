@@ -120,6 +120,7 @@ struct Placement {
 #[derive(Deserialize)]
 struct Revealed {
     place: Option<Placement>,
+    area: [f64; 4],
     tag: String,
     #[serde(rename = "type")]
     kind: String,
@@ -141,6 +142,7 @@ pub struct Target {
     pub token: Token,
     pub local: u32,
     pub point: (f64, f64),
+    pub area: Rect,
     pub tag: String,
     pub kind: String,
     pub draggable: bool,
@@ -348,9 +350,17 @@ pub async fn locate(page: &Page, refs: &Refs, number: u32) -> Result<Target> {
             revealed.about.name
         );
     };
+    let [x, y, width, height] = revealed.area.map(|side| side * zoom);
+    let area = Rect {
+        x: x + origin.0 * zoom,
+        y: y + origin.1 * zoom,
+        width,
+        height,
+    };
     Ok(Target {
         token,
         local,
+        area,
         point: (
             (place.point[0] + origin.0) * zoom,
             (place.point[1] + origin.1) * zoom,

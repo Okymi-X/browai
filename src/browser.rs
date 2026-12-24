@@ -2,12 +2,13 @@
 
 mod tabbing;
 
-use crate::actions::Settings;
+use crate::actions::{Pace, Settings};
 use crate::config::Config;
 use crate::console::Console;
 use crate::downloads::Downloads;
 use crate::engine;
 use crate::format::Format;
+use crate::hand;
 use crate::library::{Library, SavedTab};
 use crate::page::Page;
 use crate::policy;
@@ -16,6 +17,7 @@ use crate::refs::Refs;
 use crate::shell::Shell;
 use crate::tabs::{Closed, Space, Tab};
 use anyhow::{Context as _, Result, anyhow, bail};
+use gtk::gdk::ModifierType;
 use gtk::glib;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -125,6 +127,10 @@ impl Browser {
                 page.timeline.restart();
             }
         }
+        for page in self.tabs.borrow().iter().filter_map(Tab::page) {
+            // Nobody inherits a button that is held down. A page that is gone needs no release.
+            let _ = hand::let_go(&page, ModifierType::empty());
+        }
         self.set_status(status);
     }
 
@@ -208,6 +214,9 @@ impl Browser {
         }
         if let (Some(dark), Some(desktop)) = (change.dark, gtk::Settings::default()) {
             desktop.set_gtk_application_prefer_dark_theme(dark);
+        }
+        if let Some(pace) = change.cursor {
+            self.shell.cursor.set_fast(pace == Pace::Fast);
         }
         self.adopt(&change);
         if new_device {

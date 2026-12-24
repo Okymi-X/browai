@@ -102,6 +102,41 @@ pub struct Drag {
     pub show: Show,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseAct {
+    #[default]
+    Move,
+    /// Push the button down and keep holding it.
+    Press,
+    Release,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct Mouse {
+    /// The button stays down between calls, so you can press, move, look and only then release.
+    #[serde(default, rename = "do")]
+    pub act: MouseAct,
+    /// Where to go first. Leave out to stay where the pointer is.
+    #[serde(flatten)]
+    pub place: Place,
+    #[serde(default)]
+    pub button: MouseButton,
+    /// How long the way takes, up to 10. Slow for precise sliders and drawing, 0 to jump.
+    pub seconds: Option<f64>,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Pace {
+    /// So that a person watching the window can follow.
+    Shown,
+    /// Saves up to half a second per action.
+    Fast,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct Scroll {
     #[serde(flatten)]
@@ -330,6 +365,8 @@ pub struct Settings {
     /// Load images. Turning them off saves memory and time on text-only work.
     pub images: Option<bool>,
     pub javascript: Option<bool>,
+    /// How fast your cursor moves in the window. In a hidden browser it is always fast.
+    pub cursor: Option<Pace>,
     /// Forget cookies, storage and cache of all sites. This signs the person out everywhere.
     #[serde(default)]
     pub clear_data: bool,
@@ -355,6 +392,7 @@ pub enum Action {
     Click(Click),
     Hover(Hover),
     Drag(Drag),
+    Mouse(Mouse),
     Scroll(Scroll),
     Type(Type),
     Press(Press),

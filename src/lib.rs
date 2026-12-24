@@ -8,6 +8,7 @@ pub mod downloads;
 pub mod engine;
 pub mod format;
 pub mod frames;
+pub mod hand;
 pub mod human;
 pub mod input;
 pub mod library;

@@ -1,8 +1,10 @@
 //! What the AI's hands can do on a page.
 
+use crate::actions::MouseAct;
 use crate::browser::Browser;
+use crate::hand;
 use crate::human;
-use crate::input::{self, Button, Finger, Key};
+use crate::input::{self, Button, Key};
 use crate::page::Page;
 use crate::perceive::{self, Target};
 use crate::vision::{Rect, View};
@@ -14,12 +16,13 @@ use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use webkit2gtk::WebViewExt;
 
-const GLIDE_STEPS: u32 = 10;
-const FRAME: Duration = Duration::from_millis(8);
-/// How long the news that it has the keyboard takes to reach a page.
-const FOCUSED: Duration = Duration::from_millis(60);
+/// Between two steps of the wheel.
+const NOTCH: Duration = Duration::from_millis(16);
 const PRESS: Duration = Duration::from_millis(35);
 const KEYSTROKE: Duration = Duration::from_millis(9);
+/// For a person watching, unless the text is long.
+const SHOWN_KEYSTROKE: Duration = Duration::from_millis(24);
+const FOLLOWED: usize = 120;
 /// Longer text is pasted into the field in one go after this many typed characters.
 const MAX_TYPED: usize = 2000;
 const MAX_HOLD: Duration = Duration::from_secs(10);
@@ -104,90 +107,44 @@ async fn place(browser: &Browser, page: &Page, at: At) -> Result<Spot> {
     }
 }
 
-/// Moves the pointer the way a hand does: along the way, slowing down at the end.
-async fn glide(page: &Page, to: (f64, f64), state: ModifierType) -> Result<()> {
-    move_along(page, to, |place| input::motion(&page.view, place, state)).await
-}
-
-async fn move_along(
-    page: &Page,
-    to: (f64, f64),
-    go: impl Fn((f64, f64)) -> Result<()>,
-) -> Result<()> {
-    let (width, height) = page.size();
-    let from = page.pointer.get().unwrap_or((width / 2.0, height / 2.0));
-    for step in 1..=GLIDE_STEPS {
-        let progress = f64::from(step) / f64::from(GLIDE_STEPS);
-        let eased = 1.0 - (1.0 - progress).powi(2);
-        let along = |from: f64, to: f64| from + (to - from) * eased;
-        go((along(from.0, to.0), along(from.1, to.1)))?;
-        glib::timeout_future(FRAME).await;
-    }
-    page.pointer.set(Some(to));
-    Ok(())
-}
-
-async fn take_keyboard(page: &Page) -> Result<()> {
-    if input::focus(&page.view)? {
-        glib::timeout_future(FOCUSED).await;
-    }
-    Ok(())
+/// Shows the person what is about to happen, and where.
+fn announce(page: &Page, verb: &str, spot: &Spot) {
+    let target = spot.target.as_ref();
+    let name = target.map_or("", |target| match target.about.name.as_str() {
+        "" => &target.about.role,
+        name => name,
+    });
+    page.cursor.does(format!("{verb} {name}").trim_end());
+    page.cursor
+        .aim(&page.view, target.map(|target| target.area));
 }
 
 pub async fn hover(browser: &Browser, page: &Page, at: At) -> Result<String> {
     let spot = spot(browser, page, at).await?;
-    glide(page, spot.point, ModifierType::empty()).await?;
+    announce(page, "point at", &spot);
+    hand::glide(page, spot.point, ModifierType::empty()).await?;
     Ok(format!("pointing at {}", spot.describe()))
 }
 
 pub async fn click(browser: &Browser, page: &Page, at: At, click: Click) -> Result<String> {
+    hand::free(page)?;
     let spot = spot(browser, page, at).await?;
+    let verb = match (click.button, click.count) {
+        (Button::Right, _) => "right-click",
+        (Button::Middle, _) => "middle-click",
+        (Button::Left, 2) => "double-click",
+        (Button::Left, _) => "click",
+    };
+    announce(page, verb, &spot);
     click_at(page, spot.point, click).await?;
     Ok(format!("clicked {}", spot.describe()))
 }
 
 async fn click_at(page: &Page, point: (f64, f64), click: Click) -> Result<()> {
-    take_keyboard(page).await?;
-    if page.touch.get() && click.button == Button::Left {
-        return tap(page, point, click).await;
-    }
-    glide(page, point, click.modifiers).await?;
-    for _ in 0..click.count.clamp(1, 3) {
-        input::button(&page.view, point, click.button, true, click.modifiers)?;
-        glib::timeout_future(PRESS.max(click.hold.min(MAX_HOLD))).await;
-        let held = click.modifiers | click.button.mask();
-        input::button(&page.view, point, click.button, false, held)?;
-        glib::timeout_future(PRESS).await;
-    }
-    Ok(())
-}
-
-async fn tap(page: &Page, point: (f64, f64), click: Click) -> Result<()> {
-    for _ in 0..click.count.clamp(1, 3) {
-        input::touch(&page.view, point, Finger::Down)?;
-        glib::timeout_future(PRESS.max(click.hold.min(MAX_HOLD))).await;
-        input::touch(&page.view, point, Finger::Up)?;
-        glib::timeout_future(PRESS).await;
-    }
-    page.pointer.set(Some(point));
-    Ok(())
-}
-
-async fn swipe(page: &Page, start: (f64, f64), points: &[(f64, f64)]) -> Result<()> {
-    input::touch(&page.view, start, Finger::Down)?;
-    page.pointer.set(Some(start));
-    for point in points {
-        move_along(page, *point, |place| {
-            input::touch(&page.view, place, Finger::Moves)
-        })
-        .await?;
-    }
-    glib::timeout_future(PRESS).await;
-    input::touch(
-        &page.view,
-        points.last().copied().unwrap_or(start),
-        Finger::Up,
-    )
+    hand::take_keyboard(page).await?;
+    hand::glide(page, point, click.modifiers).await?;
+    let (count, hold) = (click.count.clamp(1, 3), click.hold.min(MAX_HOLD));
+    hand::tap(page, click.button, count, hold, click.modifiers).await
 }
 
 /// Presses at the first place, moves through the others and releases at the last.
@@ -195,7 +152,10 @@ pub async fn drag(browser: &Browser, page: &Page, path: &[At]) -> Result<String>
     let [first, .., _] = path else {
         bail!("a drag needs at least a start and an end");
     };
-    let start = spot(browser, page, *first).await?.point;
+    hand::free(page)?;
+    let from = spot(browser, page, *first).await?;
+    announce(page, "drag", &from);
+    let start = from.point;
     let mut points = Vec::with_capacity(path.len() - 1);
     for at in &path[1..] {
         points.push(spot(browser, page, *at).await?.point);
@@ -208,25 +168,20 @@ pub async fn drag(browser: &Browser, page: &Page, path: &[At]) -> Result<String>
             "dragged, but the target did not accept the drop".into()
         });
     }
-    take_keyboard(page).await?;
-    if page.touch.get() {
-        swipe(page, start, &points).await?;
-        return Ok("swiped".into());
-    }
-    glide(page, start, ModifierType::empty()).await?;
-    input::button(&page.view, start, Button::Left, true, ModifierType::empty())?;
+    hand::take_keyboard(page).await?;
+    let none = ModifierType::empty();
+    hand::glide(page, start, none).await?;
+    hand::press(page, Button::Left, none)?;
     for point in points {
-        glide(page, point, ModifierType::BUTTON1_MASK).await?;
+        hand::glide(page, point, none).await?;
     }
     glib::timeout_future(PRESS).await;
-    input::button(
-        &page.view,
-        end,
-        Button::Left,
-        false,
-        ModifierType::BUTTON1_MASK,
-    )?;
-    Ok("dragged".into())
+    hand::let_go(page, none)?;
+    Ok(if page.touch.get() {
+        "swiped".into()
+    } else {
+        "dragged".into()
+    })
 }
 
 /// Handles elements that use the drag and drop interface; `None` when there is none.
@@ -259,12 +214,17 @@ pub async fn scroll(
         Some(at) => spot(browser, page, at).await?.point,
         None => (width / 2.0, height / 2.0),
     };
-    glide(page, point, ModifierType::empty()).await?;
+    page.cursor.does(match (dx, dy) {
+        (_, down) if down > 0.0 => "scroll down",
+        (_, down) if down < 0.0 => "scroll up",
+        _ => "scroll sideways",
+    });
+    hand::glide(page, point, ModifierType::empty()).await?;
     let notch = notch_length(height);
     let steps = (dx.abs().max(dy.abs()) / notch).ceil().clamp(1.0, 60.0);
     for _ in 0..steps as u32 {
         input::wheel(&page.view, point, (dx / notch / steps, dy / notch / steps))?;
-        glib::timeout_future(FRAME * 2).await;
+        glib::timeout_future(NOTCH).await;
     }
     Ok(format!("scrolled by {dx:.0},{dy:.0}"))
 }
@@ -287,6 +247,7 @@ pub async fn type_text(browser: &Browser, page: &Page, typing: &Typing) -> Resul
     let target = match typing.into {
         Some(at) => {
             let spot = spot(browser, page, at).await?;
+            announce(page, "type into", &spot);
             if let Some(target) = spot.target.as_ref().filter(|target| target.by_value) {
                 let args = json!({ "id": target.local, "value": typing.text });
                 page.frames
@@ -298,7 +259,8 @@ pub async fn type_text(browser: &Browser, page: &Page, typing: &Typing) -> Resul
             format!(" into {}", spot.describe())
         }
         None => {
-            take_keyboard(page).await?;
+            page.cursor.does("type");
+            hand::take_keyboard(page).await?;
             String::new()
         }
     };
@@ -310,6 +272,11 @@ pub async fn type_text(browser: &Browser, page: &Page, typing: &Typing) -> Resul
     if length > MAX_TYPED {
         bail!("that is {length} characters; type at most {MAX_TYPED} at a time");
     }
+    let stroke_time = if page.cursor.is_followed() && length <= FOLLOWED {
+        SHOWN_KEYSTROKE
+    } else {
+        KEYSTROKE
+    };
     for (typed, character) in typing.text.chars().enumerate() {
         if page.is_frozen() {
             return Ok(format!(
@@ -320,7 +287,7 @@ pub async fn type_text(browser: &Browser, page: &Page, typing: &Typing) -> Resul
             page,
             ModifierType::empty(),
             Key::for_char(character),
-            KEYSTROKE,
+            stroke_time,
         )
         .await?;
     }
@@ -336,11 +303,53 @@ async fn stroke(page: &Page, state: ModifierType, key: Key, hold: Duration) -> R
     input::key(&page.view, key, false, state)
 }
 
+/// Moves, presses or lets go, one step at a time, so the AI can look in between.
+pub async fn mouse(
+    browser: &Browser,
+    page: &Page,
+    act: MouseAct,
+    at: Option<At>,
+    button: Button,
+    time: Option<Duration>,
+) -> Result<String> {
+    if act == MouseAct::Press {
+        hand::free(page)?;
+    }
+    let none = ModifierType::empty();
+    let place = match at {
+        Some(at) => {
+            let spot = spot(browser, page, at).await?;
+            let verb = match (act, page.held.get()) {
+                (MouseAct::Press, _) => "hold",
+                (_, Some(_)) => "drag to",
+                (_, None) => "move to",
+            };
+            announce(page, verb, &spot);
+            hand::travel(page, spot.point, time.map(|t| t.min(MAX_HOLD)), none).await?;
+            spot.describe()
+        }
+        None => "the same place".into(),
+    };
+    Ok(match act {
+        MouseAct::Move => format!("moved to {place}"),
+        MouseAct::Press => {
+            // Without a new place nothing has looked at what is under the pointer yet.
+            human::keep_off(page, page.pointer.get()).await?;
+            hand::take_keyboard(page).await?;
+            hand::press(page, button, none)?;
+            format!("holding the button down at {place}; let go with release")
+        }
+        MouseAct::Release if hand::let_go(page, none)? => format!("let go at {place}"),
+        MouseAct::Release => bail!("no mouse button is held down"),
+    })
+}
+
 /// Presses a key or combination and holds it for `hold`.
 pub async fn press(page: &Page, combination: &str, hold: Duration) -> Result<String> {
     let (state, key) = input::combination(combination)?;
+    page.cursor.does(&format!("press {combination}"));
     human::keep_off(page, None).await?;
-    take_keyboard(page).await?;
+    hand::take_keyboard(page).await?;
     stroke(page, state, key, KEYSTROKE.max(hold.min(MAX_HOLD))).await?;
     glib::timeout_future(KEYSTROKE).await;
     Ok(format!("pressed {combination}"))

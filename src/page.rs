@@ -2,10 +2,11 @@
 
 use crate::browser::Browser;
 use crate::frames::Frames;
-use crate::input;
+use crate::input::{self, Button};
 use crate::network::Network;
 use crate::policy;
 use crate::prompt::Prompt;
+use crate::shell::cursor::Cursor;
 use crate::timeline::Timeline;
 use crate::vision::View;
 use gtk::cairo::ImageSurface;
@@ -39,6 +40,10 @@ pub struct Page {
     pub network: Rc<Network>,
     pub timeline: Timeline,
     pub pointer: Cell<Option<(f64, f64)>>,
+    /// The mouse button that is held down across actions.
+    pub held: Cell<Option<Button>>,
+    /// Shows the person what the AI's hand does.
+    pub cursor: Rc<Cursor>,
     /// Used with a finger instead of a mouse.
     pub touch: Cell<bool>,
     /// What the last image showed, so positions in it can be mapped to the page.
@@ -56,7 +61,7 @@ pub enum Origin<'a> {
 }
 
 impl Page {
-    pub fn new(origin: &Origin<'_>, browser: &Weak<Browser>) -> Rc<Self> {
+    pub fn new(origin: &Origin<'_>, cursor: Rc<Cursor>, browser: &Weak<Browser>) -> Rc<Self> {
         let builder = WebView::builder().settings(&settings());
         let (view, frames) = match origin {
             Origin::Context(context) => {
@@ -79,6 +84,8 @@ impl Page {
             network: Rc::default(),
             timeline: Timeline::default(),
             pointer: Cell::default(),
+            held: Cell::default(),
+            cursor,
             touch: Cell::default(),
             seen: Cell::default(),
             crashed: Cell::default(),

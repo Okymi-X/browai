@@ -1,6 +1,7 @@
 //! The browser window for the person. A hidden browser keeps its pages offscreen and
 //! borrows this window only while the person has to do something.
 
+pub mod cursor;
 mod findbar;
 mod offstage;
 mod palette;
@@ -9,6 +10,7 @@ mod sidebar;
 mod widgets;
 
 use crate::browser::Browser;
+use cursor::Cursor;
 use findbar::FindBar;
 use gtk::cairo;
 use gtk::gdk::{self, RGBA};
@@ -20,7 +22,7 @@ use sidebar::Sidebar;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
 use webkit2gtk::{PrintOperation, PrintOperationExt, WebView};
-use widgets::{row, set_class, short_label};
+use widgets::{color, row, set_class, short_label};
 
 const STYLE: &str = include_str!("shell.css");
 const LIGHT: &str = "@define-color surface #e8e6de; @define-color raised #ffffff; @define-color ink #17181b;
@@ -57,6 +59,7 @@ pub struct Shell {
     rail: Rail,
     palette: Rc<Palette>,
     findbar: Rc<FindBar>,
+    pub(crate) cursor: Rc<Cursor>,
     compact: Cell<bool>,
     initial: (i32, i32),
     /// The page size, when it does not follow the window.
@@ -130,6 +133,7 @@ impl Shell {
             rail: Rail::new(),
             palette: Palette::new(),
             findbar: FindBar::new(),
+            cursor: Cursor::new(),
             compact: Cell::default(),
             initial: (width, height),
             fixed: Cell::default(),
@@ -143,6 +147,9 @@ impl Shell {
         self.content.set_border_width(GAP as u32);
         self.content.pack_start(&self.rail.row, false, false, 0);
         self.content.pack_start(&self.card, true, true, 0);
+        self.card.add_overlay(&self.cursor.widget);
+        self.card
+            .set_overlay_pass_through(&self.cursor.widget, true);
         self.card.add_overlay(&self.findbar.widget);
         self.surface.pack_start(&self.dock, false, false, 0);
         self.surface.pack_start(&self.content, true, true, 0);
@@ -336,7 +343,9 @@ impl Shell {
 
     pub(crate) fn update(&self, browser: &Browser) {
         let person = browser.person_in_control();
-        set_class(&self.surface, "ai", browser.has_ai() && !person);
+        let is_driven = browser.has_ai() && !person;
+        set_class(&self.surface, "ai", is_driven);
+        self.cursor.widget.set_visible(is_driven);
         self.rail.update(browser);
         self.sidebar.update(browser);
         if !person {
@@ -526,10 +535,7 @@ fn surface_color(widget: &impl IsA<gtk::Widget>) -> RGBA {
         if parent.style_context().has_class("frame") {
             let driven = parent.style_context().has_class("ai");
             let name = if driven { "ai" } else { "surface" };
-            return parent
-                .style_context()
-                .lookup_color(name)
-                .unwrap_or(RGBA::WHITE);
+            return color(&parent, name);
         }
         around = parent.parent();
     }

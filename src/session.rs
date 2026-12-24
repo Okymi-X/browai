@@ -159,7 +159,10 @@ impl Session {
         let before = (page.address(), page.title());
         timeline::begin(&page, &self.browser.refs).await;
         let started = timeline::now();
-        match self.dispatch(&page, action).await? {
+        page.cursor.does(looking(&action));
+        let done = self.dispatch(&page, action).await;
+        page.cursor.rest();
+        match done? {
             Done::Told(reply) => Ok(reply),
             Done::Acted(what, show) => {
                 self.browser.set_status(&what);
@@ -208,6 +211,16 @@ impl Session {
             Action::Drag(drag) => {
                 let path = drag.path.into_iter().map(at).collect::<Result<Vec<_>>>()?;
                 acted(control::drag(browser, page, &path).await?, drag.show)
+            }
+            Action::Mouse(mouse) => {
+                let time = mouse
+                    .seconds
+                    .map(|s| Duration::from_secs_f64(s.clamp(0.0, 10.0)));
+                let (at, button) = (optional(mouse.place)?, which(mouse.button));
+                acted(
+                    control::mouse(browser, page, mouse.act, at, button, time).await?,
+                    mouse.show,
+                )
             }
             Action::Scroll(scroll) => {
                 let down = scroll.down.unwrap_or(if scroll.right.is_some() {
@@ -570,6 +583,27 @@ fn at(place: Place) -> Result<At> {
     optional(place)?.ok_or_else(|| anyhow!("say where: ref, or x and y"))
 }
 
+/// What the cursor says about actions that do not point at anything.
+fn looking(action: &Action) -> &'static str {
+    match action {
+        Action::Navigate(_) => "open a page",
+        Action::Look(_) => "look",
+        Action::Read(_) => "read",
+        Action::Find(_) => "search the page",
+        Action::Watch(_) => "watch",
+        Action::Wait(_) => "wait",
+        _ => "",
+    }
+}
+
+fn which(button: MouseButton) -> Button {
+    match button {
+        MouseButton::Left => Button::Left,
+        MouseButton::Middle => Button::Middle,
+        MouseButton::Right => Button::Right,
+    }
+}
+
 fn how(click: &a::Click) -> Result<Click> {
     let mut modifiers = ModifierType::empty();
     for name in &click.modifiers {
@@ -577,11 +611,7 @@ fn how(click: &a::Click) -> Result<Click> {
             input::modifier(name).with_context(|| format!("unknown modifier \"{name}\""))?;
     }
     Ok(Click {
-        button: match click.button {
-            MouseButton::Left => Button::Left,
-            MouseButton::Middle => Button::Middle,
-            MouseButton::Right => Button::Right,
-        },
+        button: which(click.button),
         count: click.count.unwrap_or(1),
         modifiers,
         hold: Duration::from_millis(click.hold_ms.unwrap_or(0)),
