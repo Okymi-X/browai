@@ -42,6 +42,7 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 - Page crashed: loaded again once and reported, because typed text is lost. If it crashes again within a minute it is left alone until someone reloads it.
 - Question left open when the person takes over: shown in the control rail with OK and Cancel.
 - Human check: one in front of the whole page gets 12 seconds to pass by itself. If it stays, the reply says HUMAN CHECK, its controls carry no numbers, and `handoff` with `check` gives the window to the person until it is passed. The clearance is an ordinary cookie, so a profile remembers it and a private session does not.
+- Human check with standing permission: the window comes to the person at once, with a notification, and the action continues when the check is passed. If nobody touches the browser in about half a minute, the AI gets control back and goes on elsewhere; the same page is not brought a second time.
 - Stale ref: refused with the advice to look again; never guessed.
 
 ## Window

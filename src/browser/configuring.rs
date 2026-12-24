@@ -150,6 +150,11 @@ impl Browser {
             let _ = writeln!(text, "user_agent={agent}");
         }
         text.push_str(&self.options.describe());
+        text.push_str(if self.brings_checks() {
+            "Human checks: brought to the person by themselves, as the person allowed.\n"
+        } else {
+            "Human checks: only with handoff. The person can allow more in the window or with --checks auto.\n"
+        });
         text
     }
 

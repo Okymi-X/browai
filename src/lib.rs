@@ -16,6 +16,7 @@ pub mod library;
 pub mod memory;
 pub mod motion;
 pub mod network;
+mod notify;
 pub mod observe;
 pub mod options;
 pub mod page;

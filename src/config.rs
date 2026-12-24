@@ -19,6 +19,8 @@ Usage: browai [options]
   --downloads <dir>    Where downloads go (default: ~/Downloads/browai)
   --live-tabs <n>      Tabs kept in memory; older idle ones sleep (default: 2)
     --proxy <address>    Send all traffic through this proxy, such as socks5://host:1080
+    --checks <auto|ask>  auto brings human checks to you at once; you pass them, the AI goes on (default: ask)
+  --own-checks         Let the AI operate human checks on pages of this computer, to test your own site
   --open <address>     Open this address at once instead of waiting for the first tool call
   -h, --help           Show this help
   -V, --version        Show the version
@@ -38,6 +40,12 @@ pub struct Config {
     pub downloads: PathBuf,
     pub live_tabs: usize,
     pub proxy: Option<String>,
+    /// Human checks go to the person without the AI asking.
+    pub bring_checks: bool,
+    /// The AI may operate human checks on pages of this computer.
+    pub own_checks: bool,
+    /// Show a desktop notification when the person is needed.
+    pub notify: bool,
     pub open: Option<String>,
 }
 
@@ -82,6 +90,8 @@ struct Options {
     downloads: Option<PathBuf>,
     live_tabs: Option<usize>,
     proxy: Option<String>,
+    bring_checks: bool,
+    own_checks: bool,
     open: Option<String>,
 }
 
@@ -106,6 +116,14 @@ pub fn parse(args: impl IntoIterator<Item = OsString>, places: &Places) -> Resul
             Long("proxy") => {
                 options.proxy = Some(crate::policy::proxy(&parser.value()?.string()?)?);
             }
+            Long("checks") => {
+                options.bring_checks = match parser.value()?.string()?.as_str() {
+                    "auto" => true,
+                    "ask" => false,
+                    _ => bail!("--checks is auto or ask"),
+                }
+            }
+            Long("own-checks") => options.own_checks = true,
             Long("open") => options.open = Some(parser.value()?.string()?),
             Short('h') | Long("help") => return Ok(Command::Help),
             Short('V') | Long("version") => return Ok(Command::Version),
@@ -119,6 +137,9 @@ impl Options {
     fn finish(self, places: &Places) -> Result<Config> {
         if self.private && self.profile.is_some() {
             bail!("--private and --profile cannot be used together");
+        }
+        if self.own_checks && self.proxy.is_some() {
+            bail!("--own-checks needs pages of this computer, which --proxy could replace");
         }
         let live_tabs = self.live_tabs.unwrap_or(2);
         if live_tabs == 0 {
@@ -141,6 +162,9 @@ impl Options {
                 .unwrap_or_else(|| places.home.join("Downloads/browai")),
             live_tabs,
             proxy: self.proxy,
+            bring_checks: self.bring_checks,
+            own_checks: self.own_checks,
+            notify: true,
             open: self.open,
         })
     }

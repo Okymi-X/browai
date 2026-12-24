@@ -57,6 +57,8 @@ pub struct Browser {
     awake_tabs: Cell<usize>,
     format: Cell<Format>,
     person: Cell<bool>,
+    /// The person used the browser since they got control.
+    is_here: Cell<bool>,
     status: RefCell<String>,
     redraw: Cell<bool>,
     resting: Cell<bool>,
@@ -108,6 +110,7 @@ impl Browser {
             awake_tabs: Cell::new(config.live_tabs),
             format: Cell::default(),
             person: Cell::new(false),
+            is_here: Cell::default(),
             status: RefCell::default(),
             redraw: Cell::default(),
             resting: Cell::default(),
@@ -129,6 +132,7 @@ impl Browser {
     /// Gives control to the person or back to the AI, and says why in the window.
     pub fn hand_over(&self, to_person: bool, status: &str) {
         self.person.set(to_person);
+        self.is_here.set(false);
         if !to_person {
             self.shell.lend(false);
             // What the person did is not told.
@@ -141,6 +145,20 @@ impl Browser {
             let _ = hand::let_go(&page, ModifierType::empty());
         }
         self.set_status(status);
+    }
+
+    /// Whether the person did something since they got control.
+    pub fn person_is_here(&self) -> bool {
+        self.is_here.get()
+    }
+
+    pub(crate) fn person_acts(&self) {
+        self.is_here.set(true);
+    }
+
+    /// Whether human checks go to the person without the AI asking. Only they can say so.
+    pub fn brings_checks(&self) -> bool {
+        self.config.bring_checks || self.options.brings_checks()
     }
 
     /// Tells the person watching the window what is going on.

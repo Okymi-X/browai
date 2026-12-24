@@ -296,6 +296,10 @@ impl Shell {
         self.window.present();
     }
 
+    pub fn is_active(&self) -> bool {
+        self.window.is_active()
+    }
+
     pub fn close(&self) {
         self.window.hide();
     }

@@ -1,5 +1,6 @@
 //! Human checks (CAPTCHAs and bot walls). They are recognised, never solved: the browser
-//! waits for those that pass by themselves and leaves the rest to the person.
+//! waits for those that pass by themselves and leaves the rest to the person. Pages of this
+//! computer are the exception when the person started the browser to test their own site.
 
 use crate::page::Page;
 use crate::vision::Rect;
@@ -12,7 +13,19 @@ use webkit2gtk::WebViewExt;
 
 const POLL: Duration = Duration::from_millis(250);
 /// How long a page that checks the browser by itself gets.
-const PATIENCE: Duration = Duration::from_secs(12);
+pub const PATIENCE: Duration = Duration::from_secs(12);
+
+/// An action of the AI was refused because of a check.
+#[derive(Debug)]
+pub struct InTheWay(String);
+
+impl std::fmt::Display for InTheWay {
+    fn fmt(&self, text: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        text.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for InTheWay {}
 
 /// A check that is still open on the page.
 #[derive(Debug, Clone, Deserialize)]
@@ -49,6 +62,10 @@ impl Check {
 
 /// The open check on this page, if there is one. `Err` means the page cannot say now.
 pub async fn look(page: &Page) -> Result<Option<Check>> {
+    if page.owns_checks && crate::policy::is_this_computer(&page.address()) {
+        // The person tests their own site, so its checks are theirs to operate.
+        return Ok(None);
+    }
     let Some(main) = page.frames.main() else {
         bail!("the page is not ready yet");
     };
@@ -80,7 +97,7 @@ pub async fn keep_off(page: &Page, point: Option<(f64, f64)>) -> Result<()> {
     if let Ok(Some(check)) = look(page).await
         && point.map_or(check.whole, |point| check.covers(point))
     {
-        bail!("{}", check.describe());
+        return Err(InTheWay(check.describe()).into());
     }
     Ok(())
 }

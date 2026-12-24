@@ -1,6 +1,8 @@
 //! The one way actions reach the browser: checks who is in control, runs the action,
 //! waits for the page to settle and reports what the page looks like afterwards.
 
+mod handing;
+
 use crate::actions::{self as a, Action, MouseButton, Place, Shelf, Show, TabAction};
 use crate::browser::Browser;
 use crate::control::{self, At, Click, Typing};
@@ -18,6 +20,7 @@ use gtk::gdk::ModifierType;
 use gtk::glib;
 use serde::Deserialize;
 use serde_json::json;
+use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::pin::pin;
@@ -27,11 +30,9 @@ use webkit2gtk::WebViewExt;
 
 const PAGE_OF_TEXT: usize = 14_000;
 const MAX_WAIT: f64 = 30.0;
-/// Shorter than the usual limit MCP clients put on one call.
-const HANDOFF_WAIT: Duration = Duration::from_secs(45);
+
 const POLL: Duration = Duration::from_millis(100);
 
-const CALM: Duration = Duration::from_millis(1200);
 /// How long a page may slide into place, and how long its new title may take.
 const ARRIVAL: Duration = Duration::from_millis(1200);
 const NAMING: Duration = Duration::from_millis(700);
@@ -60,11 +61,19 @@ enum Done {
 
 pub struct Session {
     browser: Rc<Browser>,
+    /// How long one call waits for the person.
+    pub patience: Duration,
+    /// Where nobody came to pass a check, so that it is not brought again.
+    ignored: RefCell<String>,
 }
 
 impl Session {
     pub fn new(browser: Rc<Browser>) -> Self {
-        Self { browser }
+        Self {
+            browser,
+            patience: handing::PATIENCE,
+            ignored: RefCell::default(),
+        }
     }
 
     /// Runs the steps of one call and answers it, unless the caller gives up first.
@@ -126,10 +135,11 @@ impl Session {
         self.browser.shell.show();
         let work = pin!(self.run(action, quiet));
         let interrupted = pin!(self.interrupted());
-        match select(work, interrupted).await {
-            Either::Left((reply, _)) => reply,
+        let outcome = match select(work, interrupted).await {
+            Either::Left((outcome, _)) => outcome,
             Either::Right((reason, _)) => bail!(reason),
-        }
+        };
+        self.bring_check(outcome).await
     }
 
     /// Completes when the person steps in while an action runs.
@@ -521,65 +531,6 @@ impl Session {
             }
         };
         Ok(Done::Acted(what, wait.show))
-    }
-
-    /// A page that cannot be asked right now counts as still checking.
-    async fn check_is_open(&self) -> bool {
-        match self.browser.current() {
-            Some(page) => human::look(&page)
-                .await
-                .map_or(true, |check| check.is_some()),
-            None => false,
-        }
-    }
-
-    /// Asks twice, because a check also disappears for a moment while it changes.
-    async fn check_was_passed(&self) -> bool {
-        if self.check_is_open().await {
-            return false;
-        }
-        glib::timeout_future(CALM).await;
-        !self.check_is_open().await
-    }
-
-    /// Lets the person drive and waits until they give control back.
-    async fn hand_off(&self, ask: &a::Handoff) -> Result<Reply> {
-        if ask.check && !self.browser.person_in_control() && !self.check_is_open().await {
-            return Ok(
-                String::from("There is no human check on this page (any more). Go on.").into(),
-            );
-        }
-        self.browser.shell.show();
-        if !self.browser.person_in_control() {
-            self.browser.page();
-            self.browser.hand_over(
-                true,
-                &format!("The AI asks: {}", devtools::shorten(&ask.reason, 300)),
-            );
-            self.browser.shell.lend(true);
-            self.browser.shell.raise();
-        }
-        let started = Instant::now();
-        while self.browser.person_in_control() {
-            if started.elapsed() > HANDOFF_WAIT {
-                return Ok(String::from(
-                    "The person still has control. Tell them what to do and that \"Give back to AI\" in the window returns control, then call handoff again to keep waiting.",
-                )
-                .into());
-            }
-            glib::timeout_future(POLL).await;
-            if ask.check && self.check_was_passed().await {
-                self.browser.hand_over(false, "The check is passed.");
-            }
-        }
-        if self.browser.take_closed() {
-            bail!("{CLOSED}");
-        }
-        let page = self.browser.page();
-        let loaded = page.settle().await;
-        let mut reply = observe::page(&self.browser, &page, Show::Image, loaded).await?;
-        reply.text.insert_str(0, "You are in control again.\n");
-        Ok(reply)
     }
 }
 

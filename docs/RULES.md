@@ -14,7 +14,9 @@
 - Uploads only from allowed folders after resolving symlinks, never from hidden paths.
 - Password values, cookies and authorization headers are never returned by observation tools.
 - What the person visited while driving is marked and never shown to the AI. Their open tabs from earlier runs are kept for them; the AI only gets pinned tabs.
-- Do not add automation hiding, fingerprint spoofing or CAPTCHA solving. Human checks are recognised (`src/human.rs`), given time to pass by themselves, and refused as a place for AI input; the person passes the rest.
+- Do not add automation hiding, fingerprint spoofing or CAPTCHA solving. Human checks are recognised (`src/human.rs`), given time to pass by themselves, and refused as a place for AI input; the person passes the rest. A person's permission does not change that, because the check belongs to the site. The one exception is `--own-checks` for pages of this computer, to test one's own site.
+- Only the person can allow that checks are brought to them at once (window menu or `--checks auto`). The AI can see this setting but not change it.
+- Desktop notifications name the site only, never text of a page or of the AI.
 
 ## Testing
 - Browser behaviour is tested against the real engine and the local fixture site; no test depends on the internet. The same scenarios run in the visible window with `BROWAI_TEST_WINDOW=1`.

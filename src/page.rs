@@ -53,6 +53,8 @@ pub struct Page {
     pub seen: Cell<Option<View>>,
     crashed: Cell<Option<Instant>>,
     options: RefCell<PageOptions>,
+    /// The AI may operate human checks on pages of this computer.
+    pub owns_checks: bool,
     prompt: RefCell<Option<Rc<Prompt>>>,
     notes: RefCell<Vec<String>>,
 }
@@ -65,7 +67,12 @@ pub enum Origin<'a> {
 }
 
 impl Page {
-    pub fn new(origin: &Origin<'_>, cursor: Rc<Cursor>, browser: &Weak<Browser>) -> Rc<Self> {
+    pub fn new(
+        origin: &Origin<'_>,
+        cursor: Rc<Cursor>,
+        browser: &Weak<Browser>,
+        owns_checks: bool,
+    ) -> Rc<Self> {
         let builder = WebView::builder().settings(&settings());
         let (view, frames) = match origin {
             Origin::Context(context) => {
@@ -94,6 +101,7 @@ impl Page {
             seen: Cell::default(),
             crashed: Cell::default(),
             options: RefCell::default(),
+            owns_checks,
             prompt: RefCell::default(),
             notes: RefCell::default(),
         });
@@ -403,9 +411,13 @@ impl Page {
                     | TouchEnd
                     | TouchUpdate
             );
-            let ai_drives = owner
-                .upgrade()
-                .is_some_and(|browser| !browser.person_in_control());
+            let Some(browser) = owner.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            let ai_drives = !browser.person_in_control();
+            if is_input && !ai_drives && event.event_type() != MotionNotify {
+                browser.person_acts();
+            }
             if is_input && ai_drives && !input::is_ours(event) {
                 glib::Propagation::Stop
             } else {

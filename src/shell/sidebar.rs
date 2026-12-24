@@ -468,5 +468,14 @@ fn space_menu(browser: &Browser, at: &gtk::Button) {
     add_item(&menu, browser, "Forget history", |b| {
         b.library.forget_history()
     });
+    let brings = browser.options.brings_checks();
+    let name = if brings {
+        "Stop bringing me human checks at once"
+    } else {
+        "Bring me human checks at once"
+    };
+    add_item(&menu, browser, name, move |b| {
+        b.options.set_brings_checks(!brings);
+    });
     show_menu(&menu, at);
 }
