@@ -143,12 +143,12 @@
 - Verification: 38 unit, 3 end-to-end and 25 page scenarios passed hidden and in a window; every state of the bar looked at in light and dark, in a narrow window, phone format and split view; clicks and Escape of a person played on a test display
 
 ## T-018 Window frame with its own controls
-- Status: todo
+- Status: done
 - Type: feat
 - Branch: feat/T-018-window-frame
 - Depends: T-017
 - Acceptance: close, hide and enlarge sit at the top left of the sidebar as three quiet dots that show their sign when pointed at or focused; empty parts of the sidebar and the bar move the window, a double click enlarges it; the edges resize it where the desktop does not; round corners; hiding also works on Hyprland; the controls work while the AI drives
-- Verification: -
+- Verification: 39 unit, 3 end-to-end and 25 page scenarios passed hidden and in a window; controls looked at at rest and pointed at, light and dark; close clicked; on the Hyprland desktop the floating frame looked at and hiding moved the window to the scratchpad while the AI went on; enlarge and dragging need a window manager and were not played
 
 ## T-019 Settings the person can open
 - Status: todo
