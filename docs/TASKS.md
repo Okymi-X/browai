@@ -141,3 +141,35 @@
 - Depends: T-016
 - Acceptance: the bar tells what the AI is doing, what it did last, when it thinks or is idle, and lists its recent steps; the person can take over with one click or Escape and is told so when they use the page meanwhile; requests of the AI are readable in full; the page keeps its size when control changes, unless a request needs more lines; looked at in every state, light and dark
 - Verification: 38 unit, 3 end-to-end and 25 page scenarios passed hidden and in a window; every state of the bar looked at in light and dark, in a narrow window, phone format and split view; clicks and Escape of a person played on a test display
+
+## T-018 Window frame with its own controls
+- Status: todo
+- Type: feat
+- Branch: feat/T-018-window-frame
+- Depends: T-017
+- Acceptance: close, hide and enlarge sit at the top left of the sidebar as three quiet dots that show their sign when pointed at or focused; empty parts of the sidebar and the bar move the window, a double click enlarges it; the edges resize it where the desktop does not; round corners; hiding also works on Hyprland; the controls work while the AI drives
+- Verification: -
+
+## T-019 Settings the person can open
+- Status: todo
+- Type: feat
+- Branch: feat/T-019-settings-panel
+- Depends: T-018
+- Acceptance: a button in the sidebar and Ctrl+comma open a panel with the options of this site and of all sites, appearance, privacy and what the AI may do; every control works at once and is remembered; it can be used with the keyboard alone; the AI cannot open or use it
+- Verification: -
+
+## T-020 Tools for people who build websites
+- Status: todo
+- Type: feat
+- Branch: feat/T-020-developer
+- Depends: T-019
+- Acceptance: the person can open the web inspector, see page size, load time, failed requests and script errors in a developer bar, choose a width, and reload without the cache; a check of the page finds errors, broken images, missing names, low contrast, small targets and sideways overflow on phone, tablet and desktop, for the person in the window and for the AI as a tool; what the person does stays hidden from the AI
+- Verification: -
+
+## T-021 Design pass over the whole window
+- Status: todo
+- Type: fix
+- Branch: fix/T-021-design-pass
+- Depends: T-020
+- Acceptance: every part of the window looked at in light and dark, narrow and wide, with keyboard only; spacing, sizes, words and states follow docs/DESIGN.md; differences fixed
+- Verification: -
