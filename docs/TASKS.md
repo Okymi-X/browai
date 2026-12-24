@@ -88,7 +88,7 @@
 - Status: todo
 - Type: feat
 - Branch: feat/T-011-settings
-- Depends: T-010
+- Depends: T-014
 - Acceptance: page tests cover reading the settings, language, own style, blocking, site permissions, and a site's settings surviving a restart; the proxy can only be set on the command line
 - Verification: -
 
@@ -106,4 +106,12 @@
 - Branch: chore/T-013-package
 - Depends: T-012
 - Acceptance: makepkg builds a package whose binary, launcher entry and icon are valid
+- Verification: -
+
+## T-014 A cursor of the AI's own, visible and under full control
+- Status: todo
+- Type: feat
+- Branch: feat/T-014-ai-cursor
+- Depends: T-010
+- Acceptance: while the AI drives, its cursor glides over the page in the window, frames its target, shows presses and says what it does, without the page or the captures seeing it; a mouse tool holds a button across calls and page tests cover it
 - Verification: -
