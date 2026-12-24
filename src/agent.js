@@ -110,8 +110,17 @@
     .filter((node) => !(node instanceof Element && node.matches("select, textarea, input, script, style")))
     .map((node) => node.textContent).join(" ");
 
+  // Labels inside an element that has no text of its own, such as an icon button.
+  function innerLabel(element) {
+    const labelled = element.querySelector("img[alt], svg title, [aria-label], [title]");
+    return labelled && (labelled.alt || labelled.getAttribute("aria-label") || labelled.getAttribute("title")
+      || labelled.textContent);
+  }
+
+  const hasValue = (element) => "value" in element && element.tagName !== "BUTTON" && element.tagName !== "LI";
+
   function nameOf(element) {
-    const isField = "value" in element && element.tagName !== "BUTTON" && element.tagName !== "LI";
+    const isField = hasValue(element) || element.isContentEditable;
     const isButton = element.tagName === "INPUT" && INPUT_ROLES[element.type] === "button";
     const candidates = [
       () => labelledBy(element),
@@ -119,17 +128,14 @@
       () => [...(element.labels || [])].map(labelText).join(" "),
       () => element.alt,
       () => isButton && element.value,
-      () => !isField && !element.isContentEditable && element.innerText,
+      () => !isField && element.innerText,
       () => element.placeholder || element.getAttribute("data-placeholder"),
       () => element.title,
-      () => element.querySelector?.("img[alt], svg title, [aria-label], [title]"),
+      () => innerLabel(element),
       () => element.name,
     ];
     for (const candidate of candidates) {
-      const found = candidate();
-      const text = short(found instanceof Element
-        ? found.alt || found.getAttribute("aria-label") || found.getAttribute("title") || found.textContent
-        : found || "");
+      const text = short(candidate() || "");
       if (text) return text;
     }
     return "";
@@ -149,8 +155,8 @@
     }
     if (INPUT_ROLES[element.type] === "button") return [];
     const value = element.isContentEditable ? element.innerText : element.value;
-    return typeof value === "string" && value && element.tagName !== "BUTTON" && element.tagName !== "LI"
-      ? [`value "${short(value)}"`] : [];
+    const isText = element.isContentEditable || hasValue(element);
+    return isText && typeof value === "string" && value ? [`value "${short(value)}"`] : [];
   }
 
   function stateOf(element) {
@@ -232,6 +238,22 @@
     return false;
   }
 
+  const holdsText = (node, wanted) => clean(node.textContent).toLowerCase().includes(wanted);
+
+  // Whether this element, and not one inside it, is where the wanted text is.
+  function ownsText(element, wanted) {
+    return [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && clean(node.data))
+      && holdsText(element, wanted)
+      && ![...element.children].some((child) => holdsText(child, wanted));
+  }
+
+  // The element to report for a match on `element`, if it matches.
+  function matchFor(element, wanted) {
+    if (SKIPPED.has(element.tagName.toUpperCase()) || !isShown(element)) return null;
+    if (isInteractive(element) && nameOf(element).toLowerCase().includes(wanted)) return element;
+    return ownsText(element, wanted) ? closestInteractive(element) || element : null;
+  }
+
   const commands = {
     collect({ limit }) {
       const marks = [], frames = [], marked = new Set();
@@ -265,21 +287,14 @@
     },
 
     find({ text, limit }) {
-      const wanted = clean(text).toLowerCase(), found = [], seen = new Set();
-      const add = (element) => {
-        if (seen.has(element) || found.length >= limit) return;
-        seen.add(element);
-        found.push({ ...describe(element), text: short(element.innerText || element.value), onScreen: !!target(element) });
-      };
+      const wanted = clean(text).toLowerCase(), matches = new Set();
       for (const element of walk(document)) {
-        if (found.length >= limit) break;
-        if (SKIPPED.has(element.tagName.toUpperCase()) || !isShown(element)) continue;
-        if (isInteractive(element) && nameOf(element).toLowerCase().includes(wanted)) { add(element); continue; }
-        const own = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && clean(node.data))
-          && clean(element.textContent).toLowerCase().includes(wanted);
-        const deeper = own && [...element.children].some((child) => clean(child.textContent).toLowerCase().includes(wanted));
-        if (own && !deeper) add(closestInteractive(element) || element);
+        const match = matchFor(element, wanted);
+        if (match) matches.add(match);
+        if (matches.size >= limit) break;
       }
+      const found = [...matches].map((element) => ({ ...describe(element),
+        text: short(element.innerText || (element.type === "password" ? "" : element.value)), onScreen: !!target(element) }));
       return { found };
     },
 
@@ -326,25 +341,34 @@
     if (parent.tagName === "SLOT") for (const node of parent.assignedElements()) outlineElement(node, out);
   }
 
+  // Elements written as one piece. Returns null for elements that are containers.
+  function outlineLeaf(element, tag) {
+    if (isFrame(element)) return `\n${FRAME_OPEN}${frameIndex(element)}${REF_CLOSE}\n`;
+    if (tag === "BR") return "\n";
+    if (tag === "IMG") return clean(element.alt) ? ` (image: ${short(element.alt)}) ` : "";
+    const holdsControls = !isNative(element) && element.querySelector("a, button, input, select, textarea");
+    return isInteractive(element) && !holdsControls ? outlineControl(element) : null;
+  }
+
+  function outlinePrefix(tag) {
+    if (tag === "LI") return "- ";
+    return /^H[1-6]$/.test(tag) ? "#".repeat(Number(tag[1])) + " " : "";
+  }
+
+  function isOutlined(element, tag) {
+    return !SKIPPED.has(tag) && (element.checkVisibility({ visibilityProperty: true })
+      || getComputedStyle(element).display === "contents");
+  }
+
   function outlineElement(element, out) {
     const tag = element.tagName.toUpperCase();
-    if (SKIPPED.has(tag) || !element.checkVisibility({ visibilityProperty: true })) {
-      if (getComputedStyle(element).display !== "contents") return;
-    }
-    if (isFrame(element)) { out.push(`\n${FRAME_OPEN}${frameIndex(element)}${REF_CLOSE}\n`); return; }
-    if (tag === "BR") { out.push("\n"); return; }
-    if (tag === "IMG") { if (clean(element.alt)) out.push(` (image: ${short(element.alt)}) `); return; }
-    if (isInteractive(element) && (isNative(element) || !element.querySelector("a, button, input, select, textarea"))) {
-      out.push(outlineControl(element));
-      return;
-    }
-    const block = BLOCKS.test(tag);
-    if (block) out.push("\n");
-    if (/^H[1-6]$/.test(tag)) out.push("#".repeat(Number(tag[1])) + " ");
-    if (tag === "LI") out.push("- ");
+    if (!isOutlined(element, tag)) return;
+    const leaf = outlineLeaf(element, tag);
+    if (leaf !== null) { out.push(leaf); return; }
+    const edge = BLOCKS.test(tag) ? "\n" : "";
+    out.push(edge + outlinePrefix(tag));
     outlineChildren(element, out);
-    if (tag === "TD" || tag === "TH") out.push(" | ");
-    if (block) out.push("\n");
+    out.push((tag === "TD" || tag === "TH" ? " | " : "") + edge);
   }
 
   function outlineControl(element) {
