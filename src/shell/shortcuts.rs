@@ -1,0 +1,97 @@
+//! Keyboard shortcuts of the person. They do nothing while the AI drives.
+
+use super::Shell;
+use crate::browser::Browser;
+use crate::format::{Device, Format};
+use gtk::gdk::ModifierType;
+use gtk::glib::Propagation;
+use gtk::prelude::*;
+use std::rc::Weak;
+
+const CTRL: ModifierType = ModifierType::CONTROL_MASK;
+const ALT: ModifierType = ModifierType::MOD1_MASK;
+const SHIFT: ModifierType = ModifierType::SHIFT_MASK;
+
+pub fn connect(window: &gtk::Window, browser: &Weak<Browser>) {
+    let owner = browser.clone();
+    window.connect_key_press_event(move |_, event| {
+        let Some(browser) = owner.upgrade().filter(|b| b.person_in_control()) else {
+            return Propagation::Proceed;
+        };
+        let state = event.state() & (CTRL | ALT | SHIFT);
+        let name = event.keyval().name().unwrap_or_default();
+        if run(&browser, &browser.shell, state, &name.to_ascii_lowercase()) {
+            Propagation::Stop
+        } else {
+            Propagation::Proceed
+        }
+    });
+}
+
+fn run(browser: &Browser, shell: &Shell, state: ModifierType, key: &str) -> bool {
+    if state == CTRL | SHIFT {
+        return with_shift(browser, key);
+    }
+    if state == ALT {
+        return history(browser, key);
+    }
+    if state == CTRL | ALT && key == "c" {
+        shell.toggle_compact();
+        return true;
+    }
+    // Plus needs shift on many keyboards, so it is accepted with and without.
+    if state != CTRL {
+        return false;
+    }
+    match key {
+        "t" => shell.ask_address(browser, true),
+        "l" => shell.ask_address(browser, false),
+        "f" => shell.find(),
+        "r" => browser.go("reload"),
+        "w" => browser.remove_tab(browser.active_tab()),
+        "m" => browser.toggle_mute(browser.active_tab()),
+        "d" => browser.toggle_bookmark(),
+        "p" => shell.print(browser),
+        "plus" | "equal" | "kp_add" => browser.zoom_by(1),
+        "minus" | "kp_subtract" => browser.zoom_by(-1),
+        "0" | "kp_0" => browser.zoom_by(0),
+        "tab" => browser.step_tab(true),
+        _ => return number(browser, key),
+    }
+    true
+}
+
+fn with_shift(browser: &Browser, key: &str) -> bool {
+    match key {
+        "t" => browser.tell(browser.reopen_tab()),
+        "tab" | "iso_left_tab" => browser.step_tab(false),
+        "plus" | "equal" => browser.zoom_by(1),
+        "m" => {
+            let format = browser.format();
+            let device = if format.device == Device::Phone {
+                Device::Desktop
+            } else {
+                Device::Phone
+            };
+            browser.show_as(Format { device, ..format });
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn history(browser: &Browser, key: &str) -> bool {
+    match key {
+        "left" => browser.go("back"),
+        "right" => browser.go("forward"),
+        _ => return false,
+    }
+    true
+}
+
+/// Ctrl and a digit goes to the tab at that place in the list.
+fn number(browser: &Browser, key: &str) -> bool {
+    let place = key.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
+    let tab = place.and_then(|place| browser.listed().get(place).map(|tab| tab.id));
+    tab.map(|id| browser.show_tab(id)).is_some()
+}

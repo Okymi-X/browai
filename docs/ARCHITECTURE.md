@@ -19,7 +19,7 @@
 - `src/control.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on `src/input.rs`.
 - `src/human.rs`: recognises human checks, waits for automatic ones, keeps the AI off the others. New services are added to `CHECKS` in `src/agent.js`.
 - `src/raw.rs`: the few WebKit calls without safe bindings.
-- `src/shell.rs`, `src/shell.css`: the browser window for the person, or an offscreen one.
+- `src/shell.rs`, `src/shell.css`: the window for the person, its layout and colours, and the offscreen place of a hidden browser. `src/shell/`: its parts, `sidebar.rs`, `palette.rs`, `findbar.rs`, `shortcuts.rs`, and `widgets.rs` with what they share. The parts only call `Browser`; they hold no browser state.
 - `src/actions.rs`, `src/session.rs`, `src/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.
 - `src/devtools.rs`, `src/console.rs`, `src/memory.rs`: scripts, console, network, saved pages and memory use.
 - `src/server.rs`: MCP tools.
@@ -43,13 +43,13 @@
 `cargo build --release` produces one binary. The MCP client starts it (standard input is a pipe or socket); the window opens on the first tool call and the program ends with the client. Started from a terminal or a launcher it is an ordinary browser window without AI.
 
 ## Memory
-Proportional set size of all processes, hidden release build against headless Chromium with a fresh profile, public sites, 2026-12-24. Two runs each; live sites vary.
+Proportional set size of all processes, hidden release build against headless Chromium with a fresh profile, public sites, 2026-12-24. Two to six runs each; live sites vary, which is why four awake sites came out slightly below Chromium in one session and slightly above it in the next.
 
 | Case | Browai | Chromium |
 | --- | --- | --- |
-| Empty tab | 105 MB | 401-406 MB |
+| Empty tab | 110 MB | 401-406 MB |
 | Four sites open, default settings (two of them asleep) | 427-559 MB | 720-729 MB |
-| Four sites open, all awake | 704-713 MB | 720-729 MB |
+| Four sites open, all awake | 704-774 MB | 702-729 MB |
 | Six sites one after another in one tab | 399-474 MB | 754-841 MB |
 | YouTube search results | 927-941 MB | 733-755 MB |
 

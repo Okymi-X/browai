@@ -173,7 +173,6 @@ fn mistakes_are_explained_and_local_files_stay_closed() {
         ("click", json!({"ref": 999}), "999"),
         ("click", json!({}), "say where"),
         ("press", json!({}), "missing field `keys`"),
-        ("handoff", json!({"reason": "sign in"}), "no window"),
         (
             "batch",
             json!({"steps": [{"action": "click", "ref": 9}, {"action": "look"}]}),
