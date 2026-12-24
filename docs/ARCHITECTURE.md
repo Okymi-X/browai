@@ -11,7 +11,10 @@
 - `src/perceive.rs`, `src/refs.rs`: one view of the page from all frames, with stable element numbers.
 - `src/input.rs`: real GDK mouse, wheel and keyboard events.
 - `src/page.rs`, `src/prompt.rs`, `src/network.rs`: one live page, what it asks, what it requests, when it has settled.
-- `src/browser.rs`, `src/downloads.rs`: session storage, profile lock, sandbox, tabs, sleeping tabs, who is in control, saved files.
+- `src/browser.rs`: who is in control, engine options, and what the tabs share. `src/browser/tabbing.rs`, `src/tabs.rs`: opening, showing, grouping, splitting, sleeping and restoring tabs.
+- `src/engine.rs`: profile folder and lock, site data, memory limits, sandbox.
+- `src/library.rs`: history, bookmarks and saved tabs, as JSON files in the profile folder.
+- `src/downloads.rs`: files saved by websites.
 - `src/control.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on `src/input.rs`.
 - `src/raw.rs`: the few WebKit calls without safe bindings.
 - `src/shell.rs`, `src/shell.css`: the browser window for the person, or an offscreen one.

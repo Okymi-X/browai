@@ -27,6 +27,10 @@ AI agents that browse through page dumps or headless scrapers miss what a person
 - R8 Low memory: the whole browser (all processes) uses less memory than Chrome on the same pages; idle background tabs are put to sleep.
 - R9 Own application: a person can use the window as a normal browser, sees who has control, and can take over at any time.
 
+- R10 Tabs that last: pinned tabs, named spaces, split view, reopening, history and bookmarks, for the AI and the person.
+- R11 Formats: pages can be used as on a desktop, tablet or phone, upright or sideways, with touch.
+- R12 Human checks: they are recognised, automatic ones are waited for, and the others go to the person with control returning by itself.
+
 ## Acceptance criteria
 - An MCP client completes a flow covering R1 to R5 against the local fixture site in the automated tests.
 - R7 is covered by a test that every other tool is refused during handover.

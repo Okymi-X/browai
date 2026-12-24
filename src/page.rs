@@ -16,11 +16,12 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webkit2gtk::{
     DeviceInfoPermissionRequest, GeolocationPermissionRequest, HardwareAccelerationPolicy,
-    LoadEvent, NavigationPolicyDecision, NavigationPolicyDecisionExt,
-    NotificationPermissionRequest, PermissionRequest, PermissionRequestExt, PolicyDecision,
-    PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt,
-    Settings, SettingsExt, SnapshotOptions, SnapshotRegion, URIRequestExt,
-    UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebContext, WebView, WebViewExt,
+    LoadEvent, NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt,
+    NavigationType, NotificationPermissionRequest, PermissionRequest, PermissionRequestExt,
+    PolicyDecision, PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision,
+    ResponsePolicyDecisionExt, Settings, SettingsExt, SnapshotOptions, SnapshotRegion,
+    URIRequestExt, URIResponseExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt,
+    WebContext, WebResourceExt, WebView, WebViewExt,
 };
 
 const FIRST_LOOK: Duration = Duration::from_millis(80);
@@ -75,7 +76,7 @@ impl Page {
             notes: RefCell::default(),
         });
         page.connect_loading(browser);
-        page.connect_policy();
+        page.connect_policy(browser);
         page.connect_prompts(browser);
         page.connect_windows(browser);
         page.connect_display(browser);
@@ -155,11 +156,16 @@ impl Page {
     }
 
     fn connect_loading(self: &Rc<Self>, browser: &Weak<Browser>) {
-        let page = Rc::downgrade(self);
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
         self.view.connect_load_changed(move |_, event| {
-            if let (Some(page), LoadEvent::Started) = (page.upgrade(), event) {
-                page.network.page_started();
-                page.clear_prompt();
+            let Some(page) = page.upgrade() else { return };
+            match event {
+                LoadEvent::Started => {
+                    page.network.page_started();
+                    page.clear_prompt();
+                }
+                LoadEvent::Finished => page.remember_visit(&owner),
+                _ => {}
             }
         });
         let page = Rc::downgrade(self);
@@ -205,6 +211,22 @@ impl Page {
         });
     }
 
+    /// Adds the page to the history, unless it was an error or not from the web.
+    fn remember_visit(&self, browser: &Weak<Browser>) {
+        let address = self.address();
+        let arrived = self.status().is_some_and(|status| status < 400);
+        if let (true, Some(browser)) = (arrived && address.starts_with("http"), browser.upgrade()) {
+            let person = browser.person_in_control();
+            browser.library.visited(&address, &self.title(), person);
+        }
+    }
+
+    /// The HTTP status the page itself was answered with.
+    pub fn status(&self) -> Option<u32> {
+        let response = self.view.main_resource()?.response()?;
+        Some(response.status_code()).filter(|status| *status > 0)
+    }
+
     /// Playing, loading or asking something.
     pub fn is_busy(&self) -> bool {
         self.view.is_playing_audio() || self.view.is_loading() || self.prompt().is_some()
@@ -238,6 +260,18 @@ impl Page {
         let changed = refresh.clone();
         self.view.connect_title_notify(move |_| changed());
         let changed = refresh.clone();
+        self.view.connect_favicon_notify(move |_| changed());
+        let changed = refresh.clone();
+        self.view
+            .connect_is_playing_audio_notify(move |_| changed());
+        let owner = browser.clone();
+        self.view.connect_focus_in_event(move |view, _| {
+            if let Some(browser) = owner.upgrade() {
+                browser.view_focused(view);
+            }
+            glib::Propagation::Proceed
+        });
+        let changed = refresh.clone();
         self.view.connect_uri_notify(move |_| changed());
         self.view.connect_is_loading_notify(move |_| refresh());
     }
@@ -264,23 +298,44 @@ impl Page {
         });
     }
 
-    fn connect_policy(self: &Rc<Self>) {
-        let page = Rc::downgrade(self);
+    fn connect_policy(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
         self.view.connect_decide_policy(move |_, decision, kind| {
             let Some(page) = page.upgrade() else {
                 return false;
             };
             match kind {
                 PolicyDecisionType::Response => download_if_not_shown(decision),
-                _ => page.refuse_local_address(decision),
+                _ => page.refuse_local_address(decision) || page.open_behind(decision, &owner),
             }
         });
     }
 
+    /// A middle click or Ctrl and a click opens a link in a new tab behind this one.
+    fn open_behind(self: &Rc<Self>, decision: &PolicyDecision, browser: &Weak<Browser>) -> bool {
+        const MIDDLE: u32 = 2;
+        let wanted = navigation(decision).filter(|action| {
+            let ctrl = action.modifiers() & gtk::gdk::ModifierType::CONTROL_MASK.bits() != 0;
+            action.navigation_type() == NavigationType::LinkClicked
+                && (action.mouse_button() == MIDDLE || ctrl)
+        });
+        let Some(address) = wanted.and_then(|action| action.request()?.uri()) else {
+            return false;
+        };
+        decision.ignore();
+        let (page, browser) = (Rc::downgrade(self), browser.clone());
+        // Not inside the engine's own callback, which may be in the middle of a tab change.
+        glib::idle_add_local_once(move || {
+            if let (Some(page), Some(browser)) = (page.upgrade(), browser.upgrade()) {
+                let id = browser.open_behind(&address);
+                page.note(format!("opened {address} in tab {id}, behind this one"));
+            }
+        });
+        true
+    }
+
     fn refuse_local_address(&self, decision: &PolicyDecision) -> bool {
-        let address = decision
-            .downcast_ref::<NavigationPolicyDecision>()
-            .and_then(NavigationPolicyDecisionExt::navigation_action)
+        let address = navigation(decision)
             .and_then(|action| action.request())
             .and_then(|request| request.uri())
             .unwrap_or_default();
@@ -360,6 +415,12 @@ impl Page {
                 .is_some_and(|browser| !browser.person_in_control())
         });
     }
+}
+
+fn navigation(decision: &PolicyDecision) -> Option<NavigationAction> {
+    decision
+        .downcast_ref::<NavigationPolicyDecision>()?
+        .navigation_action()
 }
 
 fn download_if_not_shown(decision: &PolicyDecision) -> bool {

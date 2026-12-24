@@ -13,6 +13,7 @@
 - Only web addresses open; `file:` and other local schemes are refused, including from page navigation.
 - Uploads only from allowed folders after resolving symlinks, never from hidden paths.
 - Password values, cookies and authorization headers are never returned by observation tools.
+- What the person visited while driving is marked and never shown to the AI. Their open tabs from earlier runs are kept for them; the AI only gets pinned tabs.
 - Do not add automation hiding, fingerprint spoofing or CAPTCHA solving.
 
 ## Testing

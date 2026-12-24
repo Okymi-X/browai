@@ -1,18 +1,23 @@
 //! The browser window for the person, or an offscreen one when hidden.
 
-use crate::browser::{Browser, TabInfo};
+use crate::browser::Browser;
+use crate::tabs::TabInfo;
 use gtk::gdk::{self, ModifierType};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::rc::{Rc, Weak};
-use webkit2gtk::WebViewExt;
+use webkit2gtk::{WebView, WebViewExt};
 
 const STYLE: &str = include_str!("shell.css");
 const TAB_WIDTH: i32 = 22;
 
 /// Holds the pages of all awake tabs; only the active one is visible and kept busy.
 pub struct Shell {
-    pub pages: gtk::Stack,
+    pages: gtk::Stack,
+    /// Holds the second page of a split view.
+    aside: gtk::Box,
+    /// The shown page or pages.
+    area: gtk::Box,
     pub hidden: bool,
     window: gtk::Window,
     controls: Option<Controls>,
@@ -42,11 +47,14 @@ impl Shell {
         let window = gtk::OffscreenWindow::new();
         window.set_default_size(width, height);
         let pages = gtk::Stack::new();
-        pages.set_size_request(width, height);
-        window.add(&pages);
+        let (area, aside) = side_by_side(&pages);
+        area.set_size_request(width, height);
+        window.add(&area);
         window.show_all();
         Self {
             pages,
+            area,
+            aside,
             hidden: true,
             window: window.upcast(),
             controls: None,
@@ -67,16 +75,46 @@ impl Shell {
         column.pack_start(&controls.tab_row(), false, false, 0);
         column.pack_start(&controls.toolbar(), false, false, 0);
         column.pack_start(&controls.rail, false, false, 0);
-        column.pack_start(&pages, true, true, 0);
+        let (area, aside) = side_by_side(&pages);
+        column.pack_start(&area, true, true, 0);
         window.add(&column);
         column.show_all();
         Self {
             pages,
+            area,
+            aside,
             hidden: false,
             window,
             controls: Some(controls),
             initial: (width, height),
         }
+    }
+
+    pub(crate) fn add(&self, view: &WebView) {
+        self.pages.add(view);
+    }
+
+    pub(crate) fn remove(&self, view: &WebView) {
+        if let Some(holder) = holder(view) {
+            holder.remove(view);
+        }
+    }
+
+    /// Shows one page, or two next to each other. Pages move without reloading.
+    pub(crate) fn arrange(&self, left: &WebView, right: Option<&WebView>) {
+        for old in self.aside.children() {
+            if right.is_none_or(|view| *view.upcast_ref::<gtk::Widget>() != old) {
+                move_to(&old, self.pages.upcast_ref());
+            }
+        }
+        move_to(left.upcast_ref(), self.pages.upcast_ref());
+        self.pages.set_visible_child(left);
+        if let Some(right) = right {
+            move_to(right.upcast_ref(), self.aside.upcast_ref());
+            self.aside
+                .set_child_packing(right, true, true, 0, gtk::PackType::Start);
+        }
+        self.aside.set_visible(right.is_some());
     }
 
     /// Fixes the page size, for example to a phone's, or lets it follow the window.
@@ -92,9 +130,14 @@ impl Shell {
             gtk::Align::Fill
         };
         let (width, height) = size.unwrap_or(if self.hidden { self.initial } else { (-1, -1) });
-        self.pages.set_halign(align);
-        self.pages.set_valign(start);
-        self.pages.set_size_request(width, height);
+        let sized: &gtk::Widget = if self.hidden {
+            self.area.upcast_ref()
+        } else {
+            self.pages.upcast_ref()
+        };
+        sized.set_halign(align);
+        sized.set_valign(start);
+        sized.set_size_request(width, height);
         if self.hidden {
             // An offscreen window never gets smaller than its default size.
             self.window.set_default_size(width, height);
@@ -138,6 +181,32 @@ impl Shell {
             controls.update(browser);
         }
     }
+}
+
+/// The page area: the shown page, and room for a second one next to it.
+fn side_by_side(pages: &gtk::Stack) -> (gtk::Box, gtk::Box) {
+    let area = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    area.set_homogeneous(true);
+    let aside = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    aside.set_no_show_all(true);
+    area.pack_start(pages, true, true, 0);
+    area.pack_start(&aside, true, true, 0);
+    (area, aside)
+}
+
+fn holder(widget: &impl IsA<gtk::Widget>) -> Option<gtk::Container> {
+    widget.parent()?.downcast().ok()
+}
+
+fn move_to(widget: &gtk::Widget, goal: &gtk::Container) {
+    let from = holder(widget);
+    if from.as_ref() == Some(goal) {
+        return;
+    }
+    if let Some(from) = from {
+        from.remove(widget);
+    }
+    goal.add(widget);
 }
 
 impl Controls {
@@ -282,7 +351,7 @@ impl Controls {
         for old in self.tabs.children() {
             self.tabs.remove(&old);
         }
-        for tab in browser.tabs() {
+        for tab in browser.listed() {
             self.tabs
                 .pack_start(&tab_widget(browser, &tab, person), false, false, 0);
         }
@@ -379,7 +448,8 @@ fn connect_shortcuts(window: &gtk::Window, address: &gtk::Entry, browser: &Weak<
         else {
             return Propagation::Proceed;
         };
-        let state = event.state() & (ModifierType::CONTROL_MASK | ModifierType::MOD1_MASK);
+        const CTRL_SHIFT: ModifierType = ModifierType::CONTROL_MASK.union(ModifierType::SHIFT_MASK);
+        let state = event.state() & (CTRL_SHIFT | ModifierType::MOD1_MASK);
         let name = event
             .keyval()
             .name()
@@ -389,7 +459,11 @@ fn connect_shortcuts(window: &gtk::Window, address: &gtk::Entry, browser: &Weak<
             (ModifierType::CONTROL_MASK, "t") => open_tab(&owner),
             (ModifierType::CONTROL_MASK, "l") => address.grab_focus(),
             (ModifierType::CONTROL_MASK, "r") => go(&owner, "reload"),
-            (ModifierType::CONTROL_MASK, "w") => browser.remove_active_tab(),
+            (ModifierType::CONTROL_MASK, "w") => browser.remove_tab(browser.active_tab()),
+            (CTRL_SHIFT, "t") => browser.tell(browser.reopen_tab()),
+            (ModifierType::CONTROL_MASK, "m") => browser.toggle_mute(browser.active_tab()),
+            (ModifierType::CONTROL_MASK, "tab") => browser.step_tab(true),
+            (CTRL_SHIFT, "tab" | "iso_left_tab") => browser.step_tab(false),
             (ModifierType::MOD1_MASK, "left") => go(&owner, "back"),
             (ModifierType::MOD1_MASK, "right") => go(&owner, "forward"),
             _ => return Propagation::Proceed,

@@ -180,6 +180,16 @@ pub enum TabAction {
     New,
     Switch,
     Close,
+    /// Open the tab that was closed last.
+    Reopen,
+    /// Keep a tab in every space and across restarts.
+    Pin,
+    Unpin,
+    /// Show a tab next to the current one, for the person.
+    Split,
+    Unsplit,
+    /// Go to a named group of tabs, created when missing.
+    Space,
 }
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -187,12 +197,32 @@ pub struct Tabs {
     /// What to do with the tabs.
     #[serde(default, rename = "do")]
     pub act: TabAction,
-    /// Tab number for switch and close.
+    /// Tab number for switch, close, pin, unpin and split.
     pub id: Option<u32>,
-    /// Address or search words for a new tab.
+    /// Address or search words for a new tab, or the name of a space.
     pub to: Option<String>,
     #[serde(default)]
     pub show: Show,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Shelf {
+    /// Pages you visited, newest first.
+    History,
+    Bookmarks,
+    /// Bookmark the current page.
+    Keep,
+    /// Remove the bookmark of the current page.
+    Drop,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Library {
+    pub what: Shelf,
+    /// Only entries with this in their title or address.
+    #[serde(default)]
+    pub filter: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -292,6 +322,7 @@ pub enum Action {
     Select(Select),
     Answer(Answer),
     Tabs(Tabs),
+    Library(Library),
     Wait(Wait),
     Evaluate(Evaluate),
     Inspect(Inspect),

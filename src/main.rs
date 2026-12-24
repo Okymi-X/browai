@@ -57,6 +57,7 @@ fn run(config: Config) -> Result<()> {
 
     if serving {
         browser.attach_ai();
+        browser.restore_tabs();
         serve(&browser, Outputs::separate()?, &main_loop)?;
         let owner = Rc::downgrade(&browser);
         browser.shell.on_close(move || {
@@ -66,6 +67,7 @@ fn run(config: Config) -> Result<()> {
         });
     } else {
         browser.hand_over(true, "");
+        browser.restore_tabs();
         browser.page();
         browser.shell.show();
         let main_loop = main_loop.clone();

@@ -8,6 +8,7 @@ use crate::perceive::{self, Element, Survey};
 use crate::vision::{self, Mark, Rect, View};
 use anyhow::{Result, bail};
 use std::fmt::Write as _;
+use webkit2gtk::WebViewExt;
 
 const MAX_ENLARGE: f64 = 3.0;
 
@@ -27,6 +28,10 @@ impl From<String> for Reply {
 pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> Result<Reply> {
     let mut text = headline(browser, page, loaded);
     if show == Show::Brief || page.is_frozen() {
+        return Ok(text.into());
+    }
+    if page.view.uri().is_none() {
+        text.push_str("This tab is empty. Open something with navigate.\n");
         return Ok(text.into());
     }
     let survey = match perceive::survey(page, &browser.refs).await {
@@ -112,6 +117,9 @@ fn headline(browser: &Browser, page: &Page, loaded: bool) -> String {
         page.title(),
         page.address()
     );
+    if let Some(status) = page.status().filter(|status| *status >= 400) {
+        let _ = writeln!(text, "The site answered with error {status}.");
+    }
     if !loaded {
         text.push_str("Still loading; wait or look again.\n");
     }

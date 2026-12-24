@@ -104,6 +104,8 @@ fn main() {
         reads_and_finds(&fixture).await;
         captures_the_page(&fixture).await;
         idle_tabs_sleep_and_wake(&fixture).await;
+        tabs_are_kept_and_grouped(&fixture).await;
+        a_profile_comes_back(&fixture).await;
         clicks_reach_every_kind_of_place(&fixture).await;
         types_and_fills_forms(&fixture).await;
         drags_and_scrolls(&fixture).await;
@@ -256,6 +258,127 @@ async fn idle_tabs_sleep_and_wake(fixture: &Fixture) {
     assert!(!tabs[0].asleep, "typed text is not thrown away: {tabs:?}");
     browser.select_tab(first).unwrap();
     println!("ok idle_tabs_sleep_and_wake");
+}
+
+async fn tabs_are_kept_and_grouped(fixture: &Fixture) {
+    let (browser, session) = (&fixture.browser, Session::new(fixture.browser.clone()));
+    let survey = fixture.open("/").await;
+    let first = browser.active_tab();
+    let link = number(&survey, "Second page").unwrap();
+    let behind = json!({"action": "click", "ref": link, "button": "middle"});
+    act(&session, behind).await.unwrap();
+    assert_eq!(browser.active_tab(), first, "a middle click stays here");
+    let second = browser.tabs().last().unwrap().id;
+    assert_ne!(second, first);
+
+    let tabs = |what: &str, id: u32| json!({"action": "tabs", "do": what, "id": id});
+    act(&session, tabs("split", second)).await.unwrap();
+    glib::timeout_future(Duration::from_millis(300)).await;
+    let half = browser.page().size().0;
+    assert!(half < 700.0, "two pages share the window, {half}");
+    fixture.click("Press me").await;
+    fixture.logged("pressed true 1").await;
+    act(&session, tabs("switch", second)).await.unwrap();
+    assert!(browser.is_split(), "both stay on screen");
+    assert_eq!(browser.page().title(), "Second");
+    act(&session, tabs("unsplit", 0)).await.unwrap();
+
+    act(&session, tabs("pin", first)).await.unwrap();
+    let work = json!({"action": "tabs", "do": "space", "to": "Work"});
+    act(&session, work).await.unwrap();
+    let listed: Vec<u32> = browser.listed().iter().map(|tab| tab.id).collect();
+    assert_eq!(listed.len(), 2, "the pinned tab and an empty one");
+    assert!(listed.contains(&first) && !listed.contains(&second));
+    let list = act(&session, json!({"action": "tabs"})).await.unwrap();
+    assert!(
+        list.contains("Space \"Work\"") && list.contains("(pinned)"),
+        "{list}"
+    );
+
+    act(&session, tabs("close", second)).await.unwrap();
+    act(&session, json!({"action": "tabs", "do": "reopen"}))
+        .await
+        .unwrap();
+    assert_eq!(browser.page().title(), "Second");
+    assert_eq!(browser.spaces()[0].id, browser.current_space());
+
+    act(&session, json!({"action": "library", "what": "keep"}))
+        .await
+        .unwrap();
+    let marks = json!({"action": "library", "what": "bookmarks", "filter": "second"});
+    assert!(act(&session, marks).await.unwrap().contains("/second.html"));
+    let visits = json!({"action": "library", "what": "history"});
+    assert!(
+        act(&session, visits)
+            .await
+            .unwrap()
+            .contains("/second.html")
+    );
+
+    let work = browser.spaces()[1].id;
+    browser.remove_space(work).unwrap();
+    browser.pin_tab(first, false).unwrap();
+    for tab in browser.tabs() {
+        if tab.id != first {
+            browser.close_tab(tab.id).unwrap();
+        }
+    }
+    println!("ok tabs_are_kept_and_grouped");
+}
+
+/// A second browser with a profile on disk, closed and started again.
+async fn a_profile_comes_back(fixture: &Fixture) {
+    let profile = std::env::temp_dir().join(format!("browai-data-{}", std::process::id()));
+    let start = |ai: bool| {
+        let config = Config {
+            profile_dir: Some(profile.clone()),
+            hidden: true,
+            ..fixture.browser.config.clone()
+        };
+        let browser = Browser::new(config, Shell::hidden((800, 600))).unwrap();
+        if ai {
+            browser.attach_ai();
+        } else {
+            browser.hand_over(true, "");
+        }
+        browser.restore_tabs();
+        browser
+    };
+    let person = start(false);
+    let address = |path: &str| format!("{}{path}", fixture.site);
+    let ordinary = person.page();
+    person
+        .navigate(&ordinary, &address("/second.html"))
+        .unwrap();
+    ordinary.settle().await;
+    let pinned = person.new_tab();
+    person.navigate(&pinned, &address("/frame.html")).unwrap();
+    pinned.settle().await;
+    person.pin_tab(person.active_tab(), true).unwrap();
+    person.close_all();
+    drop((person, ordinary, pinned));
+
+    let ai = start(true);
+    let tabs = ai.tabs();
+    assert_eq!(tabs.len(), 1, "an AI gets the pinned tab only");
+    assert!(tabs[0].asleep && tabs[0].address.ends_with("/frame.html"));
+    assert!(
+        ai.library.history("", false, 9).is_empty(),
+        "nor their history"
+    );
+    ai.close_all();
+    drop(ai);
+
+    let again = start(false);
+    assert_eq!(again.tabs().len(), 2, "the person gets everything back");
+    assert_eq!(again.library.history("second", true, 9).len(), 1);
+    let page = again.select_tab(again.tabs()[0].id).unwrap();
+    page.settle().await;
+    assert!(page.address().starts_with(&fixture.site));
+    again.close_all();
+    drop((again, page));
+    std::fs::remove_dir_all(&profile).unwrap();
+    println!("ok a_profile_comes_back");
 }
 
 async fn clicks_reach_every_kind_of_place(fixture: &Fixture) {

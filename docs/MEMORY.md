@@ -18,6 +18,7 @@
 - 2026-12-24 T-003: crypto.randomUUID is missing on plain http pages -> use getRandomValues in agent.js
 - 2026-12-24 T-004: Console messages missing -> the engine prints them to stderr, and never for ephemeral sessions -> capture fd 2; private sessions have no console
 - 2026-12-24 T-004: Hidden page does not shrink -> an offscreen window keeps its default size as minimum -> set the default size as well as resizing
+- 2026-12-24 T-006: An empty tab cannot be captured -> the engine has nothing to draw before the first load -> observe says the tab is empty
 
 ## Commands
 - Build: `cargo build --release`
