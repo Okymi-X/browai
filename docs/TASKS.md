@@ -94,7 +94,7 @@
 - Allow: risky src/raw.rs - the bindings lack the content filter calls; each unsafe block states why it is sound
 
 ## T-012 Human checks with a standing permission of the person
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-012-standing-permission
 - Depends: T-011
