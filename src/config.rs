@@ -1,0 +1,212 @@
+//! Command line options and their defaults.
+
+use anyhow::{Context, Result, bail};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+pub const HELP: &str = "\
+browai - a web browser for AI, controlled over MCP on stdin/stdout
+
+Usage: browai [options]
+
+  --profile <name>     Keep sign-ins and site data under this name (default: default)
+  --private            Keep nothing on disk; everything is forgotten on exit
+  --hidden             No window. Use this on a desktop you do not want to see it on
+  --size <WxH>         Window or page size (default: 1280x860, hidden: 1280x800)
+  --files <dir>        Folder the AI may upload from; repeatable (default: current folder)
+  --downloads <dir>    Where downloads go (default: ~/Downloads/browai)
+  --live-tabs <n>      Tabs kept in memory; older idle ones sleep (default: 4)
+  --open <address>     Open this address at once instead of waiting for the first tool call
+  -h, --help           Show this help
+  -V, --version        Show the version
+
+Connect it to an MCP client, for example:
+  claude mcp add browai -- /path/to/browai
+";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Config {
+    /// `None` keeps nothing on disk.
+    pub profile_dir: Option<PathBuf>,
+    pub hidden: bool,
+    pub size: (i32, i32),
+    pub upload_roots: Vec<PathBuf>,
+    pub downloads: PathBuf,
+    pub live_tabs: usize,
+    pub open: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Command {
+    Run(Config),
+    Help,
+    Version,
+}
+
+/// The folders the defaults are derived from.
+pub struct Places {
+    pub home: PathBuf,
+    pub data: PathBuf,
+    pub current: PathBuf,
+}
+
+impl Places {
+    pub fn from_env() -> Result<Self> {
+        let home = PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or_else(|| home.join(".local/share"));
+        let current = std::env::current_dir().context("cannot read the current folder")?;
+        Ok(Self {
+            home,
+            data,
+            current,
+        })
+    }
+}
+
+#[derive(Default)]
+struct Options {
+    profile: Option<String>,
+    private: bool,
+    hidden: bool,
+    size: Option<(i32, i32)>,
+    files: Vec<PathBuf>,
+    downloads: Option<PathBuf>,
+    live_tabs: Option<usize>,
+    open: Option<String>,
+}
+
+pub fn parse(args: impl IntoIterator<Item = OsString>, places: &Places) -> Result<Command> {
+    use lexopt::prelude::*;
+    let mut options = Options::default();
+    let mut parser = lexopt::Parser::from_args(args);
+    while let Some(arg) = parser.next()? {
+        match arg {
+            Long("profile") => options.profile = Some(profile_name(&parser.value()?.string()?)?),
+            Long("private") => options.private = true,
+            Long("hidden") => options.hidden = true,
+            Long("size") => options.size = Some(parse_size(&parser.value()?.string()?)?),
+            Long("files") => options.files.push(parser.value()?.into()),
+            Long("downloads") => options.downloads = Some(parser.value()?.into()),
+            Long("live-tabs") => options.live_tabs = Some(parser.value()?.parse()?),
+            Long("open") => options.open = Some(parser.value()?.string()?),
+            Short('h') | Long("help") => return Ok(Command::Help),
+            Short('V') | Long("version") => return Ok(Command::Version),
+            other => return Err(other.unexpected().into()),
+        }
+    }
+    options.finish(places).map(Command::Run)
+}
+
+impl Options {
+    fn finish(self, places: &Places) -> Result<Config> {
+        if self.private && self.profile.is_some() {
+            bail!("--private and --profile cannot be used together");
+        }
+        let live_tabs = self.live_tabs.unwrap_or(4);
+        if live_tabs == 0 {
+            bail!("--live-tabs must be at least 1");
+        }
+        let profile = self.profile.unwrap_or_else(|| "default".into());
+        let default_size = if self.hidden {
+            (1280, 800)
+        } else {
+            (1280, 860)
+        };
+        Ok(Config {
+            profile_dir: (!self.private).then(|| places.data.join("browai").join(profile)),
+            hidden: self.hidden,
+            size: self.size.unwrap_or(default_size),
+            upload_roots: upload_roots(self.files, &places.current),
+            downloads: self
+                .downloads
+                .unwrap_or_else(|| places.home.join("Downloads/browai")),
+            live_tabs,
+            open: self.open,
+        })
+    }
+}
+
+/// The current folder is the default, unless that would be the whole disk.
+fn upload_roots(chosen: Vec<PathBuf>, current: &Path) -> Vec<PathBuf> {
+    if chosen.is_empty() && current.parent().is_some() {
+        vec![current.to_path_buf()]
+    } else {
+        chosen
+    }
+}
+
+fn profile_name(name: &str) -> Result<String> {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    if name.is_empty() || name.len() > 64 || !name.chars().all(allowed) {
+        bail!("a profile name may only contain letters, digits, - and _");
+    }
+    Ok(name.to_owned())
+}
+
+pub fn parse_size(text: &str) -> Result<(i32, i32)> {
+    let (width, height) = text.split_once('x').context("a size looks like 1280x800")?;
+    let size = (width.parse()?, height.parse()?);
+    if !(320..=3840).contains(&size.0) || !(240..=2400).contains(&size.1) {
+        bail!("size must be between 320x240 and 3840x2400");
+    }
+    Ok(size)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn places() -> Places {
+        Places {
+            home: "/home/a".into(),
+            data: "/home/a/.local/share".into(),
+            current: "/work".into(),
+        }
+    }
+
+    fn run(args: &[&str]) -> Result<Config> {
+        match parse(args.iter().map(OsString::from), &places())? {
+            Command::Run(config) => Ok(config),
+            other => bail!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn defaults_are_persistent_and_visible() {
+        let config = run(&[]).unwrap();
+        assert_eq!(
+            config.profile_dir.unwrap(),
+            Path::new("/home/a/.local/share/browai/default")
+        );
+        assert!(!config.hidden);
+        assert_eq!(config.upload_roots, [PathBuf::from("/work")]);
+        assert_eq!(config.downloads, Path::new("/home/a/Downloads/browai"));
+    }
+
+    #[test]
+    fn private_mode_has_no_profile() {
+        assert_eq!(run(&["--private"]).unwrap().profile_dir, None);
+        assert!(run(&["--private", "--profile", "x"]).is_err());
+    }
+
+    #[test]
+    fn rejects_values_that_would_escape_or_break() {
+        for bad in [
+            &["--profile", "../x"][..],
+            &["--size", "10x10"],
+            &["--size", "wide"],
+            &["--live-tabs", "0"],
+            &["--nope"],
+        ] {
+            assert!(run(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_whole_disk_is_never_a_default_upload_folder() {
+        assert!(upload_roots(vec![], Path::new("/")).is_empty());
+    }
+}

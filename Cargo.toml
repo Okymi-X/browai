@@ -1,0 +1,19 @@
+[package]
+name = "browai"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+description = "A separate web browser built for AI: it sees, reads and acts like a person, over MCP"
+publish = false
+
+[dependencies]
+anyhow = "1.0"
+gtk = { version = "0.19", features = ["v3_24"] }
+jpeg-encoder = "0.6"
+lexopt = "0.3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
