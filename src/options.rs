@@ -139,6 +139,18 @@ fn is_host(name: &str) -> bool {
     name.len() <= 253 && name.split('.').all(is_part)
 }
 
+/// What the person chose for the whole browser. Nothing set means the normal way.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    /// Nothing set follows the desktop.
+    pub dark: Option<bool>,
+    pub tracking_protection: Option<bool>,
+    pub awake_tabs: Option<usize>,
+    pub fast_cursor: bool,
+    pub compact: bool,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Saved {
@@ -146,6 +158,8 @@ struct Saved {
     languages: Vec<String>,
     /// Set by the person in the window, never by the AI.
     bring_checks: bool,
+    #[serde(flatten)]
+    preferences: Preferences,
     sites: BTreeMap<String, PageOptions>,
 }
 
@@ -174,6 +188,33 @@ impl Options {
         site.unwrap_or_default()
             .over(&self.now.borrow())
             .over(&saved.always)
+    }
+
+    /// What applies to every site that has no options of its own.
+    pub fn everywhere(&self) -> PageOptions {
+        let now = self.now.borrow().clone();
+        now.over(&self.saved.borrow().always)
+    }
+
+    /// A choice of the person, which also replaces what was set for this run only.
+    pub fn choose(&self, scope: Scope, address: &str, change: PageOptions) -> Result<()> {
+        if scope == Scope::Always {
+            self.set(Scope::Now, address, change.clone())?;
+        }
+        self.set(scope, address, change)
+    }
+
+    pub fn preferences(&self) -> Preferences {
+        self.saved.borrow().preferences.clone()
+    }
+
+    pub fn prefer(&self, change: impl FnOnce(&mut Preferences)) {
+        change(&mut self.saved.borrow_mut().preferences);
+        self.save();
+    }
+
+    pub fn dark(&self) -> Option<bool> {
+        self.saved.borrow().preferences.dark
     }
 
     pub fn set(&self, scope: Scope, address: &str, change: PageOptions) -> Result<()> {
@@ -287,6 +328,23 @@ mod tests {
         options.reset(Scope::Site, page).unwrap();
         assert_eq!(options.at(page), zoom(1.5));
         assert!(options.set(Scope::Site, "about:blank", zoom(1.0)).is_err());
+    }
+
+    #[test]
+    fn choices_of_the_person_replace_those_of_this_run_and_last() {
+        let folder = std::env::temp_dir().join(format!("browai-options-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let options = Options::open(Some(&folder));
+        let page = "https://a.test/";
+        options.set(Scope::Now, page, zoom(3.0)).unwrap();
+        options.choose(Scope::Always, page, zoom(1.25)).unwrap();
+        assert_eq!(options.at(page), zoom(1.25));
+        options.prefer(|chosen| chosen.dark = Some(true));
+        let again = Options::open(Some(&folder));
+        assert_eq!(again.everywhere(), zoom(1.25));
+        assert_eq!(again.dark(), Some(true));
+        assert_eq!(again.preferences().awake_tabs, None);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

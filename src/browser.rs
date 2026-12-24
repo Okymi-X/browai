@@ -1,6 +1,7 @@
 //! The browser: who is in control, engine options, and everything the tabs share.
 
 mod configuring;
+mod preferring;
 mod tabbing;
 
 use crate::activity::Activity;
@@ -111,7 +112,7 @@ impl Browser {
             options: Options::open(config.profile_dir.as_deref()),
             blocker: Blocker::new(config.profile_dir.as_deref()),
             agent: RefCell::default(),
-            awake_tabs: Cell::new(config.live_tabs),
+            awake_tabs: Cell::new(1),
             format: Cell::default(),
             person: Cell::new(false),
             is_here: Cell::default(),
@@ -127,10 +128,7 @@ impl Browser {
             this: this.clone(),
             config,
         });
-        let languages = browser.options.languages();
-        if !languages.is_empty() {
-            browser.speak(&languages);
-        }
+        browser.recall_choices();
         browser.shell.connect(&browser);
         Ok(browser)
     }

@@ -21,11 +21,12 @@
 - `src/human.rs`: recognises human checks, waits for automatic ones, keeps the AI off the others. New services are added to `CHECKS` in `src/agent.js`.
 - `src/human.rs`, `src/session/handing.rs`, `src/notify.rs`: recognising human checks, giving the browser to the person and back, and the notification for it.
 - `brand/`: the logo and `build.py`, which makes the icons. `src/shell/brand.rs` shows them in the window.
-- `src/options.rs`: what is set for every site and per site, kept in `settings.json` of the profile. `src/browser/configuring.rs` applies it, `src/blocking.rs` compiles blocked hosts into rules of the engine.
+- `src/options.rs`: what is set for every site and per site, kept in `settings.json` of the profile. `src/browser/configuring.rs` applies it for the AI and `src/browser/preferring.rs` for the person, whose choices for the whole browser are remembered too; `src/blocking.rs` compiles blocked hosts into rules of the engine.
 - `src/news.js`, `src/timeline.rs`: what changes in each frame, and the story of a page: actions, requests and changes with their likely cause.
 - `src/watch.rs`, `src/motion.rs`: watching over time: which moments to keep and where the picture changed.
 - `src/raw.rs`: the few WebKit calls without safe bindings.
 - `src/activity.rs`: what the AI is doing and its last steps, in words for the person; `src/session/telling.rs` has the words. `src/shell/rail.rs` (the bar) and `src/shell/request.rs` (a request of the AI) show them.
+- `src/shell/settings.rs`: the settings of the person, made of the controls in `src/shell/fields.rs`.
 - `src/shell/frame.rs`: the frame and controls of the window; `src/shell/desktop.rs` hides it, on Hyprland with a command on that desktop's own socket.
 - `src/shell.rs`, `src/shell.css`: the window for the person, its layout and colours, and the offscreen place of a hidden browser. `src/shell/`: its parts, `offstage.rs` (the window of a hidden browser), `sidebar.rs`, `palette.rs`, `findbar.rs`, `shortcuts.rs`, and `widgets.rs` with what they share. The parts only call `Browser`; they hold no browser state.
 - `src/actions.rs`, `src/session.rs`, `src/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.

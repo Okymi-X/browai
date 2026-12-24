@@ -89,7 +89,7 @@ fn main() {
         upload_roots: vec![uploads.clone()],
         downloads: std::env::temp_dir().join(format!("browai-test-{}", std::process::id())),
         device: Device::Desktop,
-        live_tabs: 2,
+        live_tabs: Some(2),
         proxy: None,
         bring_checks: false,
         own_checks: false,

@@ -17,6 +17,7 @@
 - 2026-12-24 T-015: Violet from the logo means the AI everywhere (surface, cursor, marks) and nothing else, replacing the earlier yellow
 - 2026-12-24 T-017: The window stays quiet while the AI drives: a violet ring marks the page it uses and a two-line bar tells the step; motion only while a step runs
 - 2026-12-24 T-018: Window controls are three grey dots at the top left, own design between Zen and Apple; hide uses the scratchpad on Hyprland because it has no minimized windows
+- 2026-12-24 T-019: The person's choices for the whole browser are remembered in settings.json, those of the AI last until the browser closes unless it says 'always'
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -38,6 +39,7 @@
 - 2026-12-24 T-017: A label that starts to wrap later does not make its box higher -> GTK keeps the old request mode -> set line wrap once at creation
 - 2026-12-24 T-017: Clicks of the person never reach the page's event guard while the AI drives -> the cursor layer covers the page -> handle them on Cursor::widget
 - 2026-12-24 T-018: Sidebar gets the colours of the desktop theme -> Adwaita styles the class .sidebar -> set background and border explicitly in shell.css
+- 2026-12-24 T-019: Clicks inside a GtkEventBox without a visible window fall through to the widget behind it -> its input window is beside the children, not around them -> keep the visible window for sheets
 
 ## Commands
 - Build: `cargo build --release`

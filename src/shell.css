@@ -15,7 +15,7 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai button:hover { background: alpha(@ink, 0.08); }
 .browai button:active { background: alpha(@ink, 0.14); }
 .browai button:disabled { color: alpha(@ink, 0.35); }
-.browai button:focus { outline: 2px solid @ink; outline-offset: -2px; }
+.browai button:focus { outline: 2px solid @ink; outline-offset: -2px; -gtk-outline-radius: 7px; }
 .browai entry { background: none; border: none; box-shadow: none; color: @ink; caret-color: @ink; }
 .browai entry selection { background: @ink; color: @surface; }
 .browai .quiet { color: @quiet; }
@@ -103,3 +103,35 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai .hand { color: @on_ai; font-weight: bold; font-size: 12px; }
 /* An empty page is white in both appearances. */
 .browai .welcome label { color: #535a66; }
+
+/* Settings: a sheet over the window, which steps back behind it. */
+.browai .behind { background: alpha(@surface, 0.72); }
+.browai .sheet { background: @raised; color: @ink; border: 2px solid @ink; border-radius: 14px; padding: 16px; }
+.browai .sheet .head { padding-left: 4px; }
+.browai .sheet .title { font-size: 18px; font-weight: bold; }
+.browai .sheet scrolledwindow, .browai .sheet viewport { background: none; border: none; }
+.browai .group { background: alpha(@ink, 0.045); border-radius: 10px; }
+.browai .field { padding: 10px 14px; min-height: 34px; }
+
+.browai .group > .field + .field { border-top: 1px solid alpha(@ink, 0.1); }
+.browai .hint { font-size: 13px; color: @quiet; }
+.browai button.plain { background: alpha(@ink, 0.1); padding: 0 14px; min-height: 32px; }
+.browai button.plain:hover { background: alpha(@ink, 0.16); }
+
+.browai .choice { background: alpha(@ink, 0.08); border-radius: 9px; padding: 2px; }
+.browai .choice button { min-height: 28px; padding: 0 12px; border-radius: 7px; color: @quiet; }
+.browai .choice button:checked { background: @raised; color: @ink; font-weight: bold; box-shadow: 0 0 0 1px alpha(@ink, 0.16); }
+.browai .stepper { background: alpha(@ink, 0.08); border-radius: 9px; padding: 2px; }
+.browai .stepper label { min-width: 62px; font-feature-settings: "tnum"; }
+.browai .stepper button { min-height: 28px; }
+.browai switch { background: alpha(@ink, 0.28); border: none; border-radius: 13px; min-width: 46px; min-height: 26px; font-size: 0; box-shadow: none; outline-offset: 2px; }
+.browai switch:checked { background: @ink; }
+.browai switch:disabled { opacity: 0.5; }
+.browai switch slider { background: @raised; border: none; box-shadow: none; border-radius: 11px; min-width: 22px; min-height: 22px; margin: 2px; }
+.browai switch:focus { outline: 2px solid @ink; -gtk-outline-radius: 15px; }
+.browai checkbutton { color: @ink; padding-right: 10px; }
+.browai checkbutton check { background: none; border: 1px solid @quiet; box-shadow: none; color: @surface; border-radius: 5px; min-width: 16px; min-height: 16px; margin-right: 6px; }
+.browai checkbutton check:checked { background: @ink; border-color: @ink; }
+.browai checkbutton:focus { outline: 2px solid @ink; outline-offset: 2px; }
+.browai .field entry { background: alpha(@ink, 0.08); border-radius: 8px; min-height: 32px; padding: 0 10px; }
+.browai .field entry:focus { box-shadow: inset 0 0 0 2px @ink; }

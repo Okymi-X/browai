@@ -151,12 +151,12 @@
 - Verification: 39 unit, 3 end-to-end and 25 page scenarios passed hidden and in a window; controls looked at at rest and pointed at, light and dark; close clicked; on the Hyprland desktop the floating frame looked at and hiding moved the window to the scratchpad while the AI went on; enlarge and dragging need a window manager and were not played
 
 ## T-019 Settings the person can open
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-019-settings-panel
 - Depends: T-018
 - Acceptance: a button in the sidebar and Ctrl+comma open a panel with the options of this site and of all sites, appearance, privacy and what the AI may do; every control works at once and is remembered; it can be used with the keyboard alone; the AI cannot open or use it
-- Verification: -
+- Verification: 40 unit, 3 end-to-end and 25 page scenarios passed hidden and in a window; every section looked at in light and dark; appearance, zoom, JavaScript, ads and forgetting the history changed with real clicks and found again after a restart; used with Tab, arrows, space and Escape
 
 ## T-020 Tools for people who build websites
 - Status: todo
