@@ -43,12 +43,12 @@
 - Verification: measured against Chromium, numbers in docs/ARCHITECTURE.md (Memory): less in four of five cases, more on YouTube; `tests/pages.rs` proves that idle tabs sleep, wake with address, history and scroll position, and that tabs with typed text stay awake; clippy clean (2026-12-24)
 
 ## T-006 Tabs that last: pins, spaces, split view, history, bookmarks
-- Status: todo
+- Status: done
 - Type: feat
 - Branch: feat/T-006-tabs-and-library
 - Depends: T-005
 - Acceptance: page tests cover pinning, spaces, split view, reopening, opening links behind, and restoring a profile; the AI only sees its own history
-- Verification: -
+- Verification: `cargo test` -> 20 unit, 3 end-to-end and 14 page scenarios passed, also in the visible window under Xvfb; clippy clean (2026-12-24)
 
 ## T-007 Desktop, tablet and phone formats with touch, and page zoom
 - Status: todo

@@ -157,7 +157,7 @@ struct Entry {
     schema: fn() -> Result<Arc<JsonObject>, String>,
 }
 
-const TOOLS: [Entry; 20] = [
+const TOOLS: [Entry; 21] = [
     Entry {
         name: "navigate",
         about: "Open an address, search the web, or go back, forward, reload or stop.",
@@ -232,9 +232,15 @@ const TOOLS: [Entry; 20] = [
     },
     Entry {
         name: "tabs",
-        about: "List, open, switch and close tabs.",
+        about: "List, open, switch, close, reopen, pin, split and group tabs.",
         reads: false,
         schema: schema_for_input::<a::Tabs>,
+    },
+    Entry {
+        name: "library",
+        about: "Your history and the bookmarks.",
+        reads: false,
+        schema: schema_for_input::<a::Library>,
     },
     Entry {
         name: "wait",
@@ -302,7 +308,7 @@ mod tests {
         let samples = json!({
             "navigate": {"to": "a.test"}, "find": {"text": "x"}, "drag": {"path": []}, "type": {"text": "x"},
             "press": {"keys": "a"}, "select": {"ref": 1, "options": []}, "evaluate": {"script": ""},
-            "inspect": {"what": "console"}, "save": {"format": "pdf"}, "handoff": {"reason": "x"},
+            "inspect": {"what": "console"}, "library": {"what": "history"}, "save": {"format": "pdf"}, "handoff": {"reason": "x"},
             "batch": {"steps": [{"action": "look"}]},
         });
         for tool in tools().unwrap() {

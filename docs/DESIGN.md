@@ -9,7 +9,7 @@ Two interfaces. The MCP tool contract serves a model that sees one image and som
 - Sign-in or verification: `handoff` start, the person works in the window and presses the control button to give it back.
 
 ## Tools
-Twenty tools: `navigate look read find click hover drag scroll type press select answer tabs wait evaluate inspect save settings handoff batch`.
+Twenty-one tools: `navigate look read find click hover drag scroll type press select answer tabs library wait evaluate inspect save settings handoff batch`.
 - Places are given the same way everywhere: `ref`, or `x` and `y` in the latest image.
 - Actions return what happened, an image and the element list. `show` reduces that to `text` or `brief`; the definitions cost about 3,700 tokens once.
 - `batch` steps use the same names and arguments as the tools.

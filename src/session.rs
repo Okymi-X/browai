@@ -1,7 +1,7 @@
 //! The one way actions reach the browser: checks who is in control, runs the action,
 //! waits for the page to settle and reports what the page looks like afterwards.
 
-use crate::actions::{self as a, Action, MouseButton, Place, Show, TabAction};
+use crate::actions::{self as a, Action, MouseButton, Place, Shelf, Show, TabAction};
 use crate::browser::Browser;
 use crate::control::{self, At, Click, Typing};
 use crate::input::{self, Button};
@@ -231,6 +231,7 @@ impl Session {
                 Ok(Done::Acted("answered".into(), show))
             }
             Action::Tabs(tabs) => self.tabs(tabs),
+            Action::Library(ask) => Ok(Done::Told(self.library(page, &ask).into())),
             Action::Wait(wait) => Self::wait(page, wait).await,
             Action::Evaluate(script) => {
                 Ok(match devtools::evaluate(page, &script.script).await? {
@@ -344,19 +345,7 @@ impl Session {
     fn tabs(&self, tabs: a::Tabs) -> Result<Done> {
         let id = || tabs.id.context("give the id of the tab");
         let what = match tabs.act {
-            TabAction::List => {
-                let mut list = String::new();
-                for tab in self.browser.tabs() {
-                    let marker = if tab.active { "*" } else { " " };
-                    let asleep = if tab.asleep { " (asleep)" } else { "" };
-                    let _ = writeln!(
-                        list,
-                        "{marker} {}: \"{}\" {}{asleep}",
-                        tab.id, tab.title, tab.address
-                    );
-                }
-                return Ok(Done::Told(list.into()));
-            }
+            TabAction::List => return Ok(Done::Told(self.tab_list().into())),
             TabAction::New => {
                 let address = tabs.to.as_deref().map(policy::destination).transpose()?;
                 let page = self.browser.new_tab();
@@ -364,6 +353,34 @@ impl Session {
                     page.view.load_uri(&address);
                 }
                 "opened a new tab".into()
+            }
+            TabAction::Reopen => {
+                self.browser.reopen_tab()?;
+                "opened the last closed tab again".into()
+            }
+            TabAction::Pin => {
+                self.browser.pin_tab(id()?, true)?;
+                format!("pinned tab {}", id()?)
+            }
+            TabAction::Unpin => {
+                self.browser.pin_tab(id()?, false)?;
+                format!("unpinned tab {}", id()?)
+            }
+            TabAction::Split => {
+                self.browser.split_with(id()?)?;
+                format!("tab {} is next to the current one", id()?)
+            }
+            TabAction::Unsplit => {
+                self.browser.end_split();
+                "back to one page".into()
+            }
+            TabAction::Space => {
+                let name = tabs
+                    .to
+                    .as_deref()
+                    .context("give the name of the space in to")?;
+                self.browser.open_space(name)?;
+                format!("in space \"{name}\"")
             }
             TabAction::Switch => {
                 self.browser.select_tab(id()?)?;
@@ -375,6 +392,71 @@ impl Session {
             }
         };
         Ok(Done::Acted(what, tabs.show))
+    }
+
+    fn tab_list(&self) -> String {
+        let (mut list, spaces) = (String::new(), self.browser.spaces());
+        for space in &spaces {
+            if spaces.len() > 1 {
+                let _ = writeln!(list, "Space \"{}\"", space.name);
+            }
+            for tab in self.browser.tabs() {
+                if tab.space != space.id {
+                    continue;
+                }
+                let flags = [
+                    (tab.pinned, " (pinned)"),
+                    (tab.beside, " (next to the current tab)"),
+                    (tab.asleep, " (asleep)"),
+                    (tab.playing, " (playing sound)"),
+                ];
+                let marker = if tab.active { "*" } else { " " };
+                let flags: String = flags
+                    .iter()
+                    .filter(|(on, _)| *on)
+                    .map(|(_, t)| *t)
+                    .collect();
+                let _ = writeln!(
+                    list,
+                    "{marker} {}: \"{}\" {}{flags}",
+                    tab.id, tab.title, tab.address
+                );
+            }
+        }
+        list
+    }
+
+    fn library(&self, page: &Page, ask: &a::Library) -> String {
+        const LISTED: usize = 40;
+        let library = &self.browser.library;
+        let line = |title: &str, address: &str| format!("\"{title}\" {address}\n");
+        let keep = ask.what == Shelf::Keep;
+        let list: String = match ask.what {
+            Shelf::History => {
+                let visits = library.history(&ask.filter, false, LISTED);
+                visits.iter().map(|v| line(&v.title, &v.address)).collect()
+            }
+            Shelf::Bookmarks => {
+                let marks = library.bookmarks(&ask.filter);
+                marks.iter().map(|m| line(&m.title, &m.address)).collect()
+            }
+            Shelf::Keep | Shelf::Drop => {
+                let changed = library.bookmark(&page.address(), &page.title(), keep);
+                self.browser.refresh();
+                return match (keep, changed) {
+                    (true, true) => "bookmarked this page",
+                    (true, false) => "this page was bookmarked already",
+                    (false, true) => "removed the bookmark",
+                    (false, false) => "this page is not bookmarked",
+                }
+                .into();
+            }
+        };
+        if list.is_empty() {
+            "nothing found".into()
+        } else {
+            list
+        }
     }
 
     async fn wait(page: &Page, wait: a::Wait) -> Result<Done> {
