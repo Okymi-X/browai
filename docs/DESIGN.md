@@ -22,6 +22,12 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 - `inspect` with `timeline` tells the story of the page: actions, requests, changes, in order.
 - Field values are never part of this, and nothing from the time the person drives is.
 
+## Settings
+- `settings` without a field lists everything that is set. A change is for every site until the browser closes, for every site always, or for the site of the page (`for`: `now`, `always`, `site`). A site's own setting goes first, then `now`, then `always`.
+- Per site: zoom, smallest text, images, JavaScript, videos that start by themselves, own CSS, blocked hosts, and permissions refused without asking. A blocked host still opens when visited itself. `ads` stands for a short built-in list of advertising and tracking hosts, not for a full blocking list.
+- For the whole browser: format, dark, languages, identification, tracking protection, tabs kept awake, and the pace of the cursor.
+- The proxy is on the command line only (`--proxy`): where traffic goes is the person's decision.
+
 ## Formats
 - `settings` switches between desktop, tablet (820x1180) and phone (390x844), upright or sideways. Size, identification and input change together, and the page reloads when the device changes.
 - On a tablet or phone a click is a tap and a drag is a swipe. Swipes reach the page but do not scroll it by themselves, so scrolling stays with `scroll`.

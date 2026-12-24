@@ -29,6 +29,9 @@ fn respond(mut stream: TcpStream, port: u16) {
     let signed_in = lines
         .iter()
         .any(|line| line.eq_ignore_ascii_case("authorization: Basic YW5uOnB3"));
+    let language = lines
+        .iter()
+        .find(|line| line.to_lowercase().starts_with("accept-language:"));
     let html = "Content-Type: text/html";
     let page = |text: &str| text.replace("{{PORT}}", &port.to_string());
     let (status, header, body) = match target.split('?').next().unwrap_or("/") {
@@ -48,6 +51,9 @@ fn respond(mut stream: TcpStream, port: u16) {
             std::thread::sleep(Duration::from_millis(700));
             ("200 OK", "Content-Type: text/plain", "slow answer".into())
         }
+        "/language" => ("200 OK", html, language.cloned().unwrap_or_default()),
+        // Asked for as a proxy.
+        "http://shop.example/" => ("200 OK", html, "through the proxy".into()),
         "/private" if signed_in => ("200 OK", html, "<title>Private</title>welcome ann".into()),
         "/private" => (
             "401 Unauthorized",

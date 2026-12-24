@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod blocking;
 pub mod browser;
 pub mod config;
 pub mod console;
@@ -16,6 +17,7 @@ pub mod memory;
 pub mod motion;
 pub mod network;
 pub mod observe;
+pub mod options;
 pub mod page;
 pub mod perceive;
 pub mod policy;

@@ -4,8 +4,10 @@ use crate::browser::Browser;
 use crate::frames::Frames;
 use crate::input::{self, Button};
 use crate::network::Network;
+use crate::options::{Autoplay, PageOptions, Permission};
 use crate::policy;
 use crate::prompt::Prompt;
+use crate::raw::{self, Filter};
 use crate::shell::cursor::Cursor;
 use crate::timeline::Timeline;
 use crate::vision::View;
@@ -17,13 +19,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webkit2gtk::{
-    DeviceInfoPermissionRequest, GeolocationPermissionRequest, LoadEvent, NavigationAction,
-    NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType,
+    AutoplayPolicy, DeviceInfoPermissionRequest, GeolocationPermissionRequest, LoadEvent,
+    NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType,
     NotificationPermissionRequest, PermissionRequest, PermissionRequestExt, PolicyDecision,
     PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt,
     Settings, SettingsExt, SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt,
-    UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebContext, WebResourceExt, WebView,
-    WebViewExt,
+    UserContentInjectedFrames, UserContentManagerExt, UserMediaPermissionRequest,
+    UserMediaPermissionRequestExt, UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt,
+    WebView, WebViewExt, WebsitePolicies,
 };
 
 const FIRST_LOOK: Duration = Duration::from_millis(80);
@@ -49,6 +52,7 @@ pub struct Page {
     /// What the last image showed, so positions in it can be mapped to the page.
     pub seen: Cell<Option<View>>,
     crashed: Cell<Option<Instant>>,
+    options: RefCell<PageOptions>,
     prompt: RefCell<Option<Rc<Prompt>>>,
     notes: RefCell<Vec<String>>,
 }
@@ -89,6 +93,7 @@ impl Page {
             touch: Cell::default(),
             seen: Cell::default(),
             crashed: Cell::default(),
+            options: RefCell::default(),
             prompt: RefCell::default(),
             notes: RefCell::default(),
         });
@@ -99,6 +104,46 @@ impl Page {
         page.connect_display(browser);
         page.connect_guard(browser);
         page
+    }
+
+    /// Puts on the options of a site. Returns false when nothing is different.
+    pub fn wear(&self, options: PageOptions) -> bool {
+        if *self.options.borrow() == options {
+            return false;
+        }
+        self.view.set_zoom_level(options.zoom.unwrap_or(1.0));
+        if let Some(settings) = WebViewExt::settings(&self.view) {
+            settings.set_minimum_font_size(options.minimum_font.unwrap_or(0));
+            settings.set_auto_load_images(options.images.unwrap_or(true));
+            settings.set_enable_javascript_markup(options.javascript.unwrap_or(true));
+        }
+        if let Some(manager) = self.view.user_content_manager() {
+            manager.remove_all_style_sheets();
+            if let Some(style) = options.style.as_deref().filter(|style| !style.is_empty()) {
+                manager.add_style_sheet(&UserStyleSheet::new(
+                    style,
+                    UserContentInjectedFrames::AllFrames,
+                    UserStyleLevel::Author,
+                    &[],
+                    &[],
+                ));
+            }
+        }
+        self.options.replace(options);
+        true
+    }
+
+    /// Tells sites what kind of browser this is; empty is the normal way.
+    pub fn identify(&self, agent: &str) {
+        if let Some(settings) = WebViewExt::settings(&self.view) {
+            settings.set_user_agent((!agent.is_empty()).then_some(agent));
+        }
+    }
+
+    pub fn block(&self, filter: Option<&Filter>) {
+        if let Some(manager) = self.view.user_content_manager() {
+            raw::set_filter(&manager, filter);
+        }
     }
 
     pub fn note(&self, text: impl Into<String>) {
@@ -178,6 +223,10 @@ impl Page {
         let (page, owner) = (Rc::downgrade(self), browser.clone());
         self.view.connect_load_changed(move |_, event| {
             let Some(page) = page.upgrade() else { return };
+            // Each time, because redirects and failed loads change the site.
+            if let Some(browser) = owner.upgrade() {
+                browser.dress(&page);
+            }
             match event {
                 LoadEvent::Started => {
                     page.network.page_started();
@@ -373,7 +422,11 @@ impl Page {
             };
             match kind {
                 PolicyDecisionType::Response => download_if_not_shown(decision),
-                _ => page.refuse_local_address(decision) || page.open_behind(decision, &owner),
+                _ => {
+                    page.refuse_local_address(decision)
+                        || page.open_behind(decision, &owner)
+                        || load_with_policies(decision, &owner)
+                }
             }
         });
     }
@@ -402,10 +455,7 @@ impl Page {
     }
 
     fn refuse_local_address(&self, decision: &PolicyDecision) -> bool {
-        let address = navigation(decision)
-            .and_then(|action| action.request())
-            .and_then(|request| request.uri())
-            .unwrap_or_default();
+        let address = destination(decision).unwrap_or_default();
         let allowed = address.is_empty() || policy::page_may_open(&address);
         if !allowed {
             self.note(format!(
@@ -451,12 +501,23 @@ impl Page {
         let ask = handler.clone();
         self.view
             .connect_show_option_menu(move |_, menu, _, _| ask(Prompt::Options(menu.clone())));
+        let page = Rc::downgrade(self);
         self.view.connect_permission_request(move |_, request| {
-            let wants = permission_name(request);
-            if !handler(Prompt::Permission {
-                wants,
-                request: request.clone(),
-            }) {
+            let (kinds, wants) = permission(request);
+            let refused = page.upgrade().is_some_and(|page| {
+                let refuse = page.options.borrow().refuse.clone().unwrap_or_default();
+                let is_refused = kinds.iter().any(|kind| refuse.contains(kind));
+                if is_refused {
+                    page.note(format!("the site wanted {wants}; refused, as set"));
+                }
+                is_refused
+            });
+            if refused
+                || !handler(Prompt::Permission {
+                    wants,
+                    request: request.clone(),
+                })
+            {
                 request.deny();
             }
             true
@@ -502,23 +563,48 @@ fn download_if_not_shown(decision: &PolicyDecision) -> bool {
     is_file
 }
 
-fn permission_name(request: &PermissionRequest) -> String {
-    if request.is::<GeolocationPermissionRequest>() {
-        "to know your location".into()
+/// Lets a page load with the rule its site has for videos that start by themselves. This
+/// is asked before the page has the new address.
+fn load_with_policies(decision: &PolicyDecision, browser: &Weak<Browser>) -> bool {
+    let rule = destination(decision)
+        .zip(browser.upgrade())
+        .and_then(|(address, browser)| browser.options.at(&address).autoplay);
+    let policy = match rule {
+        Some(Autoplay::Allow) => AutoplayPolicy::Allow,
+        Some(Autoplay::Muted) => AutoplayPolicy::AllowWithoutSound,
+        Some(Autoplay::Never) => AutoplayPolicy::Deny,
+        None => return false,
+    };
+    decision.use_with_policies(&WebsitePolicies::builder().autoplay(policy).build());
+    true
+}
+
+fn destination(decision: &PolicyDecision) -> Option<glib::GString> {
+    navigation(decision)?.request()?.uri()
+}
+
+/// What a site asks for, and how to say it.
+fn permission(request: &PermissionRequest) -> (Vec<Permission>, String) {
+    use Permission::{Camera, Location, Microphone, Notifications};
+    let (kinds, wants) = if request.is::<GeolocationPermissionRequest>() {
+        (vec![Location], "to know your location")
     } else if request.is::<NotificationPermissionRequest>() {
-        "to show notifications".into()
+        (vec![Notifications], "to show notifications")
     } else if request.is::<DeviceInfoPermissionRequest>() {
-        "to list cameras and microphones".into()
+        (vec![Camera, Microphone], "to list cameras and microphones")
     } else if let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() {
         if media.is_for_video_device() {
-            "to use the camera"
+            (vec![Camera], "to use the camera")
         } else {
-            "to use the microphone"
+            (vec![Microphone], "to use the microphone")
         }
-        .into()
     } else {
-        format!("a permission ({})", request.type_().name())
-    }
+        return (
+            Vec::new(),
+            format!("a permission ({})", request.type_().name()),
+        );
+    };
+    (kinds, wants.into())
 }
 
 fn settings() -> Settings {

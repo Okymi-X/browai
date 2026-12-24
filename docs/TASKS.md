@@ -85,12 +85,13 @@
 - Allow: srp src/news.js - the counted function is the wrapper of the whole frame script module; the functions inside stay small
 
 ## T-011 Settings the AI can see, change and remember, also per site
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-011-settings
 - Depends: T-014
 - Acceptance: page tests cover reading the settings, language, own style, blocking, site permissions, and a site's settings surviving a restart; the proxy can only be set on the command line
-- Verification: -
+- Verification: 31 unit, 3 end-to-end and 22 page scenarios passed, covering the list of settings, languages, own style, blocked hosts, refused permissions, autoplay, a site's settings after a restart and the proxy; own style, ads list and playback with sound checked on YouTube
+- Allow: risky src/raw.rs - the bindings lack the content filter calls; each unsafe block states why it is sound
 
 ## T-012 Human checks with a standing permission of the person
 - Status: todo
