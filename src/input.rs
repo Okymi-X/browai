@@ -147,6 +147,36 @@ pub fn key(view: &WebView, key: Key, pressed: bool, state: ModifierType) -> Resu
     })
 }
 
+/// Names the model may use, and what GDK calls them.
+const NAMED_KEYS: [(&str, &str); 26] = [
+    ("enter", "Return"),
+    ("return", "Return"),
+    ("esc", "Escape"),
+    ("escape", "Escape"),
+    ("backspace", "BackSpace"),
+    ("delete", "Delete"),
+    ("del", "Delete"),
+    ("tab", "Tab"),
+    ("space", "space"),
+    ("up", "Up"),
+    ("arrowup", "Up"),
+    ("down", "Down"),
+    ("arrowdown", "Down"),
+    ("left", "Left"),
+    ("arrowleft", "Left"),
+    ("right", "Right"),
+    ("arrowright", "Right"),
+    ("home", "Home"),
+    ("end", "End"),
+    ("pageup", "Page_Up"),
+    ("pagedown", "Page_Down"),
+    ("insert", "Insert"),
+    ("ctrl", "Control_L"),
+    ("shift", "Shift_L"),
+    ("alt", "Alt_L"),
+    ("meta", "Super_L"),
+];
+
 impl Key {
     pub fn for_char(character: char) -> Self {
         match character {
@@ -178,36 +208,14 @@ impl Key {
             return Ok(Self::for_char(only));
         }
         let lower = name.to_ascii_lowercase();
-        let symbol = match lower.as_str() {
-            "enter" | "return" => "Return",
-            "esc" | "escape" => "Escape",
-            "backspace" => "BackSpace",
-            "delete" | "del" => "Delete",
-            "tab" => "Tab",
-            "space" => "space",
-            "up" | "arrowup" => "Up",
-            "down" | "arrowdown" => "Down",
-            "left" | "arrowleft" => "Left",
-            "right" | "arrowright" => "Right",
-            "home" => "Home",
-            "end" => "End",
-            "pageup" => "Page_Up",
-            "pagedown" => "Page_Down",
-            "insert" => "Insert",
-            "control" | "ctrl" => "Control_L",
-            "shift" => "Shift_L",
-            "alt" => "Alt_L",
-            "meta" | "super" => "Super_L",
-            other if is_function_key(other) => {
-                return Ok(Self::for_symbol(*gdk::keys::Key::from_name(
-                    &name.to_ascii_uppercase(),
-                )));
-            }
-            _ => bail!(
+        let symbol = match NAMED_KEYS.iter().find(|(known, _)| *known == lower) {
+            Some((_, symbol)) => (*symbol).to_owned(),
+            None if is_function_key(&lower) => name.to_ascii_uppercase(),
+            None => bail!(
                 "unknown key \"{name}\". Use names like Enter, Escape, ArrowDown, PageDown, F5 or a single character"
             ),
         };
-        Ok(Self::for_symbol(*gdk::keys::Key::from_name(symbol)))
+        Ok(Self::for_symbol(*gdk::keys::Key::from_name(&symbol)))
     }
 }
 

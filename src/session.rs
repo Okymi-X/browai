@@ -1,7 +1,7 @@
 //! The one way actions reach the browser: checks who is in control, runs the action,
 //! waits for the page to settle and reports what the page looks like afterwards.
 
-use crate::actions::{self as a, Action, MouseButton, Place, SaveAs, Show, TabAction, Topic};
+use crate::actions::{self as a, Action, MouseButton, Place, Show, TabAction};
 use crate::browser::Browser;
 use crate::control::{self, At, Click, Typing};
 use crate::input::{self, Button};
@@ -9,25 +9,21 @@ use crate::observe::{self, Reply};
 use crate::page::Page;
 use crate::prompt::Answer;
 
-use crate::{memory, perceive, policy};
+use crate::{devtools, perceive, policy};
 use anyhow::{Context as _, Result, anyhow, bail};
 use futures_channel::oneshot;
 use futures_util::future::{Either, select};
 use gtk::gdk::ModifierType;
-use gtk::{gio, glib};
+use gtk::glib;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::pin::pin;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use webkit2gtk::{
-    PrintOperation, PrintOperationExt, SaveMode, URIResponseExt, WebResourceExt, WebViewExt,
-};
+use webkit2gtk::WebViewExt;
 
 const PAGE_OF_TEXT: usize = 14_000;
-const MAX_RESULT: usize = 20_000;
 const MAX_WAIT: f64 = 30.0;
-const SCRIPT_LIMIT: Duration = Duration::from_secs(30);
 /// Shorter than the usual limit MCP clients put on one call.
 const HANDOFF_WAIT: Duration = Duration::from_secs(45);
 const POLL: Duration = Duration::from_millis(100);
@@ -236,9 +232,22 @@ impl Session {
             }
             Action::Tabs(tabs) => self.tabs(tabs),
             Action::Wait(wait) => Self::wait(page, wait).await,
-            Action::Evaluate(script) => evaluate(page, &script.script).await,
-            Action::Inspect(inspect) => self.inspect(page, &inspect).await,
-            Action::Save(save) => self.save(page, save.format).await,
+            Action::Evaluate(script) => {
+                Ok(match devtools::evaluate(page, &script.script).await? {
+                    Some(value) => Done::Told(value.into()),
+                    None => Done::Acted("the script opened a dialog".into(), Show::Brief),
+                })
+            }
+            Action::Inspect(inspect) => Ok(Done::Told(
+                devtools::inspect(&self.browser, page, &inspect)
+                    .await?
+                    .into(),
+            )),
+            Action::Save(save) => Ok(Done::Told(
+                devtools::save(&self.browser, page, save.format)
+                    .await?
+                    .into(),
+            )),
             Action::Settings(settings) => {
                 self.browser.configure(settings).await?;
                 Ok(Done::Acted(
@@ -379,80 +388,6 @@ impl Session {
         Ok(Done::Acted(what, wait.show))
     }
 
-    async fn inspect(&self, page: &Page, inspect: &a::Inspect) -> Result<Done> {
-        let lines = match inspect.what {
-            Topic::Console if self.browser.config.profile_dir.is_none() => {
-                bail!(
-                    "the engine records no console messages in a private session; without --private it does"
-                )
-            }
-            Topic::Console => self.browser.console.lines(),
-            Topic::Network => page
-                .network
-                .entries()
-                .iter()
-                .map(|r| {
-                    format!(
-                        "{} {} {} {}",
-                        r.id,
-                        r.method,
-                        r.status(),
-                        shorten(&r.address, 200)
-                    )
-                })
-                .collect(),
-            Topic::Response => {
-                vec![response(page, inspect.id.context("give the id of the request")?).await?]
-            }
-            Topic::Downloads => self
-                .browser
-                .downloads
-                .files()
-                .iter()
-                .map(|file| file.describe())
-                .collect(),
-            Topic::Memory => memory_report(),
-        };
-        let wanted = inspect.filter.as_deref().unwrap_or_default().to_lowercase();
-        let lines: Vec<_> = lines
-            .into_iter()
-            .filter(|line| line.to_lowercase().contains(&wanted))
-            .collect();
-        let text = if lines.is_empty() {
-            "nothing recorded".into()
-        } else {
-            lines.join("\n")
-        };
-        Ok(Done::Told(shorten(&text, MAX_RESULT).into()))
-    }
-
-    async fn save(&self, page: &Page, format: SaveAs) -> Result<Done> {
-        let folder = &self.browser.config.downloads;
-        std::fs::create_dir_all(folder)
-            .with_context(|| format!("cannot create {}", folder.display()))?;
-        let title = page.title().replace(['/', '\\'], "-");
-        let extension = match format {
-            SaveAs::Pdf => "pdf",
-            SaveAs::Mhtml => "mhtml",
-            SaveAs::Jpeg => "jpg",
-        };
-        let path = policy::save_path(folder, &format!("{title}.{extension}"));
-        match format {
-            SaveAs::Jpeg => std::fs::write(
-                &path,
-                observe::image(page, control::whole_view(page), &[]).await?,
-            )?,
-            SaveAs::Mhtml => {
-                let file = gio::File::for_path(&path);
-                page.view
-                    .save_to_file_future(&file, SaveMode::Mhtml)
-                    .await?;
-            }
-            SaveAs::Pdf => print_to(page, &path).await?,
-        }
-        Ok(Done::Told(format!("saved {}", path.display()).into()))
-    }
-
     /// Lets the person drive and waits until they give control back.
     async fn hand_off(&self, reason: &str) -> Result<Reply> {
         if self.browser.shell.hidden {
@@ -461,8 +396,10 @@ impl Session {
         self.browser.shell.show();
         if !self.browser.person_in_control() {
             self.browser.page();
-            self.browser
-                .hand_over(true, &format!("The AI asks: {}", shorten(reason, 300)));
+            self.browser.hand_over(
+                true,
+                &format!("The AI asks: {}", devtools::shorten(reason, 300)),
+            );
             self.browser.shell.raise();
         }
         let started = Instant::now();
@@ -515,128 +452,4 @@ fn how(click: &a::Click) -> Result<Click> {
         modifiers,
         hold: Duration::from_millis(click.hold_ms.unwrap_or(0)),
     })
-}
-
-/// Runs a script in the page. A dialog it opens is reported instead of its result.
-async fn evaluate(page: &Page, script: &str) -> Result<Done> {
-    let run = page
-        .view
-        .call_async_javascript_function_future(script, None, None, None);
-    let started = Instant::now();
-    let interrupted = async {
-        while !page.is_frozen() && started.elapsed() < SCRIPT_LIMIT {
-            glib::timeout_future(POLL).await;
-        }
-    };
-    match select(run, pin!(interrupted)).await {
-        Either::Left((result, _)) => {
-            let value =
-                result.map_err(|error| anyhow!("the script failed: {}", error.message()))?;
-            let text = javascriptcore::ValueExt::to_json(&value, 0)
-                .map_or_else(|| "undefined".into(), |json| shorten(&json, MAX_RESULT));
-            Ok(Done::Told(text.into()))
-        }
-        Either::Right(_) if page.is_frozen() => Ok(Done::Acted(
-            "the script opened a dialog".into(),
-            Show::Brief,
-        )),
-        Either::Right(_) => bail!("the script did not finish in {}s", SCRIPT_LIMIT.as_secs()),
-    }
-}
-
-async fn response(page: &Page, id: u32) -> Result<String> {
-    let entries = page.network.entries();
-    let request = entries
-        .iter()
-        .find(|entry| entry.id == id)
-        .context("no such request in this tab")?;
-    let mut text = format!(
-        "{} {}\n{}\n",
-        request.method,
-        request.address,
-        request.status()
-    );
-    if let Some(headers) = request
-        .resource
-        .response()
-        .and_then(|response| response.http_headers())
-    {
-        headers.foreach(|name, value| {
-            let value = if policy::is_secret_header(name) {
-                "(hidden)"
-            } else {
-                value
-            };
-            let _ = writeln!(text, "{name}: {value}");
-        });
-    }
-    let body = request
-        .resource
-        .data_future()
-        .await
-        .map_err(|error| anyhow!("the body is not available: {}", error.message()))?;
-    // The engine keeps bodies of the page and its scripts, styles and images. For
-    // fetch calls and frames it returns a single zero byte instead.
-    if body == [0] {
-        text.push_str(
-            "\n(the engine did not keep this body; use evaluate with fetch to request it again)",
-        );
-        return Ok(text);
-    }
-    let _ = match std::str::from_utf8(&body) {
-        Ok(body) => write!(text, "\n{body}"),
-        Err(_) => write!(text, "\n({} bytes of binary data)", body.len()),
-    };
-    Ok(text)
-}
-
-fn memory_report() -> Vec<String> {
-    let megabytes = |kilobytes: u64| kilobytes as f64 / 1024.0;
-    let processes = memory::processes();
-    let total = processes.iter().map(|process| process.kilobytes).sum();
-    let lines = processes
-        .iter()
-        .map(|p| format!("{:.0} MB {} ({})", megabytes(p.kilobytes), p.name, p.id));
-    std::iter::once(format!("{:.0} MB in total", megabytes(total)))
-        .chain(lines)
-        .collect()
-}
-
-async fn print_to(page: &Page, path: &std::path::Path) -> Result<()> {
-    let settings = gtk::PrintSettings::new();
-    settings.set_printer("Print to File");
-    settings.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
-    settings.set(
-        gtk::PRINT_SETTINGS_OUTPUT_URI,
-        Some(&glib::filename_to_uri(path, None)?),
-    );
-    let print = PrintOperation::new(&page.view);
-    print.set_print_settings(&settings);
-    let (sender, receiver) = oneshot::channel();
-    let sender = Rc::new(std::cell::Cell::new(Some(sender)));
-    let report = move |result: Result<(), String>| {
-        if let Some(sender) = sender.take() {
-            // Nobody waits any more when the action was stopped.
-            let _ = sender.send(result);
-        }
-    };
-    let failed = report.clone();
-    print.connect_failed(move |_, error| failed(Err(error.message().to_owned())));
-    print.connect_finished(move |_| report(Ok(())));
-    print.print();
-    glib::future_with_timeout(SCRIPT_LIMIT, receiver)
-        .await
-        .map_err(|_| anyhow!("printing did not finish in time"))??
-        .map_err(|error| anyhow!("printing failed: {error}"))
-}
-
-fn shorten(text: &str, limit: usize) -> String {
-    match text.char_indices().nth(limit) {
-        Some((end, _)) => format!(
-            "{}... ({} characters in total)",
-            &text[..end],
-            text.chars().count()
-        ),
-        None => text.to_owned(),
-    }
 }

@@ -3,6 +3,7 @@ pub mod browser;
 pub mod config;
 pub mod console;
 pub mod control;
+pub mod devtools;
 pub mod downloads;
 pub mod frames;
 pub mod input;

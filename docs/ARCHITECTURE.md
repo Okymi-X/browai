@@ -16,7 +16,7 @@
 - `src/raw.rs`: the few WebKit calls without safe bindings.
 - `src/shell.rs`, `src/shell.css`: the browser window for the person, or an offscreen one.
 - `src/actions.rs`, `src/session.rs`, `src/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.
-- `src/console.rs`, `src/memory.rs`: page messages and memory use for `inspect`.
+- `src/devtools.rs`, `src/console.rs`, `src/memory.rs`: scripts, console, network, saved pages and memory use.
 - `src/server.rs`: MCP tools.
 
 ## Data flow
