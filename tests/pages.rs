@@ -82,7 +82,7 @@ fn main() {
     let config = Config {
         profile_dir: None,
         hidden,
-        size: if hidden { (1280, 800) } else { (1280, 920) },
+        size: if hidden { (1280, 800) } else { (1400, 940) },
         upload_roots: vec![uploads.clone()],
         downloads: std::env::temp_dir().join(format!("browai-test-{}", std::process::id())),
         device: Device::Desktop,
@@ -117,6 +117,7 @@ fn main() {
         sessions_report_and_debug(&fixture).await;
         formats_change_size_and_input(&fixture).await;
         clicks_land_at_every_zoom(&fixture).await;
+        crashed_pages_come_back(&fixture).await;
         human_checks_are_left_to_people(&fixture).await;
         nothing_works_while_the_person_drives(&fixture).await;
     });
@@ -777,7 +778,7 @@ async fn formats_change_size_and_input(fixture: &Fixture) {
 
 async fn clicks_land_at_every_zoom(fixture: &Fixture) {
     let session = Session::new(fixture.browser.clone());
-    for zoom in [0.5, 1.25, 1.0] {
+    for zoom in [0.5, 1.2, 1.0] {
         let change = json!({"action": "settings", "zoom": zoom});
         act(&session, change).await.unwrap();
         fixture.open("/").await;
@@ -800,6 +801,25 @@ async fn clicks_land_at_every_zoom(fixture: &Fixture) {
             .contains("zoom must be")
     );
     println!("ok clicks_land_at_every_zoom");
+}
+
+async fn crashed_pages_come_back(fixture: &Fixture) {
+    use webkit2gtk::WebViewExt;
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/second.html").await;
+    let page = fixture.browser.page();
+    page.view.terminate_web_process();
+    glib::timeout_future(Duration::from_millis(200)).await;
+    let look = act(&session, json!({"action": "look"})).await.unwrap();
+    assert!(look.contains("crashed and was loaded again"), "{look}");
+    assert_eq!(page.title(), "Second");
+    page.view.terminate_web_process();
+    glib::timeout_future(Duration::from_millis(200)).await;
+    let brief = json!({"action": "wait", "seconds": 0, "show": "brief"});
+    let again = act(&session, brief).await.unwrap();
+    assert!(again.contains("crashed again"), "{again}");
+    fixture.open("/").await;
+    println!("ok crashed_pages_come_back");
 }
 
 async fn human_checks_are_left_to_people(fixture: &Fixture) {
@@ -833,10 +853,8 @@ async fn human_checks_are_left_to_people(fixture: &Fixture) {
     let after = act(&session, json!({"action": "look"})).await.unwrap();
     assert!(!after.contains("HUMAN CHECK"), "{after}");
     let needless = json!({"action": "handoff", "reason": "x", "check": true});
-    if !browser.shell.hidden {
-        let answer = act(&session, needless).await.unwrap();
-        assert!(answer.contains("no human check"), "{answer}");
-    }
+    let answer = act(&session, needless).await.unwrap();
+    assert!(answer.contains("no human check"), "{answer}");
 
     let hard = act(&session, go("/check.html?hard")).await.unwrap();
     assert!(hard.contains("in front of the whole page"), "{hard}");

@@ -67,9 +67,9 @@
 - Verification: `tests/pages.rs` human_checks_are_left_to_people passed hidden and in the visible window (automatic check waited for, clicks and keys refused, control returned after passing); reCAPTCHA and hCaptcha recognised on their public demo pages; clippy clean (2026-12-24)
 
 ## T-009 Window with sidebar, compact mode and address palette
-- Status: todo
+- Status: done
 - Type: feat
 - Branch: feat/T-009-window
 - Depends: T-008
 - Acceptance: the page tests pass in the visible window; screenshots of light, dark, compact, split and phone states were inspected
-- Verification: -
+- Verification: 18 page scenarios pass hidden and in the visible window (Xvfb), 23 unit and 3 end-to-end tests pass, clippy clean; screenshots of light, dark, compact, split, phone, find, full screen, AI driving and hidden handoff inspected

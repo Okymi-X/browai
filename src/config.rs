@@ -12,8 +12,8 @@ Usage: browai [options]
 
   --profile <name>     Keep sign-ins and site data under this name (default: default)
   --private            Keep nothing on disk; everything is forgotten on exit
-  --hidden             No window. Use this on a desktop you do not want to see it on
-  --size <WxH>         Window or page size (default: 1280x860, hidden: 1280x800)
+    --hidden             No window, except while the AI needs the person to do something
+  --size <WxH>         Window or page size (default: 1440x900, hidden: 1280x800)
     --device <kind>      Show pages as on a desktop, tablet or phone (default: desktop)
   --files <dir>        Folder the AI may upload from; repeatable (default: current folder)
   --downloads <dir>    Where downloads go (default: ~/Downloads/browai)
@@ -122,7 +122,7 @@ impl Options {
         let default_size = if self.hidden {
             (1280, 800)
         } else {
-            (1280, 860)
+            (1440, 900)
         };
         Ok(Config {
             profile_dir: (!self.private).then(|| places.data.join("browai").join(profile)),

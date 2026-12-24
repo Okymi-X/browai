@@ -1,31 +1,61 @@
-/* The window says one thing at a glance: who is driving. Yellow is the AI, the same
-   yellow as the marks it sees on the page. Everything else stays quiet. */
-@define-color ink #16171a;
-@define-color paper #f4f3ef;
-@define-color line #c9c6bc;
-@define-color quiet #55534b;
-@define-color ai #ffe14d;
+/* The page floats on one calm surface that also carries the tabs. While the AI drives,
+   the surface around the page turns the yellow of the marks the AI sees, so who is in
+   control is visible from across the room. */
+window.browai, .browai .sidebar { background: @surface; color: @ink; }
+.browai .frame.ai { background: @ai; }
+.browai button { background: none; border: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
+  color: @ink; border-radius: 8px; min-height: 30px; min-width: 30px; padding: 0; }
+.browai button:hover { background: alpha(@ink, 0.08); }
+.browai button:active { background: alpha(@ink, 0.14); }
+.browai button:disabled { color: alpha(@ink, 0.35); }
+.browai button:focus { outline: 2px solid @ink; outline-offset: -2px; }
+.browai entry { background: none; border: none; box-shadow: none; color: @ink; caret-color: @ink; }
+.browai entry selection { background: @ai; color: @on_ai; }
+.browai .quiet { color: @quiet; }
 
-window.browai, .browai .bar { background: @paper; color: @ink; }
-.browai .bar { padding: 6px 8px; }
-.browai .bar button { background: none; border: 1px solid transparent; box-shadow: none; text-shadow: none;
-  color: @ink; border-radius: 3px; min-height: 28px; min-width: 28px; padding: 0 6px; }
-.browai .bar button:hover { border-color: @line; }
-.browai .bar button:focus, .browai .rail button:focus { outline: 2px solid @ink; outline-offset: 1px; }
-.browai .bar button:disabled { color: @line; }
-.browai entry { background: #ffffff; color: @ink; border: 1px solid @line; border-radius: 3px; box-shadow: none; min-height: 30px; }
-.browai entry:focus { border-color: @ink; }
+.browai .page { background: white; }
 
-.browai .tabs { border-bottom: 1px solid @line; padding: 6px 8px 0; background: @paper; }
-.browai .tab { border: 1px solid transparent; border-bottom: none; border-radius: 3px 3px 0 0; }
-.browai .tab.active { background: #ffffff; border-color: @line; }
-.browai .tab button { background: none; border: none; box-shadow: none; text-shadow: none; color: @ink;
-  min-height: 28px; min-width: 24px; padding: 0 6px; }
-.browai .tab.asleep label { color: @quiet; font-style: italic; }
-.browai .tab button:focus { outline: 2px solid @ink; outline-offset: -3px; }
+.browai .sidebar { padding: 8px; }
+.browai .drawer .sidebar { border: 2px solid @ink; border-radius: 12px; }
+.browai .tools button { min-width: 32px; }
+.browai .chosen { background: alpha(@ink, 0.12); }
+.browai .address { background: alpha(@ink, 0.07); border-radius: 8px; }
+.browai .address button:first-child { padding: 0 10px; min-height: 34px; }
 
-.browai .rail { padding: 5px 12px; border-top: 1px solid @line; border-bottom: 1px solid @line; background: @paper; color: @ink; }
-.browai .rail.ai { background: @ai; border-color: @ink; }
+.browai .pin { min-height: 42px; background: alpha(@ink, 0.06); }
+.browai .pin.active, .browai .tab.active { background: @raised; }
+.browai .pin.beside, .browai .tab.beside { background: alpha(@ink, 0.12); }
+.browai .space { padding: 0 10px; font-weight: bold; min-height: 26px; }
+.browai .tab { border-radius: 8px; }
+.browai .tab:hover { background: alpha(@ink, 0.06); }
+.browai .tab.active:hover { background: @raised; }
+.browai .tab button { min-height: 36px; }
+.browai .tab button:first-child, .browai .new-tab { padding: 0 10px; }
+.browai .tab button:first-child:hover { background: none; }
+.browai .new-tab { min-height: 36px; color: @quiet; }
+/* While the AI drives, the list cannot be used but still has to be read. */
+.browai .tab button:first-child:disabled { color: @quiet; }
+.browai .tab.active button:first-child:disabled { color: @ink; }
+.browai .tab .close { opacity: 0; min-width: 28px; }
+.browai .tab:hover .close, .browai .tab.active .close, .browai .tab .close:focus { opacity: 1; }
+.browai .asleep label { color: @quiet; font-style: italic; }
+.browai .asleep image { opacity: 0.6; }
+.browai .letter { background: alpha(@ink, 0.12); border-radius: 4px; font-size: 10px; font-weight: bold; font-style: normal; }
+.browai .spaces button { font-weight: bold; font-size: 11px; }
+
+.browai .rail { padding: 0 4px 6px 6px; color: @ink; }
+.browai .frame.ai .rail { color: @on_ai; }
 .browai .rail .who { font-weight: bold; }
-.browai .rail button { background: @ink; color: @paper; border: none; border-radius: 3px; box-shadow: none;
-  text-shadow: none; min-height: 28px; padding: 0 12px; }
+.browai .rail button { background: @ink; color: @surface; padding: 0 14px; min-height: 28px; }
+.browai .rail button:hover { background: alpha(@ink, 0.85); }
+.browai .frame.ai .rail button { background: @on_ai; color: @ai; }
+.browai .rail button:focus { outline: 2px solid @raised; outline-offset: -4px; }
+
+.browai .palette, .browai .findbar { background: @raised; color: @ink; border: 2px solid @ink; border-radius: 12px; }
+.browai .palette entry { font-size: 17px; min-height: 52px; padding: 0 18px; }
+.browai .palette list { background: none; border-top: 1px solid @line; padding: 6px; }
+.browai .palette row { border-radius: 8px; padding: 9px 12px; color: @ink; }
+.browai .palette row:hover { background: alpha(@ink, 0.06); }
+.browai .palette row:selected { background: alpha(@ink, 0.12); color: @ink; }
+.browai .findbar { padding: 4px; border-radius: 10px; }
+.browai .findbar entry { min-height: 30px; padding: 0 10px; }

@@ -239,6 +239,15 @@ impl Browser {
         Ok(())
     }
 
+    pub(crate) fn move_tab(&self, id: u32, space: u32) -> Result<()> {
+        self.with_tab(id, |tab| tab.space = space)?;
+        if self.active.get() == id {
+            self.show_newest()?;
+        }
+        self.refresh();
+        Ok(())
+    }
+
     /// Shows a tab next to the active one.
     pub fn split_with(&self, id: u32) -> Result<()> {
         let active = self.active.get();

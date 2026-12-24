@@ -25,6 +25,8 @@ use webkit2gtk::{
 };
 
 const FIRST_LOOK: Duration = Duration::from_millis(80);
+/// A page that crashes twice within this time is left alone.
+const CRASH_PAUSE: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(20);
 const QUIET: Duration = Duration::from_millis(220);
 const LOAD_LIMIT: Duration = Duration::from_secs(10);
@@ -39,6 +41,7 @@ pub struct Page {
     pub touch: Cell<bool>,
     /// What the last image showed, so positions in it can be mapped to the page.
     pub seen: Cell<Option<View>>,
+    crashed: Cell<Option<Instant>>,
     prompt: RefCell<Option<Rc<Prompt>>>,
     notes: RefCell<Vec<String>>,
 }
@@ -75,6 +78,7 @@ impl Page {
             pointer: Cell::default(),
             touch: Cell::default(),
             seen: Cell::default(),
+            crashed: Cell::default(),
             prompt: RefCell::default(),
             notes: RefCell::default(),
         });
@@ -204,14 +208,28 @@ impl Page {
                     .is_some_and(|browser| !browser.person_in_control());
                 network.track(resource, request, watched);
             });
-        let page = Rc::downgrade(self);
-        self.view.connect_web_process_terminated(move |_, reason| {
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
+        self.view.connect_web_process_terminated(move |_, _| {
             if let Some(page) = page.upgrade() {
-                page.note(format!(
-                    "the page crashed ({reason:?}); reload it to continue"
-                ));
+                page.recover(&owner);
             }
         });
+    }
+
+    /// Loads a crashed page again, unless it only just crashed before.
+    fn recover(&self, browser: &Weak<Browser>) {
+        let before = self.crashed.replace(Some(Instant::now()));
+        let text = if before.is_some_and(|before| before.elapsed() < CRASH_PAUSE) {
+            "The page crashed again. Reload it to try once more."
+        } else {
+            self.view.reload();
+            "The page crashed and was loaded again; anything typed there is gone."
+        };
+        self.clear_prompt();
+        self.note(text);
+        if let Some(browser) = browser.upgrade() {
+            browser.set_status(text);
+        }
     }
 
     /// Adds the page to the history, unless it was an error or not from the web.
@@ -274,6 +292,24 @@ impl Page {
             }
             glib::Propagation::Proceed
         });
+        for (full, connect) in [
+            (
+                true,
+                WebView::connect_enter_fullscreen as fn(&WebView, _) -> _,
+            ),
+            (false, WebView::connect_leave_fullscreen),
+        ] {
+            let owner = browser.clone();
+            connect(
+                &self.view,
+                Box::new(move |_: &WebView| {
+                    if let Some(browser) = owner.upgrade() {
+                        browser.shell.fill_screen(full);
+                    }
+                    false
+                }) as Box<dyn Fn(&WebView) -> bool>,
+            );
+        }
         let changed = refresh.clone();
         self.view.connect_uri_notify(move |_| changed());
         self.view.connect_is_loading_notify(move |_| refresh());

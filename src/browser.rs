@@ -21,12 +21,15 @@ use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::fs::File;
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 use webkit2gtk::{
     WebContext, WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
 };
 
 const PROFILE_IN_USE: &str = "another Browai window uses the profile, so this one is private: it has no saved sign-ins and forgets everything when it closes";
 const ZOOM: std::ops::RangeInclusive<f64> = 0.25..=5.0;
+const ZOOM_STEP: f64 = 1.1;
+const HINT: Duration = Duration::from_secs(8);
 const FIRST_SPACE: &str = "Home";
 
 pub struct Browser {
@@ -115,6 +118,9 @@ impl Browser {
     /// Gives control to the person or back to the AI, and says why in the window.
     pub fn hand_over(&self, to_person: bool, status: &str) {
         self.person.set(to_person);
+        if !to_person {
+            self.shell.lend(false);
+        }
         self.set_status(status);
     }
 
@@ -122,6 +128,16 @@ impl Browser {
     pub fn set_status(&self, status: &str) {
         self.status.replace(status.to_owned());
         self.refresh();
+        if self.has_ai() || status.is_empty() {
+            return;
+        }
+        // Without an AI the message is only a hint, and the page gets its room back.
+        let (browser, shown) = (self.weak(), status.to_owned());
+        glib::timeout_add_local_once(HINT, move || {
+            if let Some(browser) = browser.upgrade().filter(|b| b.status() == shown) {
+                browser.set_status("");
+            }
+        });
     }
 
     pub fn status(&self) -> String {
@@ -260,6 +276,36 @@ impl Browser {
             let _ = sender.send(result);
         });
         Ok(receiver.await??)
+    }
+
+    /// Changes the zoom one step up or down; zero goes back to normal.
+    pub(crate) fn zoom_by(&self, steps: i32) {
+        let now = self.options.borrow().zoom.unwrap_or(1.0);
+        let zoom = if steps == 0 {
+            1.0
+        } else {
+            (now * ZOOM_STEP.powi(steps)).clamp(*ZOOM.start(), *ZOOM.end())
+        };
+        self.adopt(&Settings {
+            zoom: Some(zoom),
+            ..Settings::default()
+        });
+    }
+
+    pub(crate) fn toggle_bookmark(&self) {
+        if let Some(page) = self.current() {
+            let (address, title) = (page.address(), page.title());
+            let kept = self.library.is_bookmarked(&address);
+            self.library.bookmark(&address, &title, !kept);
+            self.refresh();
+        }
+    }
+
+    /// Goes somewhere for the person and tells them when that does not work.
+    pub(crate) fn go(&self, to: &str) {
+        let page = self.page();
+        self.tell(self.navigate(&page, to));
+        page.view.grab_focus();
     }
 
     pub fn format(&self) -> Format {

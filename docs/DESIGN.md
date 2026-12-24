@@ -25,15 +25,42 @@ Twenty-one tools: `navigate look read find click hover drag scroll type press se
 - Page still loading after the cap: reported as such, never as finished.
 - Person in control: every tool except `handoff` is refused, a running action stops, and requests are not recorded.
 - Window closed by the person: its tabs are gone and the next call says so once; the one after opens the window again.
+- Page crashed: loaded again once and reported, because typed text is lost. If it crashes again within a minute it is left alone until someone reloads it.
 - Question left open when the person takes over: shown in the control rail with OK and Cancel.
 - Human check: one in front of the whole page gets 12 seconds to pass by itself. If it stays, the reply says HUMAN CHECK, its controls carry no numbers, and `handoff` with `check` gives the window to the person until it is passed. The clearance is an ordinary cookie, so a profile remembers it and a private session does not.
 - Stale ref: refused with the advice to look again; never guessed.
 
 ## Window
-- One rail under the address bar answers the only question that matters here: who is driving. Yellow (`#FFE14D`, ink `#16171A`, contrast 13:1), the colour of the marks, means the AI; paper `#F4F3EF` means the person. It also carries the last action or the AI's request, and one button that switches control.
+The layout takes its ideas from Zen Browser: vertical tabs, one calm frame around the page, spaces, compact mode and an address field that floats over the page. Only ideas were taken; no code, icons or artwork.
+- The page is a card with round corners (9 px) on one surface that also carries the sidebar. The surface answers the only question that matters here, who is driving: all of it around the page turns yellow while the AI drives and goes back to its quiet colour for the person.
+- A rail over the page says the same in words, with the last action or the AI's request and one button that switches control. It stays visible in compact mode and in full screen. Without an AI it only appears for a message and leaves after 8 seconds.
 - While the AI drives, the page ignores the person's mouse and keyboard and the other controls are disabled, so nobody types into the other's work. `Take over` always works.
-- Everything else is quiet: system font, 3 px corners, one line weight, no shadows. State is never shown by colour alone: the rail says it in words and sleeping tabs are italic with a tooltip.
-- Shortcuts for the person: Ctrl+T, Ctrl+W, Ctrl+L, Ctrl+R, Alt+Left, Alt+Right.
+- Sidebar (244 px), top to bottom: compact mode, back, forward, reload; address and bookmark star; pinned tabs as an icon grid that is the same in every space; the space's name with its menu; its tabs; New tab; spaces, once there are two; desktop, tablet and phone format, and turning the device on its side.
+- Right click on a tab: pin, show next to this page, move to another space, close. Middle click closes.
+- The address palette opens addresses, searches, and offers open tabs, bookmarks and visited pages. Only the person sees that history.
+- Compact mode hides the sidebar. It slides over the page in 150 ms while the pointer is at the left edge.
+- A hidden browser opens this window only for a `handoff` and closes it when control returns.
+- State is never shown by colour alone: sleeping tabs are italic, unencrypted pages say "not secure", muted and playing tabs carry a button. Everything floating has a 2 px ink outline instead of a shadow. System font, no gradients.
+
+| Token | Light | Dark |
+|---|---|---|
+| surface | `#E8E6DE` | `#1D1E21` |
+| raised (active tab, palette) | `#FFFFFF` | `#33353A` |
+| ink | `#17181B` | `#F1EFE8` |
+| quiet text | `#55534B` | `#B3B0A6` |
+| line | `#C9C6BC` | `#45474D` |
+| AI, with ink `#17181B` on it | `#FFE14D` | `#FFE14D` |
+
+Dark follows the desktop, or `settings` with `dark`.
+
+| Shortcut | Does |
+|---|---|
+| Ctrl+T, Ctrl+W, Ctrl+Shift+T | new tab, close, open again |
+| Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1 to 9 | next tab, previous, by place |
+| Ctrl+L, Alt+Left, Alt+Right, Ctrl+R | address, back, forward, reload |
+| Ctrl+F, Ctrl+P, Ctrl+D | find, print, bookmark |
+| Ctrl+Plus, Ctrl+Minus, Ctrl+0 | zoom |
+| Ctrl+Alt+C, Ctrl+Shift+M, Ctrl+M | compact mode, phone format, mute |
 
 ## Accessibility
 Element names come from the accessible name first (label, aria, alt), so a site with good accessibility is also easier for the model.

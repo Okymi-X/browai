@@ -501,9 +501,6 @@ impl Session {
 
     /// Lets the person drive and waits until they give control back.
     async fn hand_off(&self, ask: &a::Handoff) -> Result<Reply> {
-        if self.browser.shell.hidden {
-            bail!("there is no window to hand over; start browai without --hidden");
-        }
         if ask.check && !self.browser.person_in_control() && !self.check_is_open().await {
             return Ok(
                 String::from("There is no human check on this page (any more). Go on.").into(),
@@ -516,6 +513,7 @@ impl Session {
                 true,
                 &format!("The AI asks: {}", devtools::shorten(&ask.reason, 300)),
             );
+            self.browser.shell.lend(true);
             self.browser.shell.raise();
         }
         let started = Instant::now();

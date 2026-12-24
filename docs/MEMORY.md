@@ -1,13 +1,15 @@
 # Memory
 
 ## Current state
-- All planned tasks are done. Open ideas: lower memory on script-heavy pages; audio and video need the GStreamer plugin packages of the system.
+- T-001 to T-009 are done. Open ideas: lower memory on script-heavy pages; Glance-style link preview; test against a real Cloudflare full-page check; audio and video need the GStreamer plugin packages of the system.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
 - 2026-12-24 T-001: WebKitGTK as the engine after a spike confirmed trusted input events, a private channel into cross-origin frames and capture without a visible window.
 - 2026-12-24 T-001: GTK 3 bindings over GTK 4, because GTK 4 has no way to create input events.
 - 2026-12-24 T-005: Two live tabs by default and engine memory limits, because sleeping tabs save the most; tabs with edited fields never sleep
+- 2026-12-24 T-009: The window borrows ideas from Zen Browser (vertical tabs, framed page, spaces, compact mode, floating address palette) but no code or artwork, because Zen is MPL and its look is its own
+- 2026-12-24 T-009: A hidden browser moves its pages into the window only for handoff and back afterwards, so checks and sign-ins work without starting again
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -20,6 +22,8 @@
 - 2026-12-24 T-004: Hidden page does not shrink -> an offscreen window keeps its default size as minimum -> set the default size as well as resizing
 - 2026-12-24 T-006: An empty tab cannot be captured -> the engine has nothing to draw before the first load -> observe says the tab is empty
 - 2026-12-24 T-007: Swipes do not scroll -> the engine gets the touch events but its own touch scrolling does not start from synthesized ones -> scroll uses the wheel in every format
+- 2026-12-24 T-009: A page process aborted once inside WebKit during dark mode, split view and format changes; five repeats did not -> cause unknown -> crashed pages are loaded again once and reported
+- 2026-12-24 T-009: Window opens wider than the screen after a hidden handoff -> the offscreen size request was still set -> fit the pages before showing the window
 
 ## Commands
 - Build: `cargo build --release`

@@ -1,100 +1,178 @@
-//! The browser window for the person, or an offscreen one when hidden.
+//! The browser window for the person. A hidden browser keeps its pages offscreen and
+//! borrows this window only while the person has to do something.
+
+mod findbar;
+mod palette;
+mod shortcuts;
+mod sidebar;
+mod widgets;
 
 use crate::browser::Browser;
-use crate::tabs::TabInfo;
-use gtk::gdk::{self, ModifierType};
+use findbar::FindBar;
+use gtk::cairo;
+use gtk::gdk::{self, RGBA};
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
+use palette::Palette;
+use sidebar::Sidebar;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
-use webkit2gtk::{WebView, WebViewExt};
+use webkit2gtk::{PrintOperation, PrintOperationExt, WebView};
+use widgets::{row, set_class, short_label};
 
 const STYLE: &str = include_str!("shell.css");
-const TAB_WIDTH: i32 = 22;
-/// Space between the two pages of a split view.
+const LIGHT: &str = "@define-color surface #e8e6de; @define-color raised #ffffff; @define-color ink #17181b;
+  @define-color quiet #55534b; @define-color line #c9c6bc; @define-color ai #ffe14d; @define-color on_ai #17181b;";
+const DARK: &str = "@define-color surface #1d1e21; @define-color raised #33353a; @define-color ink #f1efe8;
+  @define-color quiet #b3b0a6; @define-color line #45474d; @define-color ai #ffe14d; @define-color on_ai #17181b;";
+/// Space around the pages, and between the two pages of a split view.
 const GAP: i32 = 8;
+const CORNER: i32 = 9;
+/// How far from the edge the pointer brings the hidden sidebar back.
+const EDGE: i32 = 6;
+const SLIDE_MS: u32 = 150;
 
-/// Holds the pages of all awake tabs; only the active one is visible and kept busy.
 pub struct Shell {
+    /// Holds the pages of all awake tabs; only the active one is visible and kept busy.
     pages: gtk::Stack,
     /// Holds the second page of a split view.
     aside: gtk::Box,
-    /// The shown page or pages.
+    /// The frames around those two, and the row they stand in.
+    frames: [gtk::Overlay; 2],
     area: gtk::Box,
     pub hidden: bool,
+    /// Where a hidden browser draws its pages.
+    offscreen: Option<gtk::OffscreenWindow>,
     window: gtk::Window,
-    controls: Option<Controls>,
+    /// Where the pages are inside the window.
+    card: gtk::Overlay,
+    surface: gtk::Box,
+    content: gtk::Box,
+    dock: gtk::Box,
+    drawer: gtk::Revealer,
+    edge: gtk::EventBox,
+    sidebar: Sidebar,
+    rail: Rail,
+    palette: Rc<Palette>,
+    findbar: Rc<FindBar>,
+    compact: Cell<bool>,
     initial: (i32, i32),
     /// The page size, when it does not follow the window.
     fixed: Cell<Option<(i32, i32)>>,
 }
 
-struct Controls {
-    tabs: gtk::Box,
-    back: gtk::Button,
-    forward: gtk::Button,
-    reload: gtk::Button,
-    new_tab: gtk::Button,
-    address: gtk::Entry,
-    rail: gtk::Box,
+/// Says who is driving and lets the person change it.
+struct Rail {
+    row: gtk::Box,
     who: gtk::Label,
     status: gtk::Label,
     switch: gtk::Button,
-    /// Answers a question the AI left open when the person took over.
+    /// Answer a question the AI left open when the person took over.
     yes: gtk::Button,
     no: gtk::Button,
 }
 
 impl Shell {
     /// Renders without appearing on the desktop.
-    pub fn hidden((width, height): (i32, i32)) -> Self {
-        use_page_pixels();
-        let window = gtk::OffscreenWindow::new();
-        window.set_default_size(width, height);
-        let pages = gtk::Stack::new();
-        let (area, aside) = side_by_side(&pages);
-        area.set_size_request(width, height);
-        window.add(&area);
-        window.show_all();
-        Self {
-            pages,
-            area,
-            aside,
-            hidden: true,
-            window: window.upcast(),
-            controls: None,
-            initial: (width, height),
-            fixed: Cell::default(),
+    pub fn hidden(size: (i32, i32)) -> Self {
+        let shell = Self::build(size, true);
+        if let Some(offscreen) = &shell.offscreen {
+            offscreen.set_default_size(size.0, size.1);
+            offscreen.add(&shell.area);
+            offscreen.show_all();
         }
+        shell.fit();
+        shell
     }
 
-    pub fn window((width, height): (i32, i32)) -> Self {
+    pub fn window(size: (i32, i32)) -> Self {
+        let shell = Self::build(size, false);
+        shell.card.add(&shell.area);
+        shell
+    }
+
+    fn build((width, height): (i32, i32), hidden: bool) -> Self {
         use_page_pixels();
+        load_style();
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         window.set_title("Browai");
         window.set_default_size(width, height);
         window.style_context().add_class("browai");
-        load_style();
-        let pages = gtk::Stack::new();
-        let controls = Controls::new();
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        column.pack_start(&controls.tab_row(), false, false, 0);
-        column.pack_start(&controls.toolbar(), false, false, 0);
-        column.pack_start(&controls.rail, false, false, 0);
-        let (area, aside) = side_by_side(&pages);
-        column.pack_start(&area, true, true, 0);
-        window.add(&column);
-        column.show_all();
-        Self {
+        let (pages, aside) = (
+            gtk::Stack::new(),
+            gtk::Box::new(gtk::Orientation::Horizontal, 0),
+        );
+        let frames = [framed(&pages), framed(&aside)];
+        let area = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
+        area.set_homogeneous(true);
+        for frame in &frames {
+            area.pack_start(frame, true, true, 0);
+        }
+        area.show_all();
+        frames[1].hide();
+        frames[1].set_no_show_all(true);
+        let shell = Self {
             pages,
-            area,
             aside,
-            hidden: false,
+            frames,
+            area,
+            hidden,
+            offscreen: hidden.then(gtk::OffscreenWindow::new),
             window,
-            controls: Some(controls),
+            card: gtk::Overlay::new(),
+            surface: row(0, "frame"),
+            content: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            dock: gtk::Box::new(gtk::Orientation::Horizontal, 0),
+            drawer: gtk::Revealer::new(),
+            edge: gtk::EventBox::new(),
+            sidebar: Sidebar::new(),
+            rail: Rail::new(),
+            palette: Palette::new(),
+            findbar: FindBar::new(),
+            compact: Cell::default(),
             initial: (width, height),
             fixed: Cell::default(),
+        };
+        shell.lay_out();
+        shell
+    }
+
+    fn lay_out(&self) {
+        self.dock.add(&self.sidebar.widget);
+        self.content.set_border_width(GAP as u32);
+        self.content.pack_start(&self.rail.row, false, false, 0);
+        self.content.pack_start(&self.card, true, true, 0);
+        self.card.add_overlay(&self.findbar.widget);
+        self.surface.pack_start(&self.dock, false, false, 0);
+        self.surface.pack_start(&self.content, true, true, 0);
+
+        self.drawer
+            .set_transition_type(gtk::RevealerTransitionType::SlideRight);
+        self.drawer.set_transition_duration(SLIDE_MS);
+        self.drawer.set_halign(gtk::Align::Start);
+        self.drawer.set_border_width(GAP as u32 / 2);
+        self.edge.set_halign(gtk::Align::Start);
+        self.edge.set_size_request(EDGE, -1);
+        self.edge.set_visible_window(false);
+
+        let layers = gtk::Overlay::new();
+        layers.add(&self.surface);
+        for layer in [
+            self.edge.upcast_ref::<gtk::Widget>(),
+            self.drawer.upcast_ref(),
+        ] {
+            layers.add_overlay(layer);
         }
+        layers.add_overlay(&self.palette.widget);
+        self.window.add(&layers);
+        layers.show_all();
+        self.edge.hide();
+        self.drawer.hide();
+    }
+
+    /// Whether the pages are in the window and not offscreen.
+    fn is_shown(&self) -> bool {
+        self.area.parent().as_ref() == Some(self.card.upcast_ref())
     }
 
     pub(crate) fn add(&self, view: &WebView) {
@@ -121,7 +199,7 @@ impl Shell {
             self.aside
                 .set_child_packing(right, true, true, 0, gtk::PackType::Start);
         }
-        self.aside.set_visible(right.is_some());
+        self.frames[1].set_visible(right.is_some());
         self.fit();
     }
 
@@ -133,30 +211,35 @@ impl Shell {
 
     /// Applies the page size to the page or pages on screen.
     fn fit(&self) {
-        if self.hidden {
-            let pages = if self.aside.is_visible() { 2 } else { 1 };
-            let (width, height) = self.fixed.get().map_or(self.initial, |(width, height)| {
-                (width * pages + GAP * (pages - 1), height)
-            });
-            self.area.set_size_request(width, height);
-            // An offscreen window never gets smaller than its default size.
-            self.window.set_default_size(width, height);
-            self.window.resize(width, height);
-            return;
-        }
-        let room = self.area.allocated_height();
-        let (align, width, below) = match self.fixed.get() {
-            // The window may be lower than the device; then the page is as well.
-            Some((width, height)) => (gtk::Align::Center, width, (room - height).max(0)),
-            None => (gtk::Align::Fill, -1, 0),
+        let (align, width, below) = if self.is_shown() {
+            self.area.set_size_request(-1, -1);
+            let room = self.area.allocated_height();
+            match self.fixed.get() {
+                // The window may be lower than the device; then the page is as well.
+                Some((width, height)) => (gtk::Align::Center, width, (room - height).max(0)),
+                None => (gtk::Align::Fill, -1, 0),
+            }
+        } else {
+            self.fit_offscreen();
+            (gtk::Align::Fill, -1, 0)
         };
-        for page in [
-            self.pages.upcast_ref::<gtk::Widget>(),
-            self.aside.upcast_ref(),
-        ] {
-            page.set_halign(align);
-            page.set_size_request(width, -1);
-            page.set_margin_bottom(below);
+        for frame in &self.frames {
+            frame.set_halign(align);
+            frame.set_size_request(width, -1);
+            frame.set_margin_bottom(below);
+        }
+    }
+
+    fn fit_offscreen(&self) {
+        let pages = if self.frames[1].is_visible() { 2 } else { 1 };
+        let (width, height) = self.fixed.get().map_or(self.initial, |(width, height)| {
+            (width * pages + GAP * (pages - 1), height)
+        });
+        self.area.set_size_request(width, height);
+        if let Some(offscreen) = &self.offscreen {
+            // An offscreen window never gets smaller than its default size.
+            offscreen.set_default_size(width, height);
+            offscreen.resize(width, height);
         }
     }
 
@@ -179,8 +262,28 @@ impl Shell {
 
     /// Brings the window up if the person closed it.
     pub fn show(&self) {
-        if !self.window.is_visible() {
+        if !self.hidden && !self.window.is_visible() {
             self.window.show();
+        }
+    }
+
+    /// Moves the pages of a hidden browser into the window while the person drives.
+    pub(crate) fn lend(&self, to_person: bool) {
+        let Some(offscreen) = &self.offscreen else {
+            return;
+        };
+        if to_person == self.is_shown() {
+            return;
+        }
+        if to_person {
+            move_to(self.area.upcast_ref(), self.card.upcast_ref());
+            // The size the pages had offscreen would make the window too large.
+            self.fit();
+            self.window.show();
+        } else {
+            move_to(self.area.upcast_ref(), offscreen.upcast_ref());
+            self.fit();
+            self.window.hide();
         }
     }
 
@@ -204,29 +307,237 @@ impl Shell {
     }
 
     pub(crate) fn connect(&self, browser: &Rc<Browser>) {
-        if let Some(controls) = &self.controls {
-            self.follow_window(&Rc::downgrade(browser));
-            controls.connect(browser);
-            connect_shortcuts(&self.window, &controls.address, &Rc::downgrade(browser));
-        }
+        let owner = Rc::downgrade(browser);
+        self.follow_window(&owner);
+        self.sidebar.connect(&owner);
+        self.rail.connect(&owner);
+        self.palette.connect(&owner);
+        self.findbar.connect(&owner);
+        self.connect_drawer();
+        shortcuts::connect(&self.window, &owner);
+    }
+
+    /// In compact mode the sidebar comes back while the pointer is at the edge or on it.
+    fn connect_drawer(&self) {
+        let drawer = self.drawer.clone();
+        self.edge.connect_enter_notify_event(move |_, _| {
+            drawer.show();
+            drawer.set_reveal_child(true);
+            Propagation::Proceed
+        });
+        let drawer = self.drawer.clone();
+        self.sidebar
+            .widget
+            .connect_leave_notify_event(move |_, event| {
+                let left = event.detail() != gdk::NotifyType::Inferior
+                    && event.mode() == gdk::CrossingMode::Normal;
+                if left {
+                    drawer.set_reveal_child(false);
+                }
+                Propagation::Proceed
+            });
     }
 
     pub(crate) fn update(&self, browser: &Browser) {
-        if let Some(controls) = &self.controls {
-            controls.update(browser);
+        let person = browser.person_in_control();
+        set_class(&self.surface, "ai", browser.has_ai() && !person);
+        self.rail.update(browser);
+        self.sidebar.update(browser);
+        if !person {
+            self.palette.close();
         }
+    }
+
+    pub(crate) fn toggle_compact(&self) {
+        let compact = !self.compact.replace(!self.compact.get());
+        let goal: &gtk::Container = if compact {
+            self.drawer.upcast_ref()
+        } else {
+            self.dock.upcast_ref()
+        };
+        self.drawer.set_reveal_child(false);
+        move_to(self.sidebar.widget.upcast_ref(), goal);
+        set_class(&self.drawer, "drawer", compact);
+        self.drawer.set_visible(compact);
+        self.edge.set_visible(compact);
+    }
+
+    /// A page in full screen gets the whole window; the rail stays while an AI is there.
+    pub(crate) fn fill_screen(&self, full: bool) {
+        self.dock.set_visible(!full && !self.compact.get());
+        self.content
+            .set_border_width(if full { 0 } else { GAP as u32 });
+    }
+
+    pub(crate) fn ask_address(&self, browser: &Browser, in_new_tab: bool) {
+        self.palette.open(browser, in_new_tab);
+    }
+
+    pub(crate) fn find(&self) {
+        self.findbar.open();
+    }
+
+    pub(crate) fn print(&self, browser: &Browser) {
+        if let Some(page) = browser.current() {
+            PrintOperation::new(&page.view).run_dialog(Some(&self.window));
+        }
+    }
+
+    /// Asks the person for a line of text.
+    pub(crate) fn ask_text(&self, question: &str, value: &str) -> Option<String> {
+        let dialog = gtk::Dialog::with_buttons(
+            Some("Browai"),
+            Some(&self.window),
+            gtk::DialogFlags::MODAL,
+            &[
+                ("Cancel", gtk::ResponseType::Cancel),
+                ("OK", gtk::ResponseType::Ok),
+            ],
+        );
+        dialog.set_default_response(gtk::ResponseType::Ok);
+        let entry = gtk::Entry::new();
+        entry.set_text(value);
+        entry.set_activates_default(true);
+        let content = dialog.content_area();
+        content.set_border_width(12);
+        content.set_spacing(8);
+        content.add(&short_label(question));
+        content.add(&entry);
+        content.show_all();
+        let accepted = dialog.run() == gtk::ResponseType::Ok;
+        let text = entry.text().to_string();
+        dialog.close();
+        accepted.then_some(text)
     }
 }
 
-/// The page area: the shown page, and room for a second one next to it.
-fn side_by_side(pages: &gtk::Stack) -> (gtk::Box, gtk::Box) {
-    let area = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
-    area.set_homogeneous(true);
-    let aside = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    aside.set_no_show_all(true);
-    area.pack_start(pages, true, true, 0);
-    area.pack_start(&aside, true, true, 0);
-    (area, aside)
+impl Rail {
+    fn new() -> Self {
+        let rail = Self {
+            row: row(10, "rail"),
+            who: gtk::Label::new(None),
+            status: short_label(""),
+            switch: gtk::Button::with_label(""),
+            yes: gtk::Button::with_label("OK"),
+            no: gtk::Button::with_label("Cancel"),
+        };
+        rail.who.style_context().add_class("who");
+        rail.row.pack_start(&rail.who, false, false, 0);
+        rail.row.pack_start(&rail.status, true, true, 0);
+        rail.row.pack_end(&rail.switch, false, false, 0);
+        for answer in [&rail.no, &rail.yes] {
+            answer.set_no_show_all(true);
+            rail.row.pack_end(answer, false, false, 0);
+        }
+        rail
+    }
+
+    fn connect(&self, browser: &Weak<Browser>) {
+        for (button, accept) in [(&self.yes, true), (&self.no, false)] {
+            let owner = browser.clone();
+            button.connect_clicked(move |_| {
+                if let Some(browser) = owner.upgrade() {
+                    browser.answer_for_person(accept);
+                }
+            });
+        }
+        let owner = browser.clone();
+        self.switch.connect_clicked(move |_| {
+            if let Some(browser) = owner.upgrade() {
+                let person = !browser.person_in_control();
+                browser.hand_over(person, if person { "You took over." } else { "" });
+            }
+        });
+    }
+
+    fn update(&self, browser: &Browser) {
+        let person = browser.person_in_control();
+        let has_status = !browser.status().is_empty();
+        self.row.set_visible(browser.has_ai() || has_status);
+        self.who.set_visible(browser.has_ai());
+        self.switch.set_visible(browser.has_ai());
+        let (who, action) = if person {
+            ("You are driving", "Give back to AI")
+        } else {
+            ("AI is driving", "Take over")
+        };
+        self.who.set_text(who);
+        self.switch.set_label(action);
+        let question = browser
+            .current()
+            .and_then(|page| page.prompt())
+            .filter(|_| person);
+        let plain = question.as_ref().is_some_and(|q| q.takes_plain_yes());
+        self.yes.set_visible(plain);
+        self.no.set_visible(question.is_some());
+        self.status.set_text(&match question {
+            Some(prompt) => format!("Still open: {}", prompt.question()),
+            None => browser.status(),
+        });
+    }
+}
+
+/// Puts a page into a frame with round corners. The engine always draws rectangles, so
+/// the corners are painted over with the colour of the surface.
+fn framed(page: &impl IsA<gtk::Widget>) -> gtk::Overlay {
+    let frame = gtk::Overlay::new();
+    page.style_context().add_class("page");
+    frame.add(page);
+    for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        let corner = gtk::DrawingArea::new();
+        let align = |end| {
+            if end == 1 {
+                gtk::Align::End
+            } else {
+                gtk::Align::Start
+            }
+        };
+        corner.set_halign(align(x));
+        corner.set_valign(align(y));
+        corner.set_size_request(CORNER, CORNER);
+        corner.connect_draw(move |corner, context| {
+            // Nothing to be done about a failed drawing but to leave the corner square.
+            let _ = paint_corner(corner, context, (f64::from(x), f64::from(y)));
+            Propagation::Proceed
+        });
+        frame.add_overlay(&corner);
+        frame.set_overlay_pass_through(&corner, true);
+    }
+    frame
+}
+
+fn paint_corner(
+    corner: &gtk::DrawingArea,
+    context: &cairo::Context,
+    (x, y): (f64, f64),
+) -> Result<(), cairo::Error> {
+    let size = f64::from(CORNER);
+    let color = surface_color(corner);
+    context.set_source_rgba(color.red(), color.green(), color.blue(), color.alpha());
+    context.set_fill_rule(cairo::FillRule::EvenOdd);
+    context.rectangle(0.0, 0.0, size, size);
+    let center = (size * (1.0 - x), size * (1.0 - y));
+    context.new_sub_path();
+    context.arc(center.0, center.1, size, 0.0, std::f64::consts::TAU);
+    context.clip();
+    context.paint()
+}
+
+/// The colour of the surface the page lies on right now.
+fn surface_color(widget: &impl IsA<gtk::Widget>) -> RGBA {
+    let mut around = widget.parent();
+    while let Some(parent) = around {
+        if parent.style_context().has_class("frame") {
+            let driven = parent.style_context().has_class("ai");
+            let name = if driven { "ai" } else { "surface" };
+            return parent
+                .style_context()
+                .lookup_color(name)
+                .unwrap_or(RGBA::WHITE);
+        }
+        around = parent.parent();
+    }
+    RGBA::WHITE
 }
 
 fn holder(widget: &impl IsA<gtk::Widget>) -> Option<gtk::Container> {
@@ -244,269 +555,6 @@ fn move_to(widget: &gtk::Widget, goal: &gtk::Container) {
     goal.add(widget);
 }
 
-impl Controls {
-    fn new() -> Self {
-        let rail = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        rail.style_context().add_class("rail");
-        let (who, status) = (gtk::Label::new(None), gtk::Label::new(None));
-        who.style_context().add_class("who");
-        status.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        status.set_xalign(0.0);
-        let switch = gtk::Button::new();
-        rail.pack_start(&who, false, false, 0);
-        rail.pack_start(&status, true, true, 0);
-        rail.pack_end(&switch, false, false, 0);
-        let (yes, no) = (
-            gtk::Button::with_label("OK"),
-            gtk::Button::with_label("Cancel"),
-        );
-        for answer in [&no, &yes] {
-            answer.set_no_show_all(true);
-            rail.pack_end(answer, false, false, 0);
-        }
-        let address = gtk::Entry::new();
-        address.set_placeholder_text(Some("Address or search words"));
-        Self {
-            tabs: gtk::Box::new(gtk::Orientation::Horizontal, 2),
-            back: icon_button("go-previous-symbolic", "Back"),
-            forward: icon_button("go-next-symbolic", "Forward"),
-            reload: icon_button("view-refresh-symbolic", "Reload"),
-            new_tab: icon_button("tab-new-symbolic", "New tab"),
-            address,
-            rail,
-            who,
-            status,
-            switch,
-            yes,
-            no,
-        }
-    }
-
-    fn tab_row(&self) -> gtk::ScrolledWindow {
-        let row = gtk::ScrolledWindow::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
-        row.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
-        row.style_context().add_class("tabs");
-        row.add(&self.tabs);
-        row
-    }
-
-    fn toolbar(&self) -> gtk::Box {
-        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-        bar.style_context().add_class("bar");
-        for button in [&self.back, &self.forward, &self.reload] {
-            bar.pack_start(button, false, false, 0);
-        }
-        bar.pack_start(&self.address, true, true, 4);
-        bar.pack_end(&self.new_tab, false, false, 0);
-        bar
-    }
-
-    fn connect(&self, browser: &Rc<Browser>) {
-        for (button, to) in [
-            (&self.back, "back"),
-            (&self.forward, "forward"),
-            (&self.reload, "reload"),
-        ] {
-            let browser = Rc::downgrade(browser);
-            button.connect_clicked(move |_| go(&browser, to));
-        }
-        let owner = Rc::downgrade(browser);
-        self.address
-            .connect_activate(move |entry| go(&owner, &entry.text()));
-        let owner = Rc::downgrade(browser);
-        self.new_tab.connect_clicked(move |_| open_tab(&owner));
-        for (button, accept) in [(&self.yes, true), (&self.no, false)] {
-            let owner = Rc::downgrade(browser);
-            button.connect_clicked(move |_| {
-                if let Some(browser) = owner.upgrade() {
-                    browser.answer_for_person(accept);
-                }
-            });
-        }
-        let owner = Rc::downgrade(browser);
-        self.switch.connect_clicked(move |_| {
-            if let Some(browser) = owner.upgrade() {
-                let person = !browser.person_in_control();
-                browser.hand_over(person, if person { "You took over." } else { "" });
-            }
-        });
-    }
-
-    fn update(&self, browser: &Browser) {
-        self.rail.set_visible(browser.has_ai());
-        let person = browser.person_in_control();
-        let (who, action) = if person {
-            ("You are driving", "Give back to AI")
-        } else {
-            ("AI is driving", "Take over")
-        };
-        self.who.set_text(who);
-
-        self.switch.set_label(action);
-        let rail = self.rail.style_context();
-        if person {
-            rail.remove_class("ai")
-        } else {
-            rail.add_class("ai")
-        }
-        self.address.set_sensitive(person);
-        self.new_tab.set_sensitive(person);
-        let page = browser.current();
-        let question = page
-            .as_ref()
-            .and_then(|page| page.prompt())
-            .filter(|_| person);
-        self.yes.set_visible(
-            question
-                .as_ref()
-                .is_some_and(|prompt| prompt.takes_plain_yes()),
-        );
-        self.no.set_visible(question.is_some());
-        match question {
-            Some(prompt) => self
-                .status
-                .set_text(&format!("Still open: {}", prompt.question())),
-            None => self.status.set_text(&browser.status()),
-        }
-        let can = |check: fn(&webkit2gtk::WebView) -> bool| {
-            person && page.as_ref().is_some_and(|page| check(&page.view))
-        };
-        self.back.set_sensitive(can(|view| view.can_go_back()));
-        self.forward
-            .set_sensitive(can(|view| view.can_go_forward()));
-        self.reload.set_sensitive(can(|_| true));
-        if !self.address.has_focus() {
-            self.address
-                .set_text(&page.map(|page| page.address()).unwrap_or_default());
-        }
-        self.show_tabs(browser, person);
-    }
-
-    fn show_tabs(&self, browser: &Browser, person: bool) {
-        for old in self.tabs.children() {
-            self.tabs.remove(&old);
-        }
-        for tab in browser.listed() {
-            self.tabs
-                .pack_start(&tab_widget(browser, &tab, person), false, false, 0);
-        }
-        self.tabs.show_all();
-    }
-}
-
-fn tab_widget(browser: &Browser, tab: &TabInfo, person: bool) -> gtk::Box {
-    let holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    let style = holder.style_context();
-    style.add_class("tab");
-    for (class, applies) in [("active", tab.active), ("asleep", tab.asleep)] {
-        if applies {
-            style.add_class(class);
-        }
-    }
-    let title = if tab.title.is_empty() {
-        "New tab"
-    } else {
-        &tab.title
-    };
-    let label = gtk::Label::new(Some(title));
-    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    label.set_max_width_chars(TAB_WIDTH);
-    let (select, close) = (
-        gtk::Button::new(),
-        icon_button("window-close-symbolic", &format!("Close {title}")),
-    );
-    select.add(&label);
-    select.set_tooltip_text(Some(&if tab.asleep {
-        format!("{title} (asleep)")
-    } else {
-        title.to_owned()
-    }));
-    holder.set_sensitive(person);
-    let id = tab.id;
-    for (button, act) in [
-        (&select, Browser::show_tab as fn(&Browser, u32)),
-        (&close, Browser::remove_tab),
-    ] {
-        let owner = browser.weak();
-        button.connect_clicked(move |_| {
-            if let Some(browser) = owner.upgrade() {
-                act(&browser, id);
-            }
-        });
-        holder.pack_start(button, false, false, 0);
-    }
-    holder
-}
-
-fn icon_button(icon: &str, name: &str) -> gtk::Button {
-    let button = gtk::Button::from_icon_name(Some(icon), gtk::IconSize::Button);
-    button.set_tooltip_text(Some(name));
-    if let Some(accessible) = button.accessible() {
-        gtk::atk::prelude::AtkObjectExt::set_name(&accessible, name);
-    }
-    button
-}
-
-fn go(browser: &Weak<Browser>, to: &str) {
-    let Some(browser) = browser.upgrade() else {
-        return;
-    };
-    let page = browser.page();
-    match browser.navigate(&page, to) {
-        Ok(()) => page.view.grab_focus(),
-        Err(error) => browser.set_status(&error.to_string()),
-    }
-}
-
-fn open_tab(browser: &Weak<Browser>) {
-    if let Some(browser) = browser.upgrade() {
-        browser.new_tab();
-        browser.shell.focus_address();
-    }
-}
-
-impl Shell {
-    fn focus_address(&self) {
-        if let Some(controls) = &self.controls {
-            controls.address.grab_focus();
-        }
-    }
-}
-
-/// The usual browser shortcuts, only while the person drives.
-fn connect_shortcuts(window: &gtk::Window, address: &gtk::Entry, browser: &Weak<Browser>) {
-    let (address, owner) = (address.clone(), browser.clone());
-    window.connect_key_press_event(move |_, event| {
-        let Some(browser) = owner
-            .upgrade()
-            .filter(|browser| browser.person_in_control())
-        else {
-            return Propagation::Proceed;
-        };
-        const CTRL_SHIFT: ModifierType = ModifierType::CONTROL_MASK.union(ModifierType::SHIFT_MASK);
-        let state = event.state() & (CTRL_SHIFT | ModifierType::MOD1_MASK);
-        let name = event
-            .keyval()
-            .name()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        match (state, name.as_str()) {
-            (ModifierType::CONTROL_MASK, "t") => open_tab(&owner),
-            (ModifierType::CONTROL_MASK, "l") => address.grab_focus(),
-            (ModifierType::CONTROL_MASK, "r") => go(&owner, "reload"),
-            (ModifierType::CONTROL_MASK, "w") => browser.remove_tab(browser.active_tab()),
-            (CTRL_SHIFT, "t") => browser.tell(browser.reopen_tab()),
-            (ModifierType::CONTROL_MASK, "m") => browser.toggle_mute(browser.active_tab()),
-            (ModifierType::CONTROL_MASK, "tab") => browser.step_tab(true),
-            (CTRL_SHIFT, "tab" | "iso_left_tab") => browser.step_tab(false),
-            (ModifierType::MOD1_MASK, "left") => go(&owner, "back"),
-            (ModifierType::MOD1_MASK, "right") => go(&owner, "forward"),
-            _ => return Propagation::Proceed,
-        }
-        Propagation::Stop
-    });
-}
-
 /// WebKitGTK enlarges pages by the desktop font resolution. Without this, positions on
 /// the page and in the window differ and clicks miss.
 fn use_page_pixels() {
@@ -516,16 +564,25 @@ fn use_page_pixels() {
     }
 }
 
+/// Follows the desktop's light or dark appearance, also when it changes.
 fn load_style() {
+    let (Some(screen), Some(settings)) = (gdk::Screen::default(), gtk::Settings::default()) else {
+        return;
+    };
     let provider = gtk::CssProvider::new();
-    if let Err(error) = provider.load_from_data(STYLE.as_bytes()) {
-        eprintln!("browai: the window style is broken: {error}");
-    }
-    if let Some(screen) = gdk::Screen::default() {
-        gtk::StyleContext::add_provider_for_screen(
-            &screen,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-    }
+    gtk::StyleContext::add_provider_for_screen(
+        &screen,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let load = move |settings: &gtk::Settings| {
+        let theme = settings.gtk_theme_name().unwrap_or_default().to_lowercase();
+        let dark = settings.is_gtk_application_prefer_dark_theme() || theme.contains("dark");
+        let colors = if dark { DARK } else { LIGHT };
+        if let Err(error) = provider.load_from_data(format!("{colors}\n{STYLE}").as_bytes()) {
+            eprintln!("browai: the window style is broken: {error}");
+        }
+    };
+    load(&settings);
+    settings.connect_gtk_application_prefer_dark_theme_notify(load);
 }
