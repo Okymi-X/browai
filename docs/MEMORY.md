@@ -1,7 +1,7 @@
 # Memory
 
 ## Current state
-Planning finished. Next action: T-001.
+- Core rules and image handling are done (T-001). Next action: T-002, tabs and perception.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
