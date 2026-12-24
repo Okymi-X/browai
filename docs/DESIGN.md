@@ -17,7 +17,7 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 
 ## Live vision
 - Every reply says where one is (the dialog in front, the section), what plays and how far it is, and what changed since the last view: what, where in the image, when, and the likely cause. The cause is a conclusion from timing, so it says "after", and "by itself" when nothing known came before.
-- `watch` looks for up to 30 seconds or until a change, calm or a text, and returns up to six moments as one image, with yellow frames around what changed.
+- `watch` looks for up to 30 seconds or until a change, calm or a text, and returns up to six moments as one image, with violet frames around what changed.
 - Texts that keep changing in one place, such as captions and counters, are one line with their versions.
 - `inspect` with `timeline` tells the story of the page: actions, requests, changes, in order.
 - Field values are never part of this, and nothing from the time the person drives is.
@@ -47,10 +47,10 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 
 ## Window
 The layout takes its ideas from Zen Browser: vertical tabs, one calm frame around the page, spaces, compact mode and an address field that floats over the page. Only ideas were taken; no code, icons or artwork.
-- The page is a card with round corners (9 px) on one surface that also carries the sidebar. The surface answers the only question that matters here, who is driving: all of it around the page turns yellow while the AI drives and goes back to its quiet colour for the person.
+- The page is a card with round corners (9 px) on one surface that also carries the sidebar. The surface answers the only question that matters here, who is driving: all of it around the page turns violet while the AI drives and goes back to its quiet colour for the person.
 - A rail over the page says the same in words, with the last action or the AI's request and one button that switches control. It stays visible in compact mode and in full screen. Without an AI it only appears for a message and leaves after 8 seconds.
 - While the AI drives, the page ignores the person's mouse and keyboard and the other controls are disabled, so nobody types into the other's work. `Take over` always works.
-- The AI has a cursor of its own over the page: a yellow arrowhead with an ink outline and a tag that says what it does ("click Add to cart"). It glides in 160 to 520 ms, starting and ending gently, frames the element it is about to use, and draws a ring while it presses. The frame goes with the end of the action, the tag 1.6 s later. It is drawn on the window, so pages and captures never contain it. With the desktop's animations off, in a hidden browser, or with `settings` `cursor: fast`, it jumps along in 80 ms.
+- The AI has a cursor of its own over the page: the pointer with the face from the logo, with a white edge, and a violet tag that says what it does ("click Add to cart"). It glides in 160 to 520 ms, starting and ending gently, frames the element it is about to use, and draws a ring while it presses. The frame goes with the end of the action, the tag 1.6 s later. It is drawn on the window, so pages and captures never contain it. With the desktop's animations off, in a hidden browser, or with `settings` `cursor: fast`, it jumps along in 80 ms.
 - Sidebar (244 px), top to bottom: compact mode, back, forward, reload; address and bookmark star; pinned tabs as an icon grid that is the same in every space; the space's name with its menu; its tabs; New tab; spaces, once there are two; desktop, tablet and phone format, and turning the device on its side.
 - Right click on a tab: pin, show next to this page, move to another space, close. Middle click closes.
 - The address palette opens addresses, searches, and offers open tabs, bookmarks and visited pages. Only the person sees that history.
@@ -60,14 +60,16 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 
 | Token | Light | Dark |
 |---|---|---|
-| surface | `#E8E6DE` | `#1D1E21` |
-| raised (active tab, palette) | `#FFFFFF` | `#33353A` |
-| ink | `#17181B` | `#F1EFE8` |
-| quiet text | `#55534B` | `#B3B0A6` |
-| line | `#C9C6BC` | `#45474D` |
-| AI, with ink `#17181B` on it | `#FFE14D` | `#FFE14D` |
+| surface | `#E9EAF0` | `#191A23` |
+| raised (active tab, palette) | `#FFFFFF` | `#2F313D` |
+| ink | `#191A23` | `#F1F1F6` |
+| quiet text | `#535A66` | `#A9AEBB` |
+| line | `#C5C8D4` | `#434655` |
+| AI, with white on it | `#5B2DF5` | `#6C45FF` |
 
 Dark follows the desktop, or `settings` with `dark`.
+
+An empty tab shows the logo, and its entry in the sidebar the small mark. The hint about Ctrl+L is only there while the person drives.
 
 | Shortcut | Does |
 |---|---|
@@ -78,11 +80,34 @@ Dark follows the desktop, or `settings` with `dark`.
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | zoom |
 | Ctrl+Alt+C, Ctrl+Shift+M, Ctrl+M | compact mode, phone format, mute |
 
+## Brand
+The logo is a mouse pointer with a face and an antenna: a browser with someone at the pointer. `brand/mark.svg` and `brand/wordmark.svg` are the sources; `brand/build.py` makes every other file from them, so shapes are never edited twice.
+
+| Colour | Value | For |
+|---|---|---|
+| Ink | `#191A23` | the mark, the letters BROW, text, dark surfaces |
+| Violet | `#5B2DF5` | the AI, and only the AI |
+| Light violet | `#6C45FF`, in the logo on dark `#8F73FF` | the same on ink, where the violet is too dark (2.6:1) |
+| White | `#FFFFFF` | the face, pages, text on violet |
+| Slate | `#707883` | the word "browser" and its lines; for text only the quiet colours of the window |
+
+- Violet means the AI: the letters AI, the surface while it drives, its cursor and tag, the marks in its images. Buttons, links and selections of the person are never violet.
+- Text keeps at least 4.5:1: white on violet 6.7:1, on light violet 5.3:1, quiet text 5.8:1 or more. Violet around ink keeps 3:1.
+- No gradients, shadows or other tints of the logo. On dark ground use `logo-dark.svg`; on pictures and unknown ground `app-icon.svg` or `favicon.svg`, which bring their own edge.
+- Room around the logo: at least the diameter of the antenna's ball. The full logo is at least 120 px wide; below that only the mark. Below 32 px use `favicon.svg`, which has larger eyes and no smile.
+
+| File | For |
+|---|---|
+| `logo.svg`, `logo-dark.svg` | documents and websites, on light and dark ground |
+| `app-icon.svg` | launcher and dock |
+| `favicon.svg`, `favicon.ico`, `favicon.png` | websites, tabs, MCP clients that show icons |
+| `cursor.png`, `logo.png` | built into the program |
+
 ## Accessibility
 Element names come from the accessible name first (label, aria, alt), so a site with good accessibility is also easier for the model.
 
 ## Decisions
 - Images are scaled by Browai to fit the strictest current vision limit (1568 px, 1568 tokens), so the model provider never resizes them and image pixels are the click coordinates. Browai converts them back to the page.
 - Refs are never reused within a session, so an old number cannot hit a new element.
-- Marks are black on yellow (`#FFE14D`, contrast above 15:1) with a dark outline, readable on light and dark pages.
+- Marks are white on the violet of the logo (6.7:1). Their frames lie just outside the element and have a white edge, so they show on every page and cover no letters.
 - Errors say what to do next, because the reader is a model choosing its next call.

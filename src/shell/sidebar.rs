@@ -1,5 +1,6 @@
 //! The sidebar: navigation, address, pinned tabs, the tabs of one space, and formats.
 
+use super::brand;
 use super::widgets::{call, clear, filling_label, host, icon_button, row, set_class, site_icon};
 use crate::browser::Browser;
 use crate::format::{Device, Format};
@@ -270,7 +271,7 @@ impl Sidebar {
             line.set_homogeneous(true);
             for tab in some {
                 let button = gtk::Button::new();
-                button.add(&site_icon(tab.icon.as_ref(), host(&tab.address), 18));
+                button.add(&tab_icon(tab, 18));
                 button.style_context().add_class("pin");
                 mark_state(&button, tab);
                 call(&button, title(tab));
@@ -328,12 +329,7 @@ fn tab_row(browser: &Browser, tab: &TabInfo, person: bool) -> gtk::Box {
     holder.set_sensitive(person);
     let title = title(tab);
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    line.pack_start(
-        &site_icon(tab.icon.as_ref(), host(&tab.address), 16),
-        false,
-        false,
-        0,
-    );
+    line.pack_start(&tab_icon(tab, 16), false, false, 0);
     line.pack_start(&filling_label(title), true, true, 0);
     let select = gtk::Button::new();
     select.add(&line);
@@ -381,6 +377,13 @@ fn act_on(
         }
     });
     button
+}
+
+fn tab_icon(tab: &TabInfo, size: i32) -> gtk::Widget {
+    if tab.address.is_empty() {
+        return brand::icon(size).upcast();
+    }
+    site_icon(tab.icon.as_ref(), host(&tab.address), size)
 }
 
 /// Click shows the tab, middle click closes it, right click opens its menu.

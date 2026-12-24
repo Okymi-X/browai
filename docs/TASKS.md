@@ -118,12 +118,12 @@
 - Verification: 28 unit, 3 end-to-end and 20 page scenarios passed hidden and in a visible window, including a button held across calls; cursor, frame, ring and tag inspected in screenshots on light and dark pages
 
 ## T-015 The Browai brand: logo, icons, cursor and colour rules
-- Status: todo
+- Status: done
 - Type: feat
 - Branch: feat/T-015-brand
 - Depends: T-013
 - Acceptance: every icon comes from the one mark; the window, the AI's cursor and the marks in images follow the logo's colours by written rules; text pairs reach 4.5:1 in light and dark; checked in screenshots
-- Verification: -
+- Verification: 32 unit, 3 end-to-end and 24 page scenarios passed hidden and in a window; the redrawn mark matches the supplied picture to about one pixel; window, cursor, empty tab, tab icon and marks looked at in light and dark; contrasts computed
 
 ## T-016 Hidden pages without the driver of the graphics card
 - Status: todo

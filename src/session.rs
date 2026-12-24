@@ -314,7 +314,7 @@ impl Session {
                 }
                 self.browser.configure(settings).await?;
                 Ok(Done::Acted(
-                    "settings changed; images, javascript, autoplay, block and languages apply from the next load"
+                    "changed the settings; what decides how pages load applies from the next one"
                         .into(),
                     Show::Brief,
                 ))

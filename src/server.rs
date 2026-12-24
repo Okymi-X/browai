@@ -8,7 +8,7 @@ use base64::prelude::BASE64_STANDARD;
 use futures_channel::{mpsc, oneshot};
 use rmcp::handler::server::common::schema_for_input;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Icon, Implementation,
     JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
     ToolAnnotations,
 };
@@ -25,7 +25,7 @@ const BATCH: &str = "batch";
 const MAX_STEPS: usize = 40;
 
 const INSTRUCTIONS: &str = "\
-Browai is your own browser. You see pages as screenshots with numbered yellow marks and act with real mouse and \
+Browai is your own browser. You see pages as screenshots with numbered violet marks and act with real mouse and \
 keyboard input, like a person.
 
 - Start with navigate. Every action returns a fresh image and the numbered elements, so look is only needed to zoom in \
@@ -68,10 +68,22 @@ pub fn serve(output: File, jobs: mpsc::UnboundedSender<Job>) -> anyhow::Result<(
     })
 }
 
+/// For clients that show where tools come from.
+fn icon() -> Icon {
+    let picture = BASE64_STANDARD.encode(include_bytes!("../brand/favicon.svg"));
+    Icon::new(format!("data:image/svg+xml;base64,{picture}"))
+        .with_mime_type("image/svg+xml")
+        .with_sizes(vec!["any".into()])
+}
+
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("browai", env!("CARGO_PKG_VERSION")))
+            .with_server_info(
+                Implementation::new("browai", env!("CARGO_PKG_VERSION"))
+                    .with_title("Browai")
+                    .with_icons(vec![icon()]),
+            )
             .with_instructions(INSTRUCTIONS)
     }
 
