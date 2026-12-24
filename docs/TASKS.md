@@ -151,7 +151,7 @@
 - Verification: 39 unit, 3 end-to-end and 25 page scenarios passed hidden and in a window; controls looked at at rest and pointed at, light and dark; close clicked; on the Hyprland desktop the floating frame looked at and hiding moved the window to the scratchpad while the AI went on; enlarge and dragging need a window manager and were not played
 
 ## T-019 Settings the person can open
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-019-settings-panel
 - Depends: T-018
