@@ -147,8 +147,8 @@ const browaiNews = ({ walk, clean, short, isShown, isInteractive, describe, role
     && !isSkipped(element) && (clean(element.innerText) || PLAIN[element.tagName] || isInteractive(element)
       || element.querySelector("img, video, canvas, iframe")));
 
-  function gather(since) {
-    const all = [...records, ...byStyle()].filter((record) => record.at >= since && isWorthTelling(record));
+  // One entry for each thing that changed, however many steps it took.
+  function merge(all) {
     const appeared = new Set(all.filter(({ what }) => what === "appeared").map(({ element }) => element));
     const newPart = (element) => {
       let outermost = null;
@@ -157,24 +157,32 @@ const browaiNews = ({ walk, clean, short, isShown, isInteractive, describe, role
     };
     const told = new Map();
     for (const record of all) {
-      const { what, element } = record;
-      const whole = newPart(element);
+      const whole = newPart(record.element), isGone = record.what === "went";
       // What fills a new part belongs to it, so its time is when it was last filled.
-      if (what === "went" && whole) continue;
-      // Several steps on one element are one piece of news: from the first text to the last.
-      const key = what === "went" ? record.text : whole || element;
+      if (isGone && whole) continue;
+      const key = isGone ? record.text : whole || record.element;
       const known = told.get(key);
-      if (known) [known.at, known.times] = [record.at, known.times + 1];
-      else told.set(key, whole ? { at: record.at, what: "appeared", element: whole, times: 1 } : { ...record, times: 1 });
+      if (known) known.at = record.at;
+      else told.set(key, whole ? { at: record.at, what: "appeared", element: whole } : { ...record });
     }
-    const list = [...told.values()].map(tell)
-            .filter((item) => (item.what !== "text" || item.was !== item.text) && (item.kind !== "text" || item.text));
+    return [...told.values()];
+  }
+
+  // The news that matter most, with room for what is out of view or gone.
+  function choose(list) {
     const isSeen = ({ area: [x, y, width, height] }) => y < innerHeight && y + height > 0 && x < innerWidth && x + width > 0;
     const weight = ({ kind, area: [, , width, height] }) => (LOUD.has(kind) ? 1e9 : 0) + Math.min(width * height, 1e7);
     const heaviest = (items, limit) => items.sort((one, other) => weight(other) - weight(one)).slice(0, limit);
     const gone = list.filter(({ what }) => what === "went"), rest = list.filter(({ what }) => what !== "went");
-    const chosen = new Set([...heaviest(rest.filter(isSeen), TOLD), ...heaviest(rest.filter((item) => !isSeen(item)), FEW),
+    return new Set([...heaviest(rest.filter(isSeen), TOLD), ...heaviest(rest.filter((item) => !isSeen(item)), FEW),
       ...heaviest(gone, FEW)]);
+  }
+
+  function gather(since) {
+    const all = [...records, ...byStyle()].filter((record) => record.at >= since && isWorthTelling(record));
+    const list = merge(all).map(tell)
+      .filter((item) => (item.what !== "text" || item.was !== item.text) && (item.kind !== "text" || item.text));
+    const chosen = choose(list);
     return { changes: list.filter((item) => chosen.has(item)), more: list.length - chosen.size + lost };
   }
 

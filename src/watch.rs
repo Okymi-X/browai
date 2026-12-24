@@ -23,6 +23,8 @@ const LONGEST: f64 = 30.0;
 const CALM: u64 = 1000;
 /// Time for a change to finish drawing before it is shown.
 const DRAWN: Duration = Duration::from_millis(250);
+/// A page that is just being loaded may not be drawable at once.
+const FIRST_TRIES: usize = 8;
 const MOMENTS: usize = 6;
 const LINES: usize = 40;
 
@@ -47,45 +49,65 @@ pub async fn watch(browser: &Browser, page: &Page, ask: &Watch) -> Result<Reply>
     let playing = timeline::playing(page).await;
     let start = now();
     let mut reel = Reel::start(page, area).await?;
-    let (mut changed, mut news) = (start, Vec::new());
-    let ended = loop {
-        glib::timeout_future(PAUSE).await;
-        if page.is_frozen() {
-            break "a dialog opened";
-        }
-        let told = timeline::news(page, &browser.refs, Some(start)).await;
-        let moved = reel.add(page, area, start).await?;
-        if moved || !told.is_empty() || page.view.is_loading() {
-            changed = now();
-        }
-        let is_news = moved || !told.is_empty();
-        news.extend(told);
-        match ask.until {
-            Until::Time => {}
-            Until::Change if is_news => {
-                glib::timeout_future(DRAWN).await;
-                news.extend(timeline::news(page, &browser.refs, Some(start)).await);
-                reel.add(page, area, start).await?;
-                break "something changed";
-            }
-            Until::Calm if now() - changed >= CALM => break "it is calm",
-            Until::Change | Until::Calm => {}
-        }
-        if let Some(text) = &ask.text
-            && page_contains(page, text).await
-        {
-            break "the text is there";
-        }
-        if (now() - start) as f64 >= limit * 1000.0 {
-            break "the time is over";
-        }
-    };
+    let ended = look_on(browser, page, ask, &mut reel, (area, start, limit)).await?;
     let took = (now() - start) as f64 / 1000.0;
     let mut text = format!("Watched for {took:.1}s, until {ended}.\n");
     if !playing.is_empty() {
         let _ = write!(text, "At the start - {playing}");
     }
     let strip = reel.finish(page, &mut text, start).await?;
+    tell(page, &mut text, start);
+    let show = ask.show.unwrap_or(Show::Text);
+    let now = observe::page(browser, page, show, !page.view.is_loading()).await?;
+    let _ = write!(text, "\nNow:\n{}", now.text);
+    let mut images = strip.into_iter().collect::<Vec<_>>();
+    images.extend(now.images);
+    Ok(Reply { text, images })
+}
+
+/// Collects moments until there is a reason to stop, and says which.
+async fn look_on(
+    browser: &Browser,
+    page: &Page,
+    ask: &Watch,
+    reel: &mut Reel,
+    (area, start, limit): (Rect, u64, f64),
+) -> Result<&'static str> {
+    let mut changed = start;
+    loop {
+        glib::timeout_future(PAUSE).await;
+        if page.is_frozen() {
+            return Ok("a dialog opened");
+        }
+        let is_told = !timeline::news(page, &browser.refs, Some(start))
+            .await
+            .is_empty();
+        let is_news = reel.add(page, area, start).await? || is_told;
+        if is_news || page.view.is_loading() {
+            changed = now();
+        }
+        if ask.until == Until::Change && is_news {
+            glib::timeout_future(DRAWN).await;
+            timeline::news(page, &browser.refs, Some(start)).await;
+            reel.add(page, area, start).await?;
+            return Ok("something changed");
+        }
+        if ask.until == Until::Calm && now() - changed >= CALM {
+            return Ok("it is calm");
+        }
+        if let Some(text) = &ask.text
+            && page_contains(page, text).await
+        {
+            return Ok("the text is there");
+        }
+        if (now() - start) as f64 >= limit * 1000.0 {
+            return Ok("the time is over");
+        }
+    }
+}
+
+/// Adds what happened since the start, in words.
+fn tell(page: &Page, text: &mut String, start: u64) {
     let mut lines = timeline::report(page, Some(start));
     if lines.is_empty() {
         lines.push("nothing happened in the page itself".into());
@@ -95,22 +117,23 @@ pub async fn watch(browser: &Browser, page: &Page, ask: &Watch) -> Result<Reply>
         lines.truncate(LINES);
         lines.push(format!("and {left} more; inspect timeline has them"));
     }
-    let _ = writeln!(text, "What happened (seconds since the start):");
+    text.push_str("What happened (seconds since the start):\n");
     for line in lines {
         let _ = writeln!(text, "{line}");
     }
-
-    let show = ask.show.unwrap_or(Show::Text);
-    let now = observe::page(browser, page, show, !page.view.is_loading()).await?;
-    let _ = write!(text, "\nNow:\n{}", now.text);
-    let mut images = strip.into_iter().collect::<Vec<_>>();
-    images.extend(now.images);
-    Ok(Reply { text, images })
 }
 
 impl Reel {
     async fn start(page: &Page, area: Rect) -> Result<Self> {
-        let capture = page.capture().await?;
+        let mut capture = page.capture().await;
+        for _ in 0..FIRST_TRIES {
+            if capture.is_ok() {
+                break;
+            }
+            glib::timeout_future(DRAWN).await;
+            capture = page.capture().await;
+        }
+        let capture = capture?;
         let width = page.size().0;
         let still = Still::take(&capture, width, area, 0.0, Vec::new())?;
         Ok(Self {
@@ -121,7 +144,10 @@ impl Reel {
 
     /// Looks again and keeps the picture when it differs. Returns whether it did.
     async fn add(&mut self, page: &Page, area: Rect, start: u64) -> Result<bool> {
-        let capture = page.capture().await?;
+        // A page that is being replaced cannot be drawn; the next look will do.
+        let Ok(capture) = page.capture().await else {
+            return Ok(false);
+        };
         let (width, at) = (page.size().0, now());
         let grid = Grid::of(&capture, width)?;
         let places: Vec<Rect> = grid

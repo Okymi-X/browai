@@ -10,6 +10,7 @@
 - 2026-12-24 T-005: Two live tabs by default and engine memory limits, because sleeping tabs save the most; tabs with edited fields never sleep
 - 2026-12-24 T-009: The window borrows ideas from Zen Browser (vertical tabs, framed page, spaces, compact mode, floating address palette) but no code or artwork, because Zen is MPL and its look is its own
 - 2026-12-24 T-009: A hidden browser moves its pages into the window only for handoff and back afterwards, so checks and sign-ins work without starting again
+- 2026-12-24 T-010: Causes of changes are concluded from timing and worded as 'after', because WebKit offers no real cause
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -24,6 +25,8 @@
 - 2026-12-24 T-007: Swipes do not scroll -> the engine gets the touch events but its own touch scrolling does not start from synthesized ones -> scroll uses the wheel in every format
 - 2026-12-24 T-009: A page process aborted once inside WebKit during dark mode, split view and format changes; five repeats did not -> cause unknown -> crashed pages are loaded again once and reported
 - 2026-12-24 T-009: Window opens wider than the screen after a hidden handoff -> the offscreen size request was still set -> fit the pages before showing the window
+- 2026-12-24 T-010: Video and sound never start in a hidden browser -> the engine treats pages in GtkOffscreenWindow as not in a window -> src/shell/offstage.rs is a normal GtkWindow with an offscreen surface; two GDK monitor warnings per page are harmless
+- 2026-12-24 T-010: The first key after opening a page is ignored -> document.hasFocus() is still false -> control::take_keyboard waits 60 ms after giving the page the focus
 
 ## Commands
 - Build: `cargo build --release`

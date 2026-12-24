@@ -81,6 +81,8 @@
 - Depends: T-009
 - Acceptance: on the fixture site an action reports what it changed with place, time and cause; watching returns the moments as one image and stops at a change, when calm or at a text; nothing done by the person is reported
 - Verification: 27 unit, 3 end-to-end and 20 page scenarios passed hidden and in a visible window; on YouTube Shorts video plays hidden, moments, play state, keys and scrolling were checked, also by an independent agent run
+- Allow: risky src/raw.rs - the environment is set once at the start, before any thread exists; the block states its safety argument
+- Allow: srp src/news.js - the counted function is the wrapper of the whole frame script module; the functions inside stay small
 
 ## T-011 Settings the AI can see, change and remember, also per site
 - Status: todo
