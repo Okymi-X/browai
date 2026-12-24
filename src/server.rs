@@ -35,6 +35,9 @@ and anything unmarked. Zoom with look region when details are too small.
 - Read long text with read, and jump to things with find; both are cheaper than scrolling through images. Every \
 action takes show: image (default, screenshot and element list), text (only the list) or brief (only what happened). Use \
 the smaller ones, or a batch, when you do not need to see every step.
+- Replies tell what changed since your last view, where (x,y in the image), when (seconds after your action) and why, as \
+far as the timing shows. Check there whether an action worked. For things that move or happen by themselves, use watch; \
+inspect timeline has the whole story.
 - When a reply says WAITING FOR AN ANSWER, use answer.
 - For sign-in, payment, two-factor codes and anything the person should decide, use handoff. The person then \
 drives in the window until they give control back.
@@ -131,7 +134,7 @@ fn step(name: &str, mut fields: Map<String, Value>) -> Result<Action, String> {
 
 fn present(finished: Finished) -> CallToolResult {
     let mut content = vec![ContentBlock::text(enclose(&finished.reply.text))];
-    if let Some(jpeg) = finished.reply.jpeg {
+    for jpeg in finished.reply.images {
         content.push(ContentBlock::image(
             BASE64_STANDARD.encode(jpeg),
             "image/jpeg",
@@ -159,7 +162,7 @@ struct Entry {
     schema: fn() -> Result<Arc<JsonObject>, String>,
 }
 
-const TOOLS: [Entry; 21] = [
+const TOOLS: [Entry; 22] = [
     Entry {
         name: "navigate",
         about: "Open an address, search the web, or go back, forward, reload or stop.",
@@ -249,6 +252,12 @@ const TOOLS: [Entry; 21] = [
         about: "Wait for text to appear or go away, or for some seconds.",
         reads: true,
         schema: schema_for_input::<a::Wait>,
+    },
+    Entry {
+        name: "watch",
+        about: "Watch the page for some seconds, or until it changes or is calm: one image with the moments that differ, and what happened, where, when and why. For videos, animations, games, live data and anything that happens by itself.",
+        reads: true,
+        schema: schema_for_input::<a::Watch>,
     },
     Entry {
         name: "evaluate",

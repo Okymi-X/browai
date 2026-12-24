@@ -3,7 +3,8 @@
 use crate::frames::{Frame, Token};
 use crate::page::Page;
 use crate::refs::Refs;
-use crate::vision::Rect;
+use crate::timeline::Change;
+use crate::vision::{Rect, overlap};
 use anyhow::{Context, Result, anyhow, bail};
 use futures_util::future::join_all;
 use serde::Deserialize;
@@ -362,6 +363,59 @@ pub async fn locate(page: &Page, refs: &Refs, number: u32) -> Result<Target> {
     })
 }
 
+/// What changed in every frame since the last time, in view pixels, and how much more.
+pub async fn changes(page: &Page, refs: &Refs, since: u64) -> (Vec<Change>, usize) {
+    #[derive(Deserialize)]
+    struct News {
+        changes: Vec<Change>,
+        more: usize,
+    }
+    let calls = page.frames.all().into_iter().map(|frame| async move {
+        let args = json!({ "since": since });
+        let news = page.frames.call::<News>(&frame.token, "changes", args);
+        // A frame that is gone has nothing to tell any more.
+        let news = news.await.ok()?;
+        let origin = if news.changes.is_empty() {
+            Some((0.0, 0.0))
+        } else {
+            origin(page, &frame.path).await
+        };
+        Some((frame, news, origin))
+    });
+    let zoom = page.view.zoom_level();
+    let (mut all, mut more) = (Vec::new(), 0);
+    for (frame, news, origin) in join_all(calls).await.into_iter().flatten() {
+        more += news.more;
+        for mut change in news.changes {
+            let area = change.area.map(|side| side * zoom);
+            change.area = match origin {
+                Some((x, y)) => [area[0] + x, area[1] + y, area[2], area[3]],
+                None => [0.0; 4],
+            };
+            change.id = change.id.map(|id| refs.number(&frame.token, id));
+            all.push(change);
+        }
+    }
+    all.sort_by_key(|change| change.at);
+    (all, more)
+}
+
+/// Where a frame begins in the view, or nothing when it cannot be seen.
+async fn origin(page: &Page, path: &[usize]) -> Option<(f64, f64)> {
+    let (mut x, mut y) = (0.0, 0.0);
+    for depth in 0..path.len() {
+        let parent = page.frames.at(&path[..depth])?;
+        let index = json!({ "index": path[depth] });
+        let found = page
+            .frames
+            .call::<Option<FrameBox>>(&parent.token, "frameBox", index);
+        let area = found.await.ok()??.area;
+        (x, y) = (x + area[0], y + area[1]);
+    }
+    let zoom = page.view.zoom_level();
+    Some((x * zoom, y * zoom))
+}
+
 fn child_path(frame: &Frame, index: i64) -> Vec<usize> {
     let mut path = frame.path.clone();
     path.push(usize::try_from(index).unwrap_or(usize::MAX));
@@ -375,18 +429,6 @@ fn shifted([x, y, width, height]: [f64; 4], origin: (f64, f64)) -> Rect {
         width,
         height,
     }
-}
-
-fn overlap(a: Rect, b: Rect) -> Option<Rect> {
-    let (x, y) = (a.x.max(b.x), a.y.max(b.y));
-    let width = (a.x + a.width).min(b.x + b.width) - x;
-    let height = (a.y + a.height).min(b.y + b.height) - y;
-    (width > 0.0 && height > 0.0).then_some(Rect {
-        x,
-        y,
-        width,
-        height,
-    })
 }
 
 fn holds(area: Rect, (x, y): (f64, f64)) -> bool {

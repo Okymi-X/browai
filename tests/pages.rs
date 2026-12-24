@@ -6,6 +6,7 @@ mod support;
 use browai::browser::Browser;
 use browai::config::Config;
 use browai::control::{self, At, Click, Typing};
+use browai::devtools;
 use browai::downloads::State;
 use browai::format::Device;
 use browai::page::Page;
@@ -75,6 +76,7 @@ fn main() {
     let port = support::serve();
     // The same scenarios run in the visible window, for example under Xvfb.
     let hidden = std::env::var_os("BROWAI_TEST_WINDOW").is_none();
+    browai::engine::prepare(hidden);
     gtk::init().expect("a display is needed");
     let uploads = std::env::temp_dir().join(format!("browai-uploads-{}", std::process::id()));
     std::fs::create_dir_all(&uploads).unwrap();
@@ -117,6 +119,9 @@ fn main() {
         sessions_report_and_debug(&fixture).await;
         formats_change_size_and_input(&fixture).await;
         clicks_land_at_every_zoom(&fixture).await;
+        changes_are_told_with_their_reason(&fixture).await;
+        sound_and_video_are_told(&fixture).await;
+        watching_shows_the_moments(&fixture).await;
         crashed_pages_come_back(&fixture).await;
         human_checks_are_left_to_people(&fixture).await;
         nothing_works_while_the_person_drives(&fixture).await;
@@ -801,6 +806,171 @@ async fn clicks_land_at_every_zoom(fixture: &Fixture) {
             .contains("zoom must be")
     );
     println!("ok clicks_land_at_every_zoom");
+}
+
+/// The lines of a reply that tell a change with this text.
+fn told<'a>(reply: &'a str, text: &str) -> &'a str {
+    let line = reply
+        .lines()
+        .find(|line| line.trim_start().starts_with('+') && line.contains(text));
+    line.unwrap_or_else(|| panic!("nothing told about {text}:\n{reply}"))
+}
+
+async fn changes_are_told_with_their_reason(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let site = &fixture.site;
+    let open = json!({"action": "navigate", "to": format!("{site}/live.html"), "show": "text"});
+    let first = act(&session, open).await.unwrap();
+    assert!(!first.contains("Changed since"), "{first}");
+    assert!(first.contains("Section: \"Shop\""), "{first}");
+    let click = async |name: &str| {
+        let number = number(&fixture.look().await, name).unwrap();
+        act(
+            &session,
+            json!({"action": "click", "ref": number, "show": "text"}),
+        )
+        .await
+        .unwrap()
+    };
+
+    let added = click("Add to cart").await;
+    let dialog = told(&added, "dialog");
+    assert!(
+        dialog.contains("Added") && dialog.contains(", at "),
+        "{dialog}"
+    );
+    assert!(
+        dialog.contains("after the answer to GET /slow, which was sent after you clicked"),
+        "{dialog}"
+    );
+    let total = told(&added, "0 items");
+    assert!(
+        total.contains("is now text \"1 item\" in \"Shop\""),
+        "{total}"
+    );
+    assert!(added.contains("In front: dialog \"Added\""), "{added}");
+
+    // Also when nothing was shown of this page before.
+    let again = json!({"action": "navigate", "to": format!("{site}/live.html"), "show": "brief"});
+    act(&session, again).await.unwrap();
+    let menu = click("Menu").await;
+    let shown = told(&menu, "Account settings");
+    assert!(
+        shown.contains("appeared") && shown.contains("after you clicked"),
+        "{shown}"
+    );
+    let closed = click("Menu").await;
+    assert!(told(&closed, "Account settings").contains("went away"));
+    assert!(told(&click("Remove offer").await, "Special offer").contains("went away"));
+    let calm = act(&session, json!({"action": "look"})).await.unwrap();
+    assert!(!calm.contains("Changed since"), "{calm}");
+
+    // What happens while the person drives is theirs.
+    fixture.browser.hand_over(true, "");
+    let page = fixture.browser.page();
+    devtools::evaluate(
+        &page,
+        "document.getElementById('total').textContent = 'private'",
+    )
+    .await
+    .unwrap();
+    glib::timeout_future(Duration::from_millis(50)).await;
+    fixture.browser.hand_over(false, "");
+    let after = act(&session, json!({"action": "look"})).await.unwrap();
+    assert!(!after.contains("Changed since"), "{after}");
+    let story = json!({"action": "inspect", "what": "timeline"});
+    let story = act(&session, story).await.unwrap();
+    assert!(!story.contains("Add to cart"), "{story}");
+    println!("ok changes_are_told_with_their_reason");
+}
+
+async fn sound_and_video_are_told(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/live.html").await;
+    let play = async || {
+        let number = number(&fixture.look().await, "Play sound");
+        let click = json!({"action": "click", "ref": number, "show": "text"});
+        act(&session, click).await.unwrap()
+    };
+    let playing = play().await;
+    assert!(playing.contains("Media: audio playing, 0:0"), "{playing}");
+    let paused = play().await;
+    assert!(paused.contains("Media: audio paused"), "{paused}");
+    assert!(
+        told(&paused, "audio is now paused").contains("after you clicked"),
+        "{paused}"
+    );
+    println!("ok sound_and_video_are_told");
+}
+
+async fn watching_shows_the_moments(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/live.html").await;
+    let watch = async |arguments: serde_json::Value| {
+        let mut fields = arguments;
+        fields["action"] = "watch".into();
+        let action = serde_json::from_value(fields).unwrap();
+        session.perform(action, false).await.unwrap()
+    };
+    let calm = watch(json!({"until": "calm", "seconds": 10})).await;
+    assert!(calm.text.contains("until it is calm"), "{}", calm.text);
+    assert!(
+        calm.images.is_empty(),
+        "nothing moved, so there is no strip"
+    );
+
+    fixture.click("Start clock").await;
+    let change = watch(json!({"until": "change", "seconds": 10})).await;
+    assert!(
+        change.text.contains("until something changed"),
+        "{}",
+        change.text
+    );
+    assert!(
+        told(&change.text, "Time is up").contains("by itself"),
+        "{}",
+        change.text
+    );
+
+    fixture.click("Start captions").await;
+    let talk = watch(json!({"seconds": 4})).await.text;
+    let captions = "text kept changing";
+    assert_eq!(talk.matches(captions).count(), 1, "{talk}");
+    assert!(
+        talk.contains("\"one two\" / \"three four\" / \"five six\""),
+        "{talk}"
+    );
+
+    fixture.click("Start drawing").await;
+    let drawing = watch(json!({"seconds": 4.5, "show": "image"})).await;
+    assert_eq!(drawing.images.len(), 2, "{}", drawing.text);
+    assert!(
+        drawing.text.contains("Moving picture: canvas at 700,175"),
+        "{}",
+        drawing.text
+    );
+    assert!(
+        drawing
+            .images
+            .iter()
+            .all(|jpeg| jpeg.starts_with(&[0xFF, 0xD8]))
+    );
+    if let Some(folder) = std::env::var_os("BROWAI_TEST_IMAGES") {
+        std::fs::write(
+            std::path::Path::new(&folder).join("strip.jpg"),
+            &drawing.images[0],
+        )
+        .unwrap();
+    }
+
+    fixture.click("Start clock").await;
+    let words = watch(json!({"text": "Go to checkout", "seconds": 0.5})).await;
+    assert!(
+        words.text.contains("until the time is over"),
+        "{}",
+        words.text
+    );
+    println!("ok watching_shows_the_moments");
 }
 
 async fn crashed_pages_come_back(fixture: &Fixture) {

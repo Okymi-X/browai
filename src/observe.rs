@@ -6,6 +6,7 @@ use crate::control::whole_view;
 use crate::human;
 use crate::page::Page;
 use crate::perceive::{self, Element, Survey};
+use crate::timeline;
 use crate::vision::{self, Mark, Rect, View};
 use anyhow::{Result, bail};
 use std::fmt::Write as _;
@@ -16,18 +17,25 @@ const MAX_ENLARGE: f64 = 3.0;
 #[derive(Default)]
 pub struct Reply {
     pub text: String,
-    pub jpeg: Option<Vec<u8>>,
+    /// Positions for clicks refer to the last one.
+    pub images: Vec<Vec<u8>>,
 }
 
 impl From<String> for Reply {
     fn from(text: String) -> Self {
-        Self { text, jpeg: None }
+        Self {
+            text,
+            images: Vec::new(),
+        }
     }
 }
 
 /// Describes the page in front, with or without an image.
 pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> Result<Reply> {
     let mut text = headline(browser, page, loaded);
+    if !page.is_frozen() {
+        text.push_str(&timeline::playing(page).await);
+    }
     if show == Show::Brief || page.is_frozen() {
         return Ok(text.into());
     }
@@ -40,24 +48,32 @@ pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> R
         Err(error) => {
             // Error pages and plain files have no frame script; the image still helps.
             let _ = writeln!(text, "Elements could not be listed: {error}");
-            let jpeg = if show == Show::Image {
-                Some(image(page, whole_view(page), &[]).await?)
+            let images = if show == Show::Image {
+                vec![image(page, whole_view(page), &[]).await?]
             } else {
-                None
+                Vec::new()
             };
-            return Ok(Reply { text, jpeg });
+            return Ok(Reply { text, images });
         }
     };
     if let Ok(Some(check)) = human::look(page).await {
         let _ = writeln!(text, "{}", check.describe());
         survey.elements.retain(|e| !check.covers_middle(e.rect));
     }
-    describe(&mut text, &survey);
-    let jpeg = match show {
-        Show::Image => Some(image(page, whole_view(page), &survey.elements).await?),
-        _ => None,
+    let images = match show {
+        Show::Image => vec![image(page, whole_view(page), &survey.elements).await?],
+        _ => Vec::new(),
     };
-    Ok(Reply { text, jpeg })
+    text.push_str(&timeline::whereabouts(page).await);
+    let news = timeline::news(page, &browser.refs, None).await;
+    if !news.is_empty() {
+        text.push_str("Changed since your last view:\n");
+        for line in news {
+            let _ = writeln!(text, "  {line}");
+        }
+    }
+    describe(&mut text, &survey);
+    Ok(Reply { text, images })
 }
 
 /// An enlarged part of the page, given in pixels of the latest image.
@@ -67,22 +83,7 @@ pub async fn region(
     region: [f64; 4],
     marks: bool,
 ) -> Result<Reply> {
-    let [x, y, width, height] = region;
-    if width < 4.0 || height < 4.0 {
-        bail!("the region is too small");
-    }
-    let seen = page.seen.get().unwrap_or_else(|| whole_view(page));
-    let (left, top) = seen.to_page(x, y)?;
-    let (right, bottom) = seen.to_page(
-        (x + width).min(f64::from(seen.image.0) - 1.0),
-        (y + height).min(f64::from(seen.image.1) - 1.0),
-    )?;
-    let area = Rect {
-        x: left,
-        y: top,
-        width: right - left,
-        height: bottom - top,
-    };
+    let area = region_area(page, region)?;
     let view = View::new(area, MAX_ENLARGE);
     let elements = if marks {
         perceive::survey(page, &browser.refs).await?.elements
@@ -96,7 +97,27 @@ pub async fn region(
     );
     Ok(Reply {
         text,
-        jpeg: Some(jpeg),
+        images: vec![jpeg],
+    })
+}
+
+/// The part of the page a region of the latest image shows.
+pub fn region_area(page: &Page, region: [f64; 4]) -> Result<Rect> {
+    let [x, y, width, height] = region;
+    if width < 4.0 || height < 4.0 {
+        bail!("the region is too small");
+    }
+    let seen = page.seen.get().unwrap_or_else(|| whole_view(page));
+    let (left, top) = seen.to_page(x, y)?;
+    let (right, bottom) = seen.to_page(
+        (x + width).min(f64::from(seen.image.0) - 1.0),
+        (y + height).min(f64::from(seen.image.1) - 1.0),
+    )?;
+    Ok(Rect {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
     })
 }
 

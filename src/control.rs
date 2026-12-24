@@ -9,7 +9,6 @@ use crate::vision::{Rect, View};
 use anyhow::{Result, bail};
 use gtk::gdk::ModifierType;
 use gtk::glib;
-use gtk::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -17,6 +16,8 @@ use webkit2gtk::WebViewExt;
 
 const GLIDE_STEPS: u32 = 10;
 const FRAME: Duration = Duration::from_millis(8);
+/// How long the news that it has the keyboard takes to reach a page.
+const FOCUSED: Duration = Duration::from_millis(60);
 const PRESS: Duration = Duration::from_millis(35);
 const KEYSTROKE: Duration = Duration::from_millis(9);
 /// Longer text is pasted into the field in one go after this many typed characters.
@@ -126,6 +127,13 @@ async fn move_along(
     Ok(())
 }
 
+async fn take_keyboard(page: &Page) -> Result<()> {
+    if input::focus(&page.view)? {
+        glib::timeout_future(FOCUSED).await;
+    }
+    Ok(())
+}
+
 pub async fn hover(browser: &Browser, page: &Page, at: At) -> Result<String> {
     let spot = spot(browser, page, at).await?;
     glide(page, spot.point, ModifierType::empty()).await?;
@@ -139,7 +147,7 @@ pub async fn click(browser: &Browser, page: &Page, at: At, click: Click) -> Resu
 }
 
 async fn click_at(page: &Page, point: (f64, f64), click: Click) -> Result<()> {
-    page.view.grab_focus();
+    take_keyboard(page).await?;
     if page.touch.get() && click.button == Button::Left {
         return tap(page, point, click).await;
     }
@@ -200,7 +208,7 @@ pub async fn drag(browser: &Browser, page: &Page, path: &[At]) -> Result<String>
             "dragged, but the target did not accept the drop".into()
         });
     }
-    page.view.grab_focus();
+    take_keyboard(page).await?;
     if page.touch.get() {
         swipe(page, start, &points).await?;
         return Ok("swiped".into());
@@ -290,7 +298,7 @@ pub async fn type_text(browser: &Browser, page: &Page, typing: &Typing) -> Resul
             format!(" into {}", spot.describe())
         }
         None => {
-            page.view.grab_focus();
+            take_keyboard(page).await?;
             String::new()
         }
     };
@@ -332,7 +340,7 @@ async fn stroke(page: &Page, state: ModifierType, key: Key, hold: Duration) -> R
 pub async fn press(page: &Page, combination: &str, hold: Duration) -> Result<String> {
     let (state, key) = input::combination(combination)?;
     human::keep_off(page, None).await?;
-    page.view.grab_focus();
+    take_keyboard(page).await?;
     stroke(page, state, key, KEYSTROKE.max(hold.min(MAX_HOLD))).await?;
     glib::timeout_future(KEYSTROKE).await;
     Ok(format!("pressed {combination}"))
@@ -380,7 +388,7 @@ pub async fn wait_for(page: &Page, text: &str, gone: bool, limit: Duration) -> R
     }
 }
 
-async fn page_contains(page: &Page, text: &str) -> bool {
+pub async fn page_contains(page: &Page, text: &str) -> bool {
     #[derive(Deserialize)]
     struct Contains {
         found: bool,

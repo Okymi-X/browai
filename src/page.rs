@@ -6,6 +6,7 @@ use crate::input;
 use crate::network::Network;
 use crate::policy;
 use crate::prompt::Prompt;
+use crate::timeline::Timeline;
 use crate::vision::View;
 use gtk::cairo::ImageSurface;
 use gtk::glib::{self, prelude::*};
@@ -15,13 +16,13 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webkit2gtk::{
-    DeviceInfoPermissionRequest, GeolocationPermissionRequest, HardwareAccelerationPolicy,
-    LoadEvent, NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt,
-    NavigationType, NotificationPermissionRequest, PermissionRequest, PermissionRequestExt,
-    PolicyDecision, PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision,
-    ResponsePolicyDecisionExt, Settings, SettingsExt, SnapshotOptions, SnapshotRegion,
-    URIRequestExt, URIResponseExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt,
-    WebContext, WebResourceExt, WebView, WebViewExt,
+    DeviceInfoPermissionRequest, GeolocationPermissionRequest, LoadEvent, NavigationAction,
+    NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType,
+    NotificationPermissionRequest, PermissionRequest, PermissionRequestExt, PolicyDecision,
+    PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt,
+    Settings, SettingsExt, SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt,
+    UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebContext, WebResourceExt, WebView,
+    WebViewExt,
 };
 
 const FIRST_LOOK: Duration = Duration::from_millis(80);
@@ -36,6 +37,7 @@ pub struct Page {
     pub view: WebView,
     pub frames: Rc<Frames>,
     pub network: Rc<Network>,
+    pub timeline: Timeline,
     pub pointer: Cell<Option<(f64, f64)>>,
     /// Used with a finger instead of a mouse.
     pub touch: Cell<bool>,
@@ -54,8 +56,8 @@ pub enum Origin<'a> {
 }
 
 impl Page {
-    pub fn new(origin: &Origin<'_>, hidden: bool, browser: &Weak<Browser>) -> Rc<Self> {
-        let builder = WebView::builder().settings(&settings(hidden));
+    pub fn new(origin: &Origin<'_>, browser: &Weak<Browser>) -> Rc<Self> {
+        let builder = WebView::builder().settings(&settings());
         let (view, frames) = match origin {
             Origin::Context(context) => {
                 let (manager, frames) = Frames::install();
@@ -75,6 +77,7 @@ impl Page {
             view,
             frames,
             network: Rc::default(),
+            timeline: Timeline::default(),
             pointer: Cell::default(),
             touch: Cell::default(),
             seen: Cell::default(),
@@ -92,7 +95,9 @@ impl Page {
     }
 
     pub fn note(&self, text: impl Into<String>) {
-        self.notes.borrow_mut().push(text.into());
+        let text = text.into();
+        self.timeline.noted(&text);
+        self.notes.borrow_mut().push(text);
     }
 
     pub fn take_notes(&self) -> Vec<String> {
@@ -171,14 +176,20 @@ impl Page {
                     page.network.page_started();
                     page.clear_prompt();
                 }
-                LoadEvent::Finished => page.remember_visit(&owner),
+                LoadEvent::Committed => page.timeline.opened(&page.address()),
+                LoadEvent::Finished => {
+                    page.timeline.loaded();
+                    page.remember_visit(&owner);
+                }
                 _ => {}
             }
         });
         let page = Rc::downgrade(self);
         self.view.connect_load_failed(move |_, _, address, error| {
             if let Some(page) = page.upgrade()
-                && !error.matches(webkit2gtk::NetworkError::Cancelled)
+                                && !error.matches(webkit2gtk::NetworkError::Cancelled)
+                // A video or sound opened directly loads in the engine's own player.
+                && !error.matches(webkit2gtk::PluginError::WillHandleLoad)
                 && !error.matches(webkit2gtk::PolicyError::FrameLoadInterruptedByPolicyChange)
             {
                 page.note(format!("loading {address} failed: {}", error.message()));
@@ -399,6 +410,8 @@ impl Page {
     }
 
     fn ask(&self, prompt: Prompt) {
+        self.timeline
+            .noted(&format!("asked: {}", prompt.question()));
         self.prompt.replace(Some(Rc::new(prompt)));
     }
 
@@ -501,7 +514,7 @@ fn permission_name(request: &PermissionRequest) -> String {
     }
 }
 
-fn settings(hidden: bool) -> Settings {
+fn settings() -> Settings {
     let settings = Settings::new();
     // Pages kept for the back button cost memory and would answer with stale content.
     settings.set_enable_page_cache(false);
@@ -509,8 +522,6 @@ fn settings(hidden: bool) -> Settings {
     settings.set_enable_smooth_scrolling(false);
     settings.set_enable_media_stream(true);
     settings.set_javascript_can_access_clipboard(true);
-    if hidden {
-        settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
-    }
+
     settings
 }

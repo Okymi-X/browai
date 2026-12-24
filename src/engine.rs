@@ -9,6 +9,13 @@ use webkit2gtk::{
     WebContextExt, WebsiteDataManager,
 };
 
+/// Has to run first, before GTK starts.
+pub fn prepare(hidden: bool) {
+    if hidden {
+        crate::raw::share_pictures_in_memory();
+    }
+}
+
 /// Two browsers writing one profile would damage it. `None` means it is in use.
 pub fn claim_profile(folder: &Path) -> Result<Option<File>> {
     private_folder(folder)?;
@@ -59,7 +66,9 @@ pub fn web_context(config: &Config) -> Result<WebContext> {
         context.set_favicon_database_directory(folder.join("icons").to_str());
     }
     context.set_cache_model(CacheModel::DocumentViewer);
-    for root in &config.upload_roots {
+    let home = std::env::home_dir().unwrap_or_default();
+    // The engine refuses to open the whole home folder to pages.
+    for root in config.upload_roots.iter().filter(|r| !home.starts_with(r)) {
         context.add_path_to_sandbox(root, true);
     }
     context.set_sandbox_enabled(sandbox_tools_exist());

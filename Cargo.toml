@@ -25,6 +25,13 @@ tokio = { version = "1", default-features = false, features = ["rt", "io-std", "
 webkit2gtk = { version = "3.1", features = ["v2_40"] }
 webkit2gtk-sys = { version = "3.1", features = ["v2_40"] }
 
+# Line numbers in error reports are enough, and the build folder stays small.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 opt-level = "s"
 lto = true

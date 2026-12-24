@@ -5,6 +5,7 @@ use anyhow::{Context as _, Result};
 use browai::browser::Browser;
 use browai::config::{self, Command, Config, Places};
 use browai::console::Console;
+use browai::engine;
 use browai::format::Format;
 use browai::server;
 use browai::session::{Job, Session};
@@ -45,6 +46,7 @@ fn main() -> ExitCode {
 }
 
 fn run(config: Config) -> Result<()> {
+    engine::prepare(config.hidden);
     let serving = client_is_connected()?;
     gtk::init().context("a graphical session is needed, also with --hidden")?;
     let shell = if config.hidden {

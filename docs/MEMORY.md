@@ -13,7 +13,7 @@
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
-- Crash "not able to create a GL context" in a hidden window -> offscreen GTK windows have no OpenGL -> disable hardware acceleration there.
+- Crash "not able to create a GL context" in a hidden window -> offscreen GTK windows have no OpenGL -> `engine::prepare` makes page processes share pictures in memory; switching acceleration off instead crashes pages with video.
 - 2026-12-24 T-002: GTK tests fail in the normal harness -> GTK needs the main thread -> `tests/pages.rs` has its own main (harness = false)
 - 2026-12-24 T-003: Panic 'RefCell already borrowed' in window mode only -> the engine emits notify signals inside tab operations -> redraw controls through Browser::refresh, which waits for idle
 - 2026-12-24 T-003: Tabs opened by a page never answer -> the engine keeps using the opener's script channel -> popups share the opener's Frames, and frames report whether they are visible

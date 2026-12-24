@@ -10,12 +10,14 @@ use crate::observe::{self, Reply};
 use crate::page::Page;
 use crate::prompt::Answer;
 
-use crate::{devtools, perceive, policy};
+use crate::{devtools, perceive, policy, timeline, watch};
 use anyhow::{Context as _, Result, anyhow, bail};
 use futures_channel::oneshot;
 use futures_util::future::{Either, select};
 use gtk::gdk::ModifierType;
 use gtk::glib;
+use serde::Deserialize;
+use serde_json::json;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::pin::pin;
@@ -30,6 +32,9 @@ const HANDOFF_WAIT: Duration = Duration::from_secs(45);
 const POLL: Duration = Duration::from_millis(100);
 
 const CALM: Duration = Duration::from_millis(1200);
+/// How long a page may slide into place, and how long its new title may take.
+const ARRIVAL: Duration = Duration::from_millis(1200);
+const NAMING: Duration = Duration::from_millis(700);
 
 const CLOSED: &str = "the person closed the window and its tabs. Ask them before you go on; the next action opens the browser again";
 
@@ -83,7 +88,9 @@ impl Session {
             match self.perform(action, !last).await {
                 Ok(reply) => {
                     finished.reply.text.push_str(&reply.text);
-                    finished.reply.jpeg = reply.jpeg.or(finished.reply.jpeg);
+                    if !reply.images.is_empty() {
+                        finished.reply.images = reply.images;
+                    }
                 }
                 Err(error) => {
                     let step = if count > 1 {
@@ -148,12 +155,20 @@ impl Session {
         {
             bail!("the page is waiting for an answer - {}", prompt.describe());
         }
+        let is_act = !matches!(action, Action::Wait(_));
+        let before = (page.address(), page.title());
+        timeline::begin(&page, &self.browser.refs).await;
+        let started = timeline::now();
         match self.dispatch(&page, action).await? {
             Done::Told(reply) => Ok(reply),
             Done::Acted(what, show) => {
                 self.browser.set_status(&what);
+                if is_act {
+                    page.timeline.acted(started, &what);
+                }
                 let page = self.browser.page();
                 let mut loaded = page.settle().await;
+                arrive(&page, &before).await;
                 if human::look(&page)
                     .await
                     .is_ok_and(|check| check.is_some_and(|c| c.whole))
@@ -242,8 +257,10 @@ impl Session {
             }
             Action::Tabs(tabs) => self.tabs(tabs),
             Action::Library(ask) => Ok(Done::Told(self.library(page, &ask).into())),
+            Action::Watch(ask) => Ok(Done::Told(watch::watch(&self.browser, page, &ask).await?)),
             Action::Wait(wait) => Self::wait(page, wait).await,
             Action::Evaluate(script) => {
+                page.timeline.ran_script();
                 Ok(match devtools::evaluate(page, &script.script).await? {
                     Some(value) => Done::Told(value.into()),
                     None => Done::Acted("the script opened a dialog".into(), Show::Brief),
@@ -286,7 +303,7 @@ impl Session {
         )
         .await?;
         if !marks && !page.is_frozen() {
-            reply.jpeg = Some(observe::image(page, control::whole_view(page), &[]).await?);
+            reply.images = vec![observe::image(page, control::whole_view(page), &[]).await?];
         }
         Ok(Done::Told(reply))
     }
@@ -569,4 +586,29 @@ fn how(click: &a::Click) -> Result<Click> {
         modifiers,
         hold: Duration::from_millis(click.hold_ms.unwrap_or(0)),
     })
+}
+
+/// Gives a page that moves on without loading the time to finish: to slide or fade into
+/// place, and to name itself after its new address.
+async fn arrive(page: &Page, before: &(String, String)) {
+    #[derive(Deserialize)]
+    struct Busy {
+        busy: bool,
+    }
+    let started = Instant::now();
+    while started.elapsed() < ARRIVAL && !page.is_frozen() {
+        let Some(main) = page.frames.main() else {
+            return;
+        };
+        let ask = page.frames.call::<Busy>(&main.token, "busy", json!({}));
+        let is_busy = ask.await.is_ok_and(|answer| answer.busy);
+        let path = |address: &str| address.split('#').next().map(str::to_owned);
+        let is_unnamed = path(&page.address()) != path(&before.0)
+            && page.title() == before.1
+            && started.elapsed() < NAMING;
+        if !is_busy && !is_unnamed {
+            return;
+        }
+        glib::timeout_future(POLL).await;
+    }
 }

@@ -106,7 +106,7 @@ pub struct Drag {
 pub struct Scroll {
     #[serde(flatten)]
     pub place: Place,
-    /// Pixels down; negative goes up. Defaults to most of one screen.
+    /// Pixels down; negative goes up. Defaults to most of one screen. Feeds that snap from item to item, such as short videos, need only 100 for the next one.
     pub down: Option<f64>,
     /// Pixels to the right; negative goes left.
     pub right: Option<f64>,
@@ -239,6 +239,33 @@ pub struct Wait {
     pub show: Show,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Until {
+    /// The time is over.
+    #[default]
+    Time,
+    /// Something changed, in the page or in its picture.
+    Change,
+    /// Nothing changed for a second.
+    Calm,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct Watch {
+    /// How long at most, up to 30. Normally 5.
+    pub seconds: Option<f64>,
+    /// When to stop earlier.
+    #[serde(default)]
+    pub until: Until,
+    /// Also stop when this text is on the page.
+    pub text: Option<String>,
+    /// Only this part, as [x, y, width, height] in pixels of the latest image. Shows more detail.
+    pub region: Option<[f64; 4]>,
+    /// What to show of the page afterwards. Normally text, because the moments are an image already.
+    pub show: Option<Show>,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct Evaluate {
     /// Body of an async JavaScript function that runs in the page. Use return to get a value back; await works.
@@ -254,6 +281,8 @@ pub enum Topic {
     Network,
     /// Headers and body of one response; needs id.
     Response,
+    /// What happened on this page, when and why: your actions, requests, changes.
+    Timeline,
     Downloads,
     /// Memory used by the browser.
     Memory,
@@ -334,6 +363,7 @@ pub enum Action {
     Tabs(Tabs),
     Library(Library),
     Wait(Wait),
+    Watch(Watch),
     Evaluate(Evaluate),
     Inspect(Inspect),
     Save(Save),

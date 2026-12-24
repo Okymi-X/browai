@@ -129,7 +129,7 @@ impl Options {
             hidden: self.hidden,
             size: self.size.unwrap_or(default_size),
             device: self.device,
-            upload_roots: upload_roots(self.files, &places.current),
+            upload_roots: upload_roots(self.files, &places.current, &places.home),
             downloads: self
                 .downloads
                 .unwrap_or_else(|| places.home.join("Downloads/browai")),
@@ -139,9 +139,9 @@ impl Options {
     }
 }
 
-/// The current folder is the default, unless that would be the whole disk.
-fn upload_roots(chosen: Vec<PathBuf>, current: &Path) -> Vec<PathBuf> {
-    if chosen.is_empty() && current.parent().is_some() {
+/// The current folder is the default, unless that is the home folder or holds it.
+fn upload_roots(chosen: Vec<PathBuf>, current: &Path, home: &Path) -> Vec<PathBuf> {
+    if chosen.is_empty() && !home.starts_with(current) {
         vec![current.to_path_buf()]
     } else {
         chosen
@@ -218,6 +218,9 @@ mod tests {
 
     #[test]
     fn the_whole_disk_is_never_a_default_upload_folder() {
-        assert!(upload_roots(vec![], Path::new("/")).is_empty());
+        let home = Path::new("/home/ann");
+        let from = |current: &str| upload_roots(vec![], Path::new(current), home);
+        assert!(from("/").is_empty() && from("/home/ann").is_empty());
+        assert_eq!(from("/home/ann/work"), [PathBuf::from("/home/ann/work")]);
     }
 }

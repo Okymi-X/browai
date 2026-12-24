@@ -52,6 +52,12 @@ pub fn is_ours(event: &gdk::Event) -> bool {
 /// `T` must be the GDK struct that belongs to `kind`; the callers below keep that pair
 /// together, and nothing else can call this.
 fn send<T>(view: &WebView, kind: EventType, fill: impl FnOnce(&mut T)) -> Result<()> {
+    view.event(&event(view, kind, fill)?);
+    Ok(())
+}
+
+/// Makes an event; the rules of `send` apply.
+fn event<T>(view: &WebView, kind: EventType, fill: impl FnOnce(&mut T)) -> Result<gdk::Event> {
     let window = view.window().context("the page is not on screen")?;
     let seat = gdk::Display::default().and_then(|display| display.default_seat());
     let is_key = matches!(kind, EventType::KeyPress | EventType::KeyRelease);
@@ -76,8 +82,24 @@ fn send<T>(view: &WebView, kind: EventType, fill: impl FnOnce(&mut T)) -> Result
         }
         from_glib_full(raw)
     };
-    view.event(&event);
-    Ok(())
+    Ok(event)
+}
+
+/// Gives the page the keyboard, also while the person works in another window. Pages
+/// ignore keys when they believe that nobody is there, so the first key has to wait until
+/// the page knows. Returns whether it is news to the page.
+pub fn focus(view: &WebView) -> Result<bool> {
+    view.grab_focus();
+    let is_new = !view.has_focus();
+    if is_new {
+        let enter = event(
+            view,
+            EventType::FocusChange,
+            |event: &mut ffi::GdkEventFocus| event.in_ = 1,
+        )?;
+        view.send_focus_change(&enter);
+    }
+    Ok(is_new)
 }
 
 fn now() -> u32 {

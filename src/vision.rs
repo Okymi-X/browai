@@ -15,6 +15,8 @@ const JPEG_QUALITY: u8 = 82;
 
 const MARK_FILL: (f64, f64, f64) = (1.0, 0.882, 0.302);
 const MARK_INK: (f64, f64, f64) = (0.067, 0.067, 0.067);
+/// Longer side of a kept moment in pixels.
+const STILL_EDGE: f64 = 760.0;
 const LABEL_FONT: f64 = 12.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -84,6 +86,143 @@ impl View {
     }
 }
 
+/// The part two areas share.
+pub fn overlap(a: Rect, b: Rect) -> Option<Rect> {
+    let (x, y) = (a.x.max(b.x), a.y.max(b.y));
+    let width = (a.x + a.width).min(b.x + b.width) - x;
+    let height = (a.y + a.height).min(b.y + b.height) - y;
+    (width > 0.0 && height > 0.0).then_some(Rect {
+        x,
+        y,
+        width,
+        height,
+    })
+}
+
+/// One moment of a page, kept small until the strip is drawn.
+pub struct Still {
+    /// Seconds since watching began.
+    pub at: f64,
+    /// What changed since the moment before, in page pixels.
+    pub places: Vec<Rect>,
+    picture: ImageSurface,
+    area: Rect,
+}
+
+impl Still {
+    pub fn take(
+        capture: &ImageSurface,
+        page_width: f64,
+        area: Rect,
+        at: f64,
+        places: Vec<Rect>,
+    ) -> Result<Self> {
+        let scale = (STILL_EDGE / area.width.max(area.height)).min(1.0);
+        let side = |length: f64| (length * scale).round().max(1.0) as u32;
+        let view = View {
+            area,
+            image: (side(area.width), side(area.height)),
+        };
+        let picture = blank(view.image)?;
+        draw_capture(&Context::new(&picture)?, capture, page_width, &view)?;
+        Ok(Self {
+            at,
+            places,
+            picture,
+            area,
+        })
+    }
+}
+
+/// All moments in one image, in reading order, each with its time and its changes framed.
+pub fn strip(stills: &[Still]) -> Result<Vec<u8>> {
+    const GAP: f64 = 8.0;
+    let first = stills.first().context("there is nothing to show")?;
+    let (shape, count) = (first.area.height / first.area.width, stills.len());
+    let layout = |columns: usize| {
+        let rows = count.div_ceil(columns);
+        let mut cell = STILL_EDGE;
+        let size = |cell: f64| {
+            let width = columns as f64 * (cell + GAP) + GAP;
+            let height = rows as f64 * (cell * shape + LABEL_FONT + 2.0 * GAP) + GAP;
+            (width.ceil() as u32, height.ceil() as u32)
+        };
+        while !fits(size(cell).0, size(cell).1) {
+            cell *= 0.98;
+        }
+        (cell, columns, size(cell))
+    };
+    let (cell, columns, size) = (1..=count)
+        .map(layout)
+        .max_by(|one, other| one.0.total_cmp(&other.0))
+        .context("there is nothing to show")?;
+    let canvas = blank(size)?;
+    let cr = Context::new(&canvas)?;
+    set_color(&cr, MARK_INK);
+    cr.paint()?;
+    cr.select_font_face("monospace", FontSlant::Normal, FontWeight::Bold);
+    cr.set_font_size(LABEL_FONT);
+    for (index, still) in stills.iter().enumerate() {
+        let (column, row) = ((index % columns) as f64, (index / columns) as f64);
+        let left = GAP + column * (cell + GAP);
+        let top = GAP + row * (cell * shape + LABEL_FONT + 2.0 * GAP);
+        set_color(&cr, MARK_FILL);
+        cr.move_to(left, top + LABEL_FONT);
+        cr.show_text(&format!("{}  {:.1}s", index + 1, still.at))?;
+        cr.save()?;
+        cr.translate(left, top + LABEL_FONT + GAP);
+        let scale = cell / f64::from(still.picture.width());
+        cr.save()?;
+        cr.scale(scale, scale);
+        cr.set_source_surface(&still.picture, 0.0, 0.0)?;
+        cr.paint()?;
+        cr.restore()?;
+        let scale = cell / still.area.width;
+        for place in &still.places {
+            let (x, y) = (place.x - still.area.x, place.y - still.area.y);
+            cr.rectangle(
+                x * scale,
+                y * scale,
+                place.width * scale,
+                place.height * scale,
+            );
+            outline(&cr)?;
+        }
+        cr.restore()?;
+    }
+    drop(cr);
+    encode(canvas)
+}
+
+fn blank((width, height): (u32, u32)) -> Result<ImageSurface> {
+    let canvas = ImageSurface::create(Format::Rgb24, width as i32, height as i32)?;
+    let cr = Context::new(&canvas)?;
+    cr.set_source_rgb(1.0, 1.0, 1.0);
+    cr.paint()?;
+    drop(cr);
+    Ok(canvas)
+}
+
+/// A yellow line with a dark edge along the current path, seen on any background.
+fn outline(cr: &Context) -> Result<()> {
+    set_color(cr, MARK_INK);
+    cr.set_line_width(2.5);
+    cr.stroke_preserve()?;
+    set_color(cr, MARK_FILL);
+    cr.set_line_width(1.0);
+    cr.stroke()?;
+    Ok(())
+}
+
+fn encode(mut canvas: ImageSurface) -> Result<Vec<u8>> {
+    canvas.flush();
+    let (width, height) = (canvas.width() as u16, canvas.height() as u16);
+    let pixels = canvas.data().context("the image is still in use")?;
+    let mut jpeg = Vec::new();
+    Encoder::new(&mut jpeg, JPEG_QUALITY).encode(&pixels, width, height, ColorType::Bgra)?;
+    Ok(jpeg)
+}
+
 /// Draws the page capture, the marks and the pointer, and encodes the result.
 pub fn render(
     capture: &ImageSurface,
@@ -92,12 +231,9 @@ pub fn render(
     marks: &[Mark],
     pointer: Option<(f64, f64)>,
 ) -> Result<Vec<u8>> {
-    let (width, height) = view.image;
-    let mut canvas = ImageSurface::create(Format::Rgb24, width as i32, height as i32)?;
+    let canvas = blank(view.image)?;
     {
         let cr = Context::new(&canvas)?;
-        cr.set_source_rgb(1.0, 1.0, 1.0);
-        cr.paint()?;
         draw_capture(&cr, capture, page_width, view)?;
         for mark in marks {
             draw_mark(&cr, view, mark)?;
@@ -106,16 +242,7 @@ pub fn render(
             draw_pointer(&cr, view.to_image(x, y))?;
         }
     }
-    canvas.flush();
-    let pixels = canvas.data().context("the image is still in use")?;
-    let mut jpeg = Vec::new();
-    Encoder::new(&mut jpeg, JPEG_QUALITY).encode(
-        &pixels,
-        width as u16,
-        height as u16,
-        ColorType::Bgra,
-    )?;
-    Ok(jpeg)
+    encode(canvas)
 }
 
 fn draw_capture(cr: &Context, capture: &ImageSurface, page_width: f64, view: &View) -> Result<()> {
@@ -143,12 +270,7 @@ fn draw_mark(cr: &Context, view: &View, mark: &Mark) -> Result<()> {
         width.round() - 1.0,
         height.round() - 1.0,
     );
-    set_color(cr, MARK_INK);
-    cr.set_line_width(2.5);
-    cr.stroke_preserve()?;
-    set_color(cr, MARK_FILL);
-    cr.set_line_width(1.0);
-    cr.stroke()?;
+    outline(cr)?;
 
     let text = mark.id.to_string();
     cr.select_font_face("monospace", FontSlant::Normal, FontWeight::Bold);
