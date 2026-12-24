@@ -189,7 +189,7 @@ async fn reads_and_finds(fixture: &Fixture) {
         .await
         .unwrap();
     assert!(
-        (0.0..800.0).contains(&target.point.1),
+        (0.0..page.size().1).contains(&target.point.1),
         "it was scrolled into view"
     );
 
@@ -201,8 +201,10 @@ async fn reads_and_finds(fixture: &Fixture) {
 
 async fn captures_the_page(fixture: &Fixture) {
     fixture.open("/").await;
-    let capture = fixture.browser.page().capture().await.unwrap();
-    assert_eq!((capture.width(), capture.height()), (1280, 800));
+    let page = fixture.browser.page();
+    let capture = page.capture().await.unwrap();
+    let size = (f64::from(capture.width()), f64::from(capture.height()));
+    assert_eq!(size, page.size());
     println!("ok captures_the_page");
 }
 

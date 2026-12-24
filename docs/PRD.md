@@ -30,7 +30,7 @@ AI agents that browse through page dumps or headless scrapers miss what a person
 ## Acceptance criteria
 - An MCP client completes a flow covering R1 to R5 against the local fixture site in the automated tests.
 - R7 is covered by a test that every other tool is refused during handover.
-- R8 is measured as proportional set size from `/proc` against Chrome on the same pages and recorded in `docs/TASKS.md`.
+- R8 is measured as proportional set size from `/proc` against Chrome on the same pages and recorded in `docs/ARCHITECTURE.md`. Status: met except on very script-heavy pages such as YouTube.
 
 ## Open questions
 - macOS and Windows: WebKitGTK makes this Linux only today.
