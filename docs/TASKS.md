@@ -133,3 +133,11 @@
 - Acceptance: hidden pages do not load the NVIDIA driver when another graphics unit exists, hidden video still plays, and the memory table is measured again
 - Verification: all tests passed hidden; per page process 247 MB instead of 317 MB with the NVIDIA driver; a YouTube video played hidden and its picture was looked at; table measured again
 - Allow: risky src/raw.rs - one variable setter replaces another; the block states why it is sound
+
+## T-017 A well made bar for who is driving
+- Status: todo
+- Type: feat
+- Branch: feat/T-017-driving-bar
+- Depends: T-016
+- Acceptance: the bar tells what the AI is doing, what it did last, when it thinks or is idle, and lists its recent steps; the person can take over with one click or Escape and is told so when they use the page meanwhile; requests of the AI are readable in full; the page keeps its size when control changes; looked at in every state, light and dark
+- Verification: -
