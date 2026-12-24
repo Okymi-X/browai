@@ -1,0 +1,298 @@
+//! What the AI can ask for. The comments here are the documentation the model reads.
+
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+/// What to return after the action.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Show {
+    /// Screenshot with numbered elements, and the list of elements.
+    #[default]
+    Image,
+    /// Only the list of elements. Cheaper.
+    Text,
+    /// Only what happened. Cheapest.
+    Brief,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]
+pub struct Place {
+    /// Number of an element from the last look, read or find. Preferred: it is scrolled into view when needed.
+    #[serde(rename = "ref")]
+    pub number: Option<u32>,
+    /// Horizontal pixel in the latest image, for anything without a number. Use together with y.
+    pub x: Option<f64>,
+    /// Vertical pixel in the latest image.
+    pub y: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Navigate {
+    /// A web address, words to search the web for, or one of: back, forward, reload, stop.
+    pub to: String,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct Look {
+    /// Zoom: [x, y, width, height] in pixels of the latest image. Positions then refer to the zoomed image until the next look.
+    pub region: Option<[f64; 4]>,
+    /// Set to false for a clean screenshot without numbers.
+    pub marks: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct Read {
+    /// Character to start from, for long pages.
+    #[serde(default)]
+    pub offset: usize,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Find {
+    /// Words to look for in element names and page text. Case does not matter.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseButton {
+    #[default]
+    Left,
+    Middle,
+    Right,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct Click {
+    #[serde(flatten)]
+    pub place: Place,
+    #[serde(default)]
+    pub button: MouseButton,
+    /// 2 for a double click, 3 for a triple click.
+    pub count: Option<u32>,
+    /// Keys held during the click: ctrl, shift, alt, meta.
+    #[serde(default)]
+    pub modifiers: Vec<String>,
+    /// Keep the button down this long, for a long press.
+    pub hold_ms: Option<u64>,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Hover {
+    #[serde(flatten)]
+    pub place: Place,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Drag {
+    /// Places to go through with the button held down: start, optional points between, end. Works for sliders, maps, drawing and drag and drop.
+    pub path: Vec<Place>,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Scroll {
+    #[serde(flatten)]
+    pub place: Place,
+    /// Pixels down; negative goes up. Defaults to most of one screen.
+    pub down: Option<f64>,
+    /// Pixels to the right; negative goes left.
+    pub right: Option<f64>,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Type {
+    /// Text to type. Dates, times, colors and sliders take their value, such as 2026-12-31 or #ff8800.
+    pub text: String,
+    /// The field to click first. Leave out to type where the focus is.
+    #[serde(flatten)]
+    pub place: Place,
+    /// Replace the current content of the field instead of adding to it.
+    #[serde(default)]
+    pub replace: bool,
+    /// Press Enter afterwards.
+    #[serde(default)]
+    pub submit: bool,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Press {
+    /// A key or combination: Enter, Escape, ArrowDown, PageDown, F5, a, ctrl+a, ctrl+shift+z.
+    pub keys: String,
+    pub times: Option<u32>,
+    /// Hold the key down this long, for games.
+    pub hold_ms: Option<u64>,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Select {
+    /// Number of the select element.
+    #[serde(rename = "ref")]
+    pub number: u32,
+    /// Labels or values to choose.
+    pub options: Vec<String>,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct Answer {
+    /// Accept or refuse: OK or Cancel, allow or deny, open or close.
+    #[serde(default)]
+    pub accept: bool,
+    /// Text for an input dialog.
+    pub text: Option<String>,
+    /// User name for a sign-in box.
+    pub user: Option<String>,
+    /// Password for a sign-in box.
+    pub password: Option<String>,
+    /// Paths of files to upload when a file chooser is open.
+    #[serde(default)]
+    pub files: Vec<String>,
+    /// Label to pick when a list of options is open.
+    pub option: Option<String>,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TabAction {
+    #[default]
+    List,
+    New,
+    Switch,
+    Close,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct Tabs {
+    /// What to do with the tabs.
+    #[serde(default, rename = "do")]
+    pub act: TabAction,
+    /// Tab number for switch and close.
+    pub id: Option<u32>,
+    /// Address or search words for a new tab.
+    pub to: Option<String>,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Wait {
+    /// Wait until this text is on the page.
+    pub text: Option<String>,
+    /// With text: wait until it is gone instead.
+    #[serde(default)]
+    pub gone: bool,
+    /// Without text: how long to wait. With text: the limit. At most 30.
+    pub seconds: Option<f64>,
+    #[serde(default)]
+    pub show: Show,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Evaluate {
+    /// Body of an async JavaScript function that runs in the page. Use return to get a value back; await works.
+    pub script: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Topic {
+    /// Console messages and script errors, from all tabs.
+    Console,
+    /// Requests of the current tab.
+    Network,
+    /// Headers and body of one response; needs id.
+    Response,
+    Downloads,
+    /// Memory used by the browser.
+    Memory,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Inspect {
+    pub what: Topic,
+    /// Request number from the network list.
+    pub id: Option<u32>,
+    /// Only lines containing this text.
+    pub filter: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SaveAs {
+    /// The whole page as a document.
+    Pdf,
+    /// The whole page with its images in one file.
+    Mhtml,
+    /// The visible part as an image.
+    Jpeg,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Save {
+    pub format: SaveAs,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct Settings {
+    /// Page size as WxH, for example 390x844 to see a phone layout. "auto" goes back to the window size.
+    pub size: Option<String>,
+    /// Ask pages for their dark or light appearance.
+    pub dark: Option<bool>,
+    /// Browser identification sent to sites, to test how they respond. Empty restores the normal one.
+    pub user_agent: Option<String>,
+    /// Load images. Turning them off saves memory and time on text-only work.
+    pub images: Option<bool>,
+    pub javascript: Option<bool>,
+    /// Forget cookies, storage and cache of all sites. This signs the person out everywhere.
+    #[serde(default)]
+    pub clear_data: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Handoff {
+    /// What the person should do, in one sentence. It is shown in the window.
+    pub reason: String,
+}
+
+/// One action. In a batch, "action" names the tool and the other fields are its arguments.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum Action {
+    Navigate(Navigate),
+    Look(Look),
+    Read(Read),
+    Find(Find),
+    Click(Click),
+    Hover(Hover),
+    Drag(Drag),
+    Scroll(Scroll),
+    Type(Type),
+    Press(Press),
+    Select(Select),
+    Answer(Answer),
+    Tabs(Tabs),
+    Wait(Wait),
+    Evaluate(Evaluate),
+    Inspect(Inspect),
+    Save(Save),
+    Settings(Settings),
+    Handoff(Handoff),
+}

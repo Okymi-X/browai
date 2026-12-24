@@ -11,10 +11,12 @@
 - `src/perceive.rs`, `src/refs.rs`: one view of the page from all frames, with stable element numbers.
 - `src/input.rs`: real GDK mouse, wheel and keyboard events.
 - `src/page.rs`, `src/prompt.rs`, `src/network.rs`: one live page, what it asks, what it requests, when it has settled.
-- `src/browser.rs`: session storage, sandbox, tabs, sleeping tabs, downloads.
+- `src/browser.rs`, `src/downloads.rs`: session storage, profile lock, sandbox, tabs, sleeping tabs, who is in control, saved files.
+- `src/control.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on `src/input.rs`.
 - `src/raw.rs`: the few WebKit calls without safe bindings.
-- `src/shell.rs`: the browser window for the person, or an offscreen one.
-- `src/actions.rs`, `src/observe.rs`: what the AI can do and what it gets back.
+- `src/shell.rs`, `src/shell.css`: the browser window for the person, or an offscreen one.
+- `src/actions.rs`, `src/session.rs`, `src/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.
+- `src/devtools.rs`, `src/console.rs`, `src/memory.rs`: scripts, console, network, saved pages and memory use.
 - `src/server.rs`: MCP tools.
 
 ## Data flow
@@ -39,4 +41,5 @@
 - WebKit over Servo: Servo is pure Rust but still fails on many real sites.
 - WebKit over embedded Chromium: smaller memory use, a system library instead of a bundled engine, and a browser that is not Chrome. Cost: sites that only support Chrome may misbehave.
 - GTK 3 over GTK 4: only GTK 3 lets the application create real input events.
+- Response bodies: the engine keeps them only for the page and its scripts, styles and images. `inspect` says so for the rest instead of requesting again, because a repeated request can have effects.
 - Marks are drawn on the captured image, not in the page: the site cannot see or be disturbed by them.

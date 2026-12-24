@@ -18,12 +18,13 @@
 - Allow: risky src/raw.rs - the bindings lack these WebKit calls; each block states its safety argument
 
 ## T-003 Input, prompts, downloads, browser window and handover
-- Status: todo
+- Status: done
 - Type: feat
-- Branch: -
+- Branch: feat/T-003-control
 - Depends: T-002
 - Acceptance: fixture tests pass for click, typing, select, drag, dialog, popup, upload, download and refused actions during handover
-- Verification: -
+- Verification: `cargo test` -> 15 unit tests and 12 page scenarios passed hidden, and the same 12 in the visible window under Xvfb; real X input was blocked while the AI drove and worked after takeover; clippy clean (2026-12-24)
+- Allow: risky src/input.rs - GDK has no safe way to build events; each block states its safety argument
 
 ## T-004 MCP server, batch tool and command line
 - Status: todo

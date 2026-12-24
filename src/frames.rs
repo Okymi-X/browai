@@ -32,10 +32,15 @@ pub type Token = Rc<str>;
 #[derive(Default)]
 pub struct Frames {
     entries: RefCell<HashMap<Token, Entry>>,
+    /// Several tabs use this channel, because one opened the others.
+    shared: Cell<bool>,
+    arrivals: Cell<u64>,
     next_call: Cell<u64>,
 }
 
 struct Entry {
+    arrived: u64,
+    hidden: bool,
     path: Vec<usize>,
     url: String,
     idle: Option<Reply>,
@@ -53,6 +58,10 @@ struct Message {
     url: String,
     #[serde(default)]
     closed: bool,
+    #[serde(default)]
+    notice: bool,
+    #[serde(default)]
+    hidden: bool,
     id: Option<u64>,
     #[serde(default)]
     result: Value,
@@ -101,15 +110,26 @@ impl Frames {
             entries.remove(message.token.as_str());
             return;
         }
-        if message.path.is_empty() && !entries.contains_key(message.token.as_str()) {
+        if message.notice {
+            if let Some(entry) = entries.get_mut(message.token.as_str()) {
+                entry.hidden = message.hidden;
+            }
+            return;
+        }
+        let known = entries.remove(message.token.as_str());
+        if known.is_none() && message.path.is_empty() && !self.shared.get() {
             entries.clear();
         }
-        let waiter = entries
-            .remove(message.token.as_str())
-            .and_then(|entry| entry.waiter);
+        let arrived = known
+            .as_ref()
+            .map_or_else(|| self.arrivals.get() + 1, |entry| entry.arrived);
+        self.arrivals.set(self.arrivals.get().max(arrived));
+        let waiter = known.and_then(|entry| entry.waiter);
         entries.insert(
             message.token.into(),
             Entry {
+                arrived,
+                hidden: message.hidden,
                 path: message.path,
                 url: message.url,
                 idle: Some(reply),
@@ -138,13 +158,25 @@ impl Frames {
         self.all().into_iter().find(|frame| &*frame.token == token)
     }
 
+    /// Marks the channel as used by more than one tab.
+    pub fn share(&self) {
+        self.shared.set(true);
+    }
+
+    /// The frames of the tab in front, newest first.
     pub fn all(&self) -> Vec<Frame> {
+        let entries = self.entries.borrow();
+        let mut seen: Vec<_> = entries
+            .iter()
+            .filter(|(_, entry)| !(self.shared.get() && entry.hidden))
+            .collect();
+        seen.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.arrived));
         let describe = |(token, entry): (&Token, &Entry)| Frame {
             token: token.clone(),
             path: entry.path.clone(),
             url: entry.url.clone(),
         };
-        self.entries.borrow().iter().map(describe).collect()
+        seen.into_iter().map(describe).collect()
     }
 
     /// Runs one command in one frame. A frame that does not answer is forgotten.

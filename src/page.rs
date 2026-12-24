@@ -2,9 +2,11 @@
 
 use crate::browser::Browser;
 use crate::frames::Frames;
+use crate::input;
 use crate::network::Network;
 use crate::policy;
 use crate::prompt::Prompt;
+use crate::vision::View;
 use gtk::cairo::ImageSurface;
 use gtk::glib::{self, prelude::*};
 use gtk::prelude::*;
@@ -31,6 +33,8 @@ pub struct Page {
     pub frames: Rc<Frames>,
     pub network: Rc<Network>,
     pub pointer: Cell<Option<(f64, f64)>>,
+    /// What the last image showed, so positions in it can be mapped to the page.
+    pub seen: Cell<Option<View>>,
     prompt: RefCell<Option<Rc<Prompt>>>,
     notes: RefCell<Vec<String>>,
 }
@@ -39,24 +43,33 @@ pub struct Page {
 pub enum Origin<'a> {
     Context(&'a WebContext),
     /// A page opened by another page shares its process and session.
-    Opener(&'a WebView),
+    Opener(&'a Page),
 }
 
 impl Page {
     pub fn new(origin: &Origin<'_>, hidden: bool, browser: &Weak<Browser>) -> Rc<Self> {
-        let (manager, frames) = Frames::install();
-        let builder = WebView::builder()
-            .user_content_manager(&manager)
-            .settings(&settings(hidden));
-        let view = match origin {
-            Origin::Context(context) => builder.web_context(*context).build(),
-            Origin::Opener(opener) => builder.related_view(*opener).build(),
+        let builder = WebView::builder().settings(&settings(hidden));
+        let (view, frames) = match origin {
+            Origin::Context(context) => {
+                let (manager, frames) = Frames::install();
+                let builder = builder.web_context(*context).user_content_manager(&manager);
+                (builder.build(), frames)
+            }
+            // The engine keeps using the opener's script channel for such a page.
+            Origin::Opener(opener) => {
+                opener.frames.share();
+                (
+                    builder.related_view(&opener.view).build(),
+                    opener.frames.clone(),
+                )
+            }
         };
         let page = Rc::new(Self {
             view,
             frames,
             network: Rc::default(),
             pointer: Cell::default(),
+            seen: Cell::default(),
             prompt: RefCell::default(),
             notes: RefCell::default(),
         });
@@ -64,6 +77,8 @@ impl Page {
         page.connect_policy();
         page.connect_prompts(browser);
         page.connect_windows(browser);
+        page.connect_display(browser);
+        page.connect_guard(browser);
         page
     }
 
@@ -189,6 +204,45 @@ impl Page {
         });
     }
 
+    /// Keeps the window's address bar, tab names and buttons current.
+    fn connect_display(&self, browser: &Weak<Browser>) {
+        let refresh = {
+            let browser = browser.clone();
+            move || {
+                if let Some(browser) = browser.upgrade() {
+                    browser.refresh();
+                }
+            }
+        };
+        let changed = refresh.clone();
+        self.view.connect_title_notify(move |_| changed());
+        let changed = refresh.clone();
+        self.view.connect_uri_notify(move |_| changed());
+        self.view.connect_is_loading_notify(move |_| refresh());
+    }
+
+    /// While the AI drives, the person's mouse and keys do not reach the page.
+    fn connect_guard(&self, browser: &Weak<Browser>) {
+        let owner = browser.clone();
+        self.view.connect_event(move |_, event| {
+            use gtk::gdk::EventType::{
+                ButtonPress, ButtonRelease, KeyPress, KeyRelease, MotionNotify, Scroll,
+            };
+            let is_input = matches!(
+                event.event_type(),
+                ButtonPress | ButtonRelease | KeyPress | KeyRelease | MotionNotify | Scroll
+            );
+            let ai_drives = owner
+                .upgrade()
+                .is_some_and(|browser| !browser.person_in_control());
+            if is_input && ai_drives && !input::is_ours(event) {
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        });
+    }
+
     fn connect_policy(self: &Rc<Self>) {
         let page = Rc::downgrade(self);
         self.view.connect_decide_policy(move |_, decision, kind| {
@@ -265,9 +319,11 @@ impl Page {
     }
 
     fn connect_windows(self: &Rc<Self>, browser: &Weak<Browser>) {
-        let owner = browser.clone();
-        self.view.connect_create(move |view, _| {
-            let page = owner.upgrade()?.open_tab(&Origin::Opener(view));
+        let (owner, opener) = (browser.clone(), Rc::downgrade(self));
+        self.view.connect_create(move |_, _| {
+            let page = owner
+                .upgrade()?
+                .open_tab(&Origin::Opener(&*opener.upgrade()?));
             Some(page.view.clone().upcast())
         });
         let owner = browser.clone();

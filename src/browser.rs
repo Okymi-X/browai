@@ -1,31 +1,52 @@
 //! The browser: session storage, tabs and downloads.
 
+use crate::actions::Settings;
 use crate::config::Config;
+use crate::console::Console;
+use crate::downloads::Downloads;
 use crate::page::{Origin, Page};
 use crate::policy;
 use crate::prompt::{Answer, Prompt};
 use crate::refs::Refs;
 use crate::shell::Shell;
 use anyhow::{Context as _, Result, anyhow, bail};
+use gtk::glib;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
+use std::fs::{File, TryLockError};
 use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::time::Instant;
 use webkit2gtk::{
     CacheModel, CookieManagerExt, CookiePersistentStorage, WebContext, WebContextExt, WebView,
-    WebViewExt, WebViewSessionState, WebsiteDataManager,
+    WebViewExt, WebViewSessionState, WebsiteDataManager, WebsiteDataManagerExtManual,
+    WebsiteDataTypes,
 };
+
+const PROFILE_IN_USE: &str = "another Browai window uses the profile, so this one is private: it has no saved sign-ins and forgets everything when it closes";
 
 pub struct Browser {
     pub config: Config,
     pub refs: Refs,
     pub shell: Shell,
+    pub downloads: Rc<Downloads>,
+    pub console: Console,
     context: WebContext,
     tabs: RefCell<Vec<Tab>>,
     active: Cell<u32>,
     next_tab: Cell<u32>,
+    options: RefCell<Settings>,
     person: Cell<bool>,
+    status: RefCell<String>,
+    redraw: Cell<bool>,
+    /// An AI is connected, so control can change hands.
+    ai: Cell<bool>,
+    /// The person closed the window and the AI does not know it yet.
+    closed: Cell<bool>,
+    /// Held while this browser uses the profile.
+    _profile: Option<File>,
+    /// Things to tell the AI that no page is responsible for.
+    notices: RefCell<Vec<String>>,
     this: Weak<Self>,
 }
 
@@ -54,19 +75,105 @@ pub struct TabInfo {
 }
 
 impl Browser {
-    pub fn new(config: Config, shell: Shell) -> Result<Rc<Self>> {
+    pub fn new(mut config: Config, shell: Shell) -> Result<Rc<Self>> {
+        let mut notices = Vec::new();
+        let profile = config
+            .profile_dir
+            .as_deref()
+            .map(claim_profile)
+            .transpose()?
+            .flatten();
+        if profile.is_none() && config.profile_dir.take().is_some() {
+            notices.push(PROFILE_IN_USE.to_owned());
+        }
         let context = web_context(&config)?;
-        Ok(Rc::new_cyclic(|this| Self {
+        let browser = Rc::new_cyclic(|this| Self {
+            downloads: Downloads::collect(&context, &config.downloads),
+            console: Console::default(),
             refs: Refs::default(),
             shell,
             context,
             tabs: RefCell::default(),
             active: Cell::default(),
             next_tab: Cell::new(1),
+            options: RefCell::default(),
             person: Cell::new(false),
+            status: RefCell::default(),
+            redraw: Cell::default(),
+            ai: Cell::default(),
+            closed: Cell::default(),
+            _profile: profile,
+            notices: RefCell::new(notices),
             this: this.clone(),
             config,
-        }))
+        });
+        browser.shell.connect(&browser);
+        Ok(browser)
+    }
+
+    /// Gives control to the person or back to the AI, and says why in the window.
+    pub fn hand_over(&self, to_person: bool, status: &str) {
+        self.person.set(to_person);
+        self.set_status(status);
+    }
+
+    /// Tells the person watching the window what is going on.
+    pub fn set_status(&self, status: &str) {
+        self.status.replace(status.to_owned());
+        self.refresh();
+    }
+
+    pub fn status(&self) -> String {
+        self.status.borrow().clone()
+    }
+
+    /// Redraws the window's own controls soon. Not at once: the engine reports changes
+    /// in the middle of tab operations, and several changes need only one redraw.
+    pub fn refresh(&self) {
+        if self.redraw.replace(true) {
+            return;
+        }
+        let browser = self.weak();
+        glib::idle_add_local_once(move || {
+            if let Some(browser) = browser.upgrade() {
+                browser.redraw.set(false);
+                browser.shell.update(&browser);
+            }
+        });
+    }
+
+    /// Closes every tab; the next action starts with an empty one.
+    pub fn close_all(&self) {
+        for tab in self.tabs.take() {
+            if let Body::Awake(page) = tab.body {
+                self.discard(&page);
+            }
+        }
+        self.active.set(0);
+    }
+
+    pub fn attach_ai(&self) {
+        self.ai.set(true);
+        self.refresh();
+    }
+
+    pub fn has_ai(&self) -> bool {
+        self.ai.get()
+    }
+
+    pub fn person_closed_window(&self) {
+        self.close_all();
+        self.closed.set(true);
+        self.hand_over(false, "");
+    }
+
+    /// Whether the person closed the window since the last time this was asked.
+    pub fn take_closed(&self) -> bool {
+        self.closed.replace(false)
+    }
+
+    pub fn take_notices(&self) -> Vec<String> {
+        self.notices.take()
     }
 
     pub fn person_in_control(&self) -> bool {
@@ -89,6 +196,7 @@ impl Browser {
 
     fn build_page(&self, origin: &Origin<'_>) -> Rc<Page> {
         let page = Page::new(origin, self.shell.hidden, &self.this);
+        apply(&self.options.borrow(), &page);
         page.view.show();
         self.shell.pages.add(&page.view);
         page
@@ -98,18 +206,22 @@ impl Browser {
         self.active.set(id);
         self.shell.pages.set_visible_child(&page.view);
         page.view.grab_focus();
+        self.refresh();
+    }
+
+    /// The active page if there is one, without creating it.
+    pub fn current(&self) -> Option<Rc<Page>> {
+        let id = self.active.get();
+        self.tabs
+            .borrow()
+            .iter()
+            .find(|tab| tab.id == id)
+            .and_then(Tab::page)
     }
 
     /// The page in front; opens an empty one when there is none.
     pub fn page(&self) -> Rc<Page> {
-        let id = self.active.get();
-        let awake = self
-            .tabs
-            .borrow()
-            .iter()
-            .find(|tab| tab.id == id)
-            .and_then(Tab::page);
-        awake.unwrap_or_else(|| self.open_tab(&Origin::Context(&self.context)))
+        self.current().unwrap_or_else(|| self.new_tab())
     }
 
     pub fn new_tab(&self) -> Rc<Page> {
@@ -153,6 +265,7 @@ impl Browser {
         if let (true, Some(next)) = (self.active.get() == id, newest) {
             self.select_tab(next)?;
         }
+        self.refresh();
         Ok(())
     }
 
@@ -162,9 +275,80 @@ impl Browser {
             .borrow()
             .iter()
             .find_map(|tab| tab.page().filter(|page| page.view == *view).map(|_| tab.id));
-        if let Some(Err(error)) = owner.map(|id| self.close_tab(id)) {
-            eprintln!("browai: could not close a tab: {error}");
+        if let Some(id) = owner {
+            self.remove_tab(id);
         }
+    }
+
+    /// Changes engine options for all tabs and keeps them for new ones.
+    pub async fn configure(&self, change: Settings) -> Result<()> {
+        if let Some(size) = &change.size {
+            self.shell.set_page_size(match size.as_str() {
+                "auto" => None,
+                size => Some(crate::config::parse_size(size)?),
+            });
+        }
+        if let (Some(dark), Some(desktop)) = (change.dark, gtk::Settings::default()) {
+            desktop.set_gtk_application_prefer_dark_theme(dark);
+        }
+        for page in self.tabs.borrow().iter().filter_map(Tab::page) {
+            apply(&change, &page);
+        }
+        if change.clear_data {
+            self.clear_data().await?;
+        }
+        let mut options = self.options.borrow_mut();
+        options.user_agent = change.user_agent.or(options.user_agent.take());
+        options.images = change.images.or(options.images);
+        options.javascript = change.javascript.or(options.javascript);
+        Ok(())
+    }
+
+    async fn clear_data(&self) -> Result<()> {
+        let data = self
+            .context
+            .website_data_manager()
+            .context("there is no site data")?;
+        let nothing = None::<&gtk::gio::Cancellable>;
+        let (sender, receiver) = futures_channel::oneshot::channel();
+        let all = WebsiteDataTypes::ALL;
+        data.clear(all, glib::TimeSpan::from_days(0), nothing, move |result| {
+            // Nobody waits any more when the action was stopped.
+            let _ = sender.send(result);
+        });
+        Ok(receiver.await??)
+    }
+
+    pub(crate) fn weak(&self) -> Weak<Self> {
+        self.this.clone()
+    }
+
+    pub(crate) fn show_tab(&self, id: u32) {
+        if let Err(error) = self.select_tab(id) {
+            self.set_status(&error.to_string());
+        }
+    }
+
+    pub(crate) fn remove_tab(&self, id: u32) {
+        if let Err(error) = self.close_tab(id) {
+            self.set_status(&error.to_string());
+        }
+    }
+
+    pub(crate) fn answer_for_person(&self, accept: bool) {
+        let Some(page) = self.current() else { return };
+        let answer = Answer {
+            accept,
+            ..Answer::default()
+        };
+        match self.answer(&page, &answer) {
+            Ok(()) => self.refresh(),
+            Err(error) => self.set_status(&error.to_string()),
+        }
+    }
+
+    pub(crate) fn remove_active_tab(&self) {
+        self.remove_tab(self.active.get());
     }
 
     pub fn tabs(&self) -> Vec<TabInfo> {
@@ -312,10 +496,38 @@ fn no_tab(id: u32) -> anyhow::Error {
     anyhow!("there is no tab {id}; list the tabs to see the open ones")
 }
 
+/// Engine options that apply to every tab, also ones opened later.
+fn apply(options: &Settings, page: &Page) {
+    use webkit2gtk::SettingsExt;
+    let Some(settings) = WebViewExt::settings(&page.view) else {
+        return;
+    };
+    if let Some(agent) = &options.user_agent {
+        settings.set_user_agent((!agent.is_empty()).then_some(agent.as_str()));
+    }
+    if let Some(images) = options.images {
+        settings.set_auto_load_images(images);
+    }
+    if let Some(javascript) = options.javascript {
+        settings.set_enable_javascript_markup(javascript);
+    }
+}
+
+/// Two browsers writing one profile would damage it. `None` means it is in use.
+fn claim_profile(folder: &Path) -> Result<Option<File>> {
+    private_folder(folder)?;
+    let path = folder.join("lock");
+    let lock = File::create(&path).with_context(|| format!("cannot write {}", path.display()))?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error).context("cannot lock the profile"),
+    }
+}
+
 fn web_context(config: &Config) -> Result<WebContext> {
     let data = match &config.profile_dir {
         Some(folder) => {
-            private_folder(folder)?;
             let folder = folder
                 .to_str()
                 .context("the profile path is not valid UTF-8")?;
