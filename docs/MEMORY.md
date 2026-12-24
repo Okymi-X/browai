@@ -32,6 +32,7 @@
 - 2026-12-24 T-010: Video and sound never start in a hidden browser -> the engine treats pages in GtkOffscreenWindow as not in a window -> src/shell/offstage.rs is a normal GtkWindow with an offscreen surface; two GDK monitor warnings per page are harmless
 - 2026-12-24 T-010: The first key after opening a page is ignored -> document.hasFocus() is still false -> control::take_keyboard waits 60 ms after giving the page the focus
 - 2026-12-24 T-011: A blocked host does not open when visited from a page that blocks it -> the rules of the old page are checked before the new address is known -> the last rule exempts top-level documents
+- 2026-12-24 T-016: Hidden pages take 70 MB more each on computers with NVIDIA -> page processes load that driver through EGL -> engine::prepare selects Mesa when another graphics unit exists
 
 ## Commands
 - Build: `cargo build --release`

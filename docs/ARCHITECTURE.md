@@ -51,16 +51,17 @@
 `packaging/PKGBUILD` makes an Arch Linux package with the launcher entry and the icon: `cd packaging && makepkg -si`.
 
 ## Memory
-Proportional set size of all processes, hidden release build against headless Chromium with a fresh profile, public sites, 2026-12-24. Two to six runs each; live sites vary, which is why four awake sites came out slightly below Chromium in one session and slightly above it in the next.
+Proportional set size of all processes, hidden release build against headless Chromium with a fresh profile, public sites, evening of 2026-12-24, two runs each. Live sites vary from run to run.
 
 | Case | Browai | Chromium |
 | --- | --- | --- |
-| Empty tab | 110 MB | 401-406 MB |
-| Four sites open, default settings (two of them asleep) | 427-559 MB | 720-729 MB |
-| Four sites open, all awake | 704-774 MB | 702-729 MB |
-| Six sites one after another in one tab | 399-474 MB | 754-841 MB |
-| YouTube search results | 927-941 MB | 733-755 MB |
+| Empty tab | 101 MB | 401-403 MB |
+| Four sites open, default settings (two of them asleep) | 485-499 MB | 720-732 MB |
+| Four sites open, all awake | 908-912 MB | 720-732 MB |
+| Six sites one after another in one tab | 516-535 MB | 811-831 MB |
+| YouTube search results | 959-1006 MB | 731-733 MB |
 
+- Hidden pages draw with the graphics unit, which video needs. Compared with the version that could not play video (769 MB with four awake sites, same evening), this costs about 30 MB per page. The NVIDIA driver would take another 70 MB per page, so hidden pages use Mesa when the computer has a graphics unit for it.
 - What saves memory: no process or page cache for sites already left (`CacheModel::DocumentViewer`), engine memory limits, and sleeping tabs.
 - A tab sleeps only when it is not in front, playing, loading, asking something, linked to a tab it opened, or holding edited fields. It wakes with its history and scroll position, but reloads.
 - Pages with very large scripts use more than in Chromium; that is the page's own JavaScript heap. Starting with `JSC_forceRAMSize=536870912` in the environment lowered YouTube by about 90 MB in one run; it is an engine debugging option, so it is not built in.
