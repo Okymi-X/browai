@@ -165,11 +165,17 @@ impl Frames {
 
     /// The frames of the tab in front, newest first.
     pub fn all(&self) -> Vec<Frame> {
+        self.select(|entry| !(self.shared.get() && entry.hidden))
+    }
+
+    /// The frames of every tab on this channel.
+    pub fn every(&self) -> Vec<Frame> {
+        self.select(|_| true)
+    }
+
+    fn select(&self, wanted: impl Fn(&Entry) -> bool) -> Vec<Frame> {
         let entries = self.entries.borrow();
-        let mut seen: Vec<_> = entries
-            .iter()
-            .filter(|(_, entry)| !(self.shared.get() && entry.hidden))
-            .collect();
+        let mut seen: Vec<_> = entries.iter().filter(|(_, entry)| wanted(entry)).collect();
         seen.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.arrived));
         let describe = |(token, entry): (&Token, &Entry)| Frame {
             token: token.clone(),

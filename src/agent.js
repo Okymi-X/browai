@@ -20,6 +20,7 @@
   const ids = new WeakMap();
   const elements = new Map();
   let lastId = 0;
+  let edited = false;
 
   function idOf(element) {
     let id = ids.get(element);
@@ -250,6 +251,7 @@
   }
 
   function announce(element) {
+    edited = true;
     for (const type of ["input", "change"]) element.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
   }
 
@@ -369,6 +371,9 @@
       return { done: true, accepted };
     },
 
+    // Whether the person or the AI changed a field that was not sent yet.
+    edited: () => edited,
+
     contains({ text }) {
       return { found: clean(document.body?.innerText).toLowerCase().includes(clean(text).toLowerCase()) };
     },
@@ -456,6 +461,8 @@
   addEventListener("pagehide", () => {
     notify({ closed: true });
   });
+  addEventListener("input", (event) => { edited ||= event.isTrusted; }, true);
+  addEventListener("submit", () => { edited = false; }, true);
   // Tabs opened by a page share its channel, so each frame says whether it is in front.
   document.addEventListener("visibilitychange", () => notify({}), true);
   serve();

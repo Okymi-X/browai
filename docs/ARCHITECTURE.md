@@ -37,6 +37,21 @@
 ## Deployment
 `cargo build --release` produces one binary. The MCP client starts it (standard input is a pipe or socket); the window opens on the first tool call and the program ends with the client. Started from a terminal or a launcher it is an ordinary browser window without AI.
 
+## Memory
+Proportional set size of all processes, hidden release build against headless Chromium with a fresh profile, public sites, 2026-12-24. Two runs each; live sites vary.
+
+| Case | Browai | Chromium |
+| --- | --- | --- |
+| Empty tab | 105 MB | 401-406 MB |
+| Four sites open, default settings (two of them asleep) | 427-559 MB | 720-729 MB |
+| Four sites open, all awake | 704-713 MB | 720-729 MB |
+| Six sites one after another in one tab | 399-474 MB | 754-841 MB |
+| YouTube search results | 927-941 MB | 733-755 MB |
+
+- What saves memory: no process or page cache for sites already left (`CacheModel::DocumentViewer`), engine memory limits, and sleeping tabs.
+- A tab sleeps only when it is not in front, playing, loading, asking something, linked to a tab it opened, or holding edited fields. It wakes with its history and scroll position, but reloads.
+- Pages with very large scripts use more than in Chromium; that is the page's own JavaScript heap. Starting with `JSC_forceRAMSize=536870912` in the environment lowered YouTube by about 90 MB in one run; it is an engine debugging option, so it is not built in.
+
 ## Tradeoffs
 - WebKit over Servo: Servo is pure Rust but still fails on many real sites.
 - WebKit over embedded Chromium: smaller memory use, a system library instead of a bundled engine, and a browser that is not Chrome. Cost: sites that only support Chrome may misbehave.

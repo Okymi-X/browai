@@ -10,6 +10,7 @@ use crate::vision::View;
 use gtk::cairo::ImageSurface;
 use gtk::glib::{self, prelude::*};
 use gtk::prelude::*;
+use serde_json::json;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
@@ -202,6 +203,26 @@ impl Page {
                 ));
             }
         });
+    }
+
+    /// Playing, loading or asking something.
+    pub fn is_busy(&self) -> bool {
+        self.view.is_playing_audio() || self.view.is_loading() || self.prompt().is_some()
+    }
+
+    /// Whether something was typed or chosen here that sleeping would lose. A page that
+    /// does not answer counts as holding input.
+    pub async fn holds_input(&self) -> bool {
+        for frame in self.frames.every() {
+            let edited = self
+                .frames
+                .call::<bool>(&frame.token, "edited", json!({}))
+                .await;
+            if edited.unwrap_or(true) {
+                return true;
+            }
+        }
+        false
     }
 
     /// Keeps the window's address bar, tab names and buttons current.
