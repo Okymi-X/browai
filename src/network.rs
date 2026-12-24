@@ -21,6 +21,8 @@ pub struct Request {
     pub resource: WebResource,
     pub address: String,
     pub failure: RefCell<Option<String>>,
+    /// When it was sent, on the clock of the timeline.
+    pub started: u64,
     pub took: Cell<Option<Duration>>,
 }
 
@@ -70,6 +72,7 @@ impl Network {
             resource: resource.clone(),
             address: request.uri().unwrap_or_default().into(),
             failure: RefCell::default(),
+            started: crate::timeline::now(),
             took: Cell::default(),
         });
         let failed = Rc::downgrade(&entry);

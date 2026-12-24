@@ -18,8 +18,10 @@
 - `src/downloads.rs`: files saved by websites.
 - `src/control.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on `src/input.rs`.
 - `src/human.rs`: recognises human checks, waits for automatic ones, keeps the AI off the others. New services are added to `CHECKS` in `src/agent.js`.
+- `src/news.js`, `src/timeline.rs`: what changes in each frame, and the story of a page: actions, requests and changes with their likely cause.
+- `src/watch.rs`, `src/motion.rs`: watching over time: which moments to keep and where the picture changed.
 - `src/raw.rs`: the few WebKit calls without safe bindings.
-- `src/shell.rs`, `src/shell.css`: the window for the person, its layout and colours, and the offscreen place of a hidden browser. `src/shell/`: its parts, `sidebar.rs`, `palette.rs`, `findbar.rs`, `shortcuts.rs`, and `widgets.rs` with what they share. The parts only call `Browser`; they hold no browser state.
+- `src/shell.rs`, `src/shell.css`: the window for the person, its layout and colours, and the offscreen place of a hidden browser. `src/shell/`: its parts, `offstage.rs` (the window of a hidden browser), `sidebar.rs`, `palette.rs`, `findbar.rs`, `shortcuts.rs`, and `widgets.rs` with what they share. The parts only call `Browser`; they hold no browser state.
 - `src/actions.rs`, `src/session.rs`, `src/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.
 - `src/devtools.rs`, `src/console.rs`, `src/memory.rs`: scripts, console, network, saved pages and memory use.
 - `src/server.rs`: MCP tools.

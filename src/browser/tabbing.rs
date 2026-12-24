@@ -51,7 +51,7 @@ impl Browser {
     }
 
     fn build_page(&self, origin: &Origin<'_>) -> Rc<Page> {
-        let page = Page::new(origin, self.shell.hidden, &self.this);
+        let page = Page::new(origin, &self.this);
         apply(&self.options.borrow(), &page);
         page.view.show();
         self.shell.add(&page.view);

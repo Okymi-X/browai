@@ -2,6 +2,7 @@
 //! borrows this window only while the person has to do something.
 
 mod findbar;
+mod offstage;
 mod palette;
 mod shortcuts;
 mod sidebar;
@@ -13,6 +14,7 @@ use gtk::cairo;
 use gtk::gdk::{self, RGBA};
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
+use offstage::Offstage;
 use palette::Palette;
 use sidebar::Sidebar;
 use std::cell::Cell;
@@ -42,7 +44,7 @@ pub struct Shell {
     area: gtk::Box,
     pub hidden: bool,
     /// Where a hidden browser draws its pages.
-    offscreen: Option<gtk::OffscreenWindow>,
+    offscreen: Option<Offstage>,
     window: gtk::Window,
     /// Where the pages are inside the window.
     card: gtk::Overlay,
@@ -77,7 +79,6 @@ impl Shell {
     pub fn hidden(size: (i32, i32)) -> Self {
         let shell = Self::build(size, true);
         if let Some(offscreen) = &shell.offscreen {
-            offscreen.set_default_size(size.0, size.1);
             offscreen.add(&shell.area);
             offscreen.show_all();
         }
@@ -117,7 +118,7 @@ impl Shell {
             frames,
             area,
             hidden,
-            offscreen: hidden.then(gtk::OffscreenWindow::new),
+            offscreen: hidden.then(Offstage::new),
             window,
             card: gtk::Overlay::new(),
             surface: row(0, "frame"),
@@ -236,11 +237,6 @@ impl Shell {
             (width * pages + GAP * (pages - 1), height)
         });
         self.area.set_size_request(width, height);
-        if let Some(offscreen) = &self.offscreen {
-            // An offscreen window never gets smaller than its default size.
-            offscreen.set_default_size(width, height);
-            offscreen.resize(width, height);
-        }
     }
 
     /// Fits the pages again when the window changes its height.

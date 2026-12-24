@@ -45,6 +45,7 @@ pub async fn inspect(browser: &Browser, page: &Page, inspect: &Inspect) -> Resul
         Topic::Response => {
             vec![response(page, inspect.id.context("give the id of the request")?).await?]
         }
+        Topic::Timeline => crate::timeline::report(page, None),
         Topic::Downloads => browser
             .downloads
             .files()

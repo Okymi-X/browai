@@ -9,10 +9,17 @@ Two interfaces. The MCP tool contract serves a model that sees one image and som
 - Sign-in or verification: `handoff` start, the person works in the window and presses the control button to give it back.
 
 ## Tools
-Twenty-one tools: `navigate look read find click hover drag scroll type press select answer tabs library wait evaluate inspect save settings handoff batch`.
+Twenty-two tools: `navigate look read find click hover drag scroll type press select answer tabs library wait watch evaluate inspect save settings handoff batch`.
 - Places are given the same way everywhere: `ref`, or `x` and `y` in the latest image.
 - Actions return what happened, an image and the element list. `show` reduces that to `text` or `brief`; the definitions cost about 3,700 tokens once.
 - `batch` steps use the same names and arguments as the tools.
+
+## Live vision
+- Every reply says where one is (the dialog in front, the section), what plays and how far it is, and what changed since the last view: what, where in the image, when, and the likely cause. The cause is a conclusion from timing, so it says "after", and "by itself" when nothing known came before.
+- `watch` looks for up to 30 seconds or until a change, calm or a text, and returns up to six moments as one image, with yellow frames around what changed.
+- Texts that keep changing in one place, such as captions and counters, are one line with their versions.
+- `inspect` with `timeline` tells the story of the page: actions, requests, changes, in order.
+- Field values are never part of this, and nothing from the time the person drives is.
 
 ## Formats
 - `settings` switches between desktop, tablet (820x1180) and phone (390x844), upright or sideways. Size, identification and input change together, and the page reloads when the device changes.

@@ -294,7 +294,10 @@
       .map((box) => [box.left, box.top, box.width, box.height]);
   }
 
+    const news = browaiNews({ walk, clean, short, isShown, isInteractive, describe, roleOf, nameOf, stateOf, skipped: SKIPPED });
+
   const commands = {
+    ...news,
     // The human check that is still open here. What was answered is never reported.
     check() {
       for (const { by, whole, area, answer } of CHECKS) {
@@ -363,6 +366,11 @@
         frame.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
       }
       return { box: contentBox(frame) };
+    },
+
+    frameBox({ index }) {
+      const frame = [...walk(document)].find((element) => isFrame(element) && frameIndex(element) === index);
+      return frame && isShown(frame) ? { box: contentBox(frame) } : null;
     },
 
     // Picks entries of a select element by label or value, as its own list would.

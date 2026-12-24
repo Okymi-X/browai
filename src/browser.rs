@@ -120,6 +120,10 @@ impl Browser {
         self.person.set(to_person);
         if !to_person {
             self.shell.lend(false);
+            // What the person did is not told.
+            for page in self.tabs.borrow().iter().filter_map(Tab::page) {
+                page.timeline.restart();
+            }
         }
         self.set_status(status);
     }

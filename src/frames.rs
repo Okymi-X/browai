@@ -23,7 +23,7 @@ use webkit2gtk::{
 const CHANNEL: &str = "browai";
 const WORLD: &str = "browai";
 const SIGNAL: &str = "script-message-with-reply-received::browai";
-const SCRIPT: &str = include_str!("agent.js");
+const SCRIPT: &str = concat!(include_str!("news.js"), include_str!("agent.js"));
 const TIMEOUT: Duration = Duration::from_millis(2500);
 
 /// Identifies one document in one frame. A reload makes a new token.
