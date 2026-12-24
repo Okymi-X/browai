@@ -75,7 +75,7 @@
 - Verification: 18 page scenarios pass hidden and in the visible window (Xvfb), 23 unit and 3 end-to-end tests pass, clippy clean; screenshots of light, dark, compact, split, phone, find, full screen, AI driving and hidden handoff inspected
 
 ## T-010 Live vision: what changed, where, when and why
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-010-live-vision
 - Depends: T-009
