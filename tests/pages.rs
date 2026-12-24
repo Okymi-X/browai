@@ -91,6 +91,9 @@ fn main() {
         device: Device::Desktop,
         live_tabs: 2,
         proxy: None,
+        bring_checks: false,
+        own_checks: false,
+        notify: false,
         open: None,
     };
     let shell = if hidden {
@@ -128,6 +131,8 @@ fn main() {
         watching_shows_the_moments(&fixture).await;
         crashed_pages_come_back(&fixture).await;
         human_checks_are_left_to_people(&fixture).await;
+        own_checks_can_be_operated(&fixture).await;
+        allowed_checks_come_by_themselves(&fixture).await;
         nothing_works_while_the_person_drives(&fixture).await;
     });
     println!("all page tests passed");
@@ -1181,6 +1186,79 @@ async fn human_checks_are_left_to_people(fixture: &Fixture) {
         assert!(!browser.person_in_control());
     }
     println!("ok human_checks_are_left_to_people");
+}
+
+/// For testing one's own site: the person started the browser for that.
+async fn own_checks_can_be_operated(fixture: &Fixture) {
+    let config = Config {
+        hidden: true,
+        own_checks: true,
+        ..fixture.browser.config.clone()
+    };
+    let browser = Browser::new(config, Shell::hidden((800, 600))).unwrap();
+    browser.attach_ai();
+    let session = Session::new(browser.clone());
+    let address = format!("{}/widget.html", fixture.site);
+    let go = json!({"action": "navigate", "to": address, "show": "text"});
+    let widget = act(&session, go).await.unwrap();
+    assert!(!widget.contains("HUMAN CHECK"), "{widget}");
+    let survey = perceive::survey(&browser.page(), &browser.refs)
+        .await
+        .unwrap();
+    let click = json!({"action": "click", "ref": number(&survey, "I am human"), "show": "text"});
+    act(&session, click).await.unwrap();
+    let state = "return document.getElementById('answer').value === 'yes'";
+    let state = act(&session, json!({"action": "evaluate", "script": state}));
+    assert_eq!(state.await.unwrap(), "true");
+    browser.close_all();
+    println!("ok own_checks_can_be_operated");
+}
+
+/// Needs a window, where a person could be.
+async fn allowed_checks_come_by_themselves(fixture: &Fixture) {
+    if fixture.browser.shell.hidden {
+        return;
+    }
+    let config = Config {
+        bring_checks: true,
+        ..fixture.browser.config.clone()
+    };
+    let browser = Browser::new(config, Shell::window((900, 700))).unwrap();
+    browser.attach_ai();
+    let mut session = Session::new(browser.clone());
+    session.patience = Duration::from_secs(20);
+    let go = |path: &str| json!({"action": "navigate", "to": format!("{}{path}", fixture.site), "show": "text"});
+    let person_does = |act: fn(&Browser)| {
+        let person = browser.clone();
+        glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+            assert!(person.person_in_control(), "the check came to the person");
+            act(&person);
+        });
+    };
+
+    act(&session, go("/widget.html")).await.unwrap();
+    assert!(!browser.person_in_control(), "it is in nobody's way yet");
+    person_does(|person| {
+        let solve = "document.querySelector('.cf-turnstile button').click()";
+        let nothing = gtk::gio::Cancellable::NONE;
+        person
+            .page()
+            .view
+            .evaluate_javascript(solve, None, None, nothing, |_| {});
+    });
+    let click = json!({"action": "click", "x": 100, "y": 60, "show": "text"});
+    let passed = act(&session, click).await.unwrap();
+    assert!(passed.contains("The person passed"), "{passed}");
+    assert!(passed.starts_with("Not done"), "{passed}");
+
+    session.patience = Duration::from_secs(1);
+    let alone = act(&session, go("/check.html?hard")).await.unwrap_err();
+    assert!(alone.contains("nobody came"), "{alone}");
+    assert!(!browser.person_in_control(), "the AI can go on elsewhere");
+    let again = act(&session, json!({"action": "look", "mode": "text"}));
+    assert!(again.await.unwrap().contains("HUMAN CHECK"));
+    browser.close_all();
+    println!("ok allowed_checks_come_by_themselves");
 }
 
 async fn nothing_works_while_the_person_drives(fixture: &Fixture) {

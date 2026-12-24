@@ -94,12 +94,12 @@
 - Allow: risky src/raw.rs - the bindings lack the content filter calls; each unsafe block states why it is sound
 
 ## T-012 Human checks with a standing permission of the person
-- Status: todo
+- Status: done
 - Type: feat
 - Branch: feat/T-012-standing-permission
 - Depends: T-011
 - Acceptance: with the person's permission a check opens the window by itself and the action continues once the person passed it; without it nothing changes; the AI operates checks only on this machine's own pages and only when started for that
-- Verification: -
+- Verification: 32 unit, 3 end-to-end and 24 page scenarios passed; in a virtual window the check came to the person by itself and the AI went on after it was passed, or elsewhere when nobody came; the notification was seen on an isolated message bus and names the site only
 
 ## T-013 Installable package with launcher entry and icon
 - Status: todo

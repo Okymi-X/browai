@@ -67,6 +67,16 @@ pub fn host(address: &str) -> Option<String> {
     Some(host.to_lowercase())
 }
 
+/// Whether a page is served by this computer.
+pub fn is_this_computer(address: &str) -> bool {
+    host(address).is_some_and(|host| {
+        host == "localhost"
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|address| address.is_loopback())
+    })
+}
+
 /// Languages go into a header of every request.
 pub fn languages(names: &[String]) -> Result<()> {
     let is_name = |name: &String| {
@@ -267,5 +277,26 @@ mod tests {
         fs::write(folder.join("a.txt"), "x").unwrap();
         assert_eq!(save_path(&folder, "a.txt"), folder.join("a-2.txt"));
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_loopback_addresses_are_this_computer() {
+        for own in [
+            "http://localhost:8080/x",
+            "https://127.0.0.1/",
+            "http://127.9.9.9/",
+            "http://[::1]:3000/",
+        ] {
+            assert!(is_this_computer(own), "{own}");
+        }
+        for other in [
+            "http://localhost.example.com/",
+            "http://192.168.1.4/",
+            "https://127.0.0.1@example.com/",
+            "about:blank",
+            "",
+        ] {
+            assert!(!is_this_computer(other), "{other}");
+        }
     }
 }

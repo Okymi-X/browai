@@ -144,6 +144,8 @@ fn is_host(name: &str) -> bool {
 struct Saved {
     always: PageOptions,
     languages: Vec<String>,
+    /// Set by the person in the window, never by the AI.
+    bring_checks: bool,
     sites: BTreeMap<String, PageOptions>,
 }
 
@@ -213,6 +215,15 @@ impl Options {
 
     pub fn set_languages(&self, languages: Vec<String>) {
         self.saved.borrow_mut().languages = languages;
+        self.save();
+    }
+
+    pub fn brings_checks(&self) -> bool {
+        self.saved.borrow().bring_checks
+    }
+
+    pub fn set_brings_checks(&self, bring: bool) {
+        self.saved.borrow_mut().bring_checks = bring;
         self.save();
     }
 

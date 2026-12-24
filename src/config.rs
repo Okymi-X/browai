@@ -19,6 +19,8 @@ Usage: browai [options]
   --downloads <dir>    Where downloads go (default: ~/Downloads/browai)
   --live-tabs <n>      Tabs kept in memory; older idle ones sleep (default: 2)
     --proxy <address>    Send all traffic through this proxy, such as socks5://host:1080
+    --checks <auto|ask>  auto brings human checks to you at once; you pass them, the AI goes on (default: ask)
+  --own-checks         Let the AI operate human checks on pages of this computer, to test your own site
   --open <address>     Open this address at once instead of waiting for the first tool call
   -h, --help           Show this help
   -V, --version        Show the version
@@ -38,6 +40,12 @@ pub struct Config {
     pub downloads: PathBuf,
     pub live_tabs: usize,
     pub proxy: Option<String>,
+    /// Human checks go to the person without the AI asking.
+    pub bring_checks: bool,
+    /// The AI may operate human checks on pages of this computer.
+    pub own_checks: bool,
+    /// Show a desktop notification when the person is needed.
+    pub notify: bool,
     pub open: Option<String>,
 }
 
@@ -82,6 +90,8 @@ struct Options {
     downloads: Option<PathBuf>,
     live_tabs: Option<usize>,
     proxy: Option<String>,
+    bring_checks: bool,
+    own_checks: bool,
     open: Option<String>,
 }
 
@@ -90,35 +100,65 @@ pub fn parse(args: impl IntoIterator<Item = OsString>, places: &Places) -> Resul
     let mut options = Options::default();
     let mut parser = lexopt::Parser::from_args(args);
     while let Some(arg) = parser.next()? {
-        match arg {
-            Long("profile") => options.profile = Some(profile_name(&parser.value()?.string()?)?),
-            Long("private") => options.private = true,
-            Long("hidden") => options.hidden = true,
-            Long("size") => options.size = Some(parse_size(&parser.value()?.string()?)?),
-            Long("device") => {
-                let name = parser.value()?.string()?;
-                options.device =
-                    Device::parse(&name).context("a device is desktop, tablet or phone")?;
-            }
-            Long("files") => options.files.push(parser.value()?.into()),
-            Long("downloads") => options.downloads = Some(parser.value()?.into()),
-            Long("live-tabs") => options.live_tabs = Some(parser.value()?.parse()?),
-            Long("proxy") => {
-                options.proxy = Some(crate::policy::proxy(&parser.value()?.string()?)?);
-            }
-            Long("open") => options.open = Some(parser.value()?.string()?),
+        let name = match arg {
             Short('h') | Long("help") => return Ok(Command::Help),
             Short('V') | Long("version") => return Ok(Command::Version),
+            Long(name) => name.to_owned(),
             other => return Err(other.unexpected().into()),
+        };
+        if !options.switch(&name) && !options.set(&name, &mut parser)? {
+            bail!("invalid option '--{name}'");
         }
     }
     options.finish(places).map(Command::Run)
 }
 
 impl Options {
+    /// Options without a value. Returns whether `name` is one.
+    fn switch(&mut self, name: &str) -> bool {
+        match name {
+            "private" => self.private = true,
+            "hidden" => self.hidden = true,
+            "own-checks" => self.own_checks = true,
+            _ => return false,
+        }
+        true
+    }
+
+    /// Options with a value. Returns whether `name` is one.
+    fn set(&mut self, name: &str, parser: &mut lexopt::Parser) -> Result<bool> {
+        use lexopt::ValueExt;
+        let text = |parser: &mut lexopt::Parser| parser.value()?.string();
+        match name {
+            "profile" => self.profile = Some(profile_name(&text(parser)?)?),
+            "size" => self.size = Some(parse_size(&text(parser)?)?),
+            "device" => {
+                self.device = Device::parse(&text(parser)?)
+                    .context("a device is desktop, tablet or phone")?;
+            }
+            "files" => self.files.push(parser.value()?.into()),
+            "downloads" => self.downloads = Some(parser.value()?.into()),
+            "live-tabs" => self.live_tabs = Some(parser.value()?.parse()?),
+            "proxy" => self.proxy = Some(crate::policy::proxy(&text(parser)?)?),
+            "checks" => {
+                self.bring_checks = match text(parser)?.as_str() {
+                    "auto" => true,
+                    "ask" => false,
+                    _ => bail!("--checks is auto or ask"),
+                }
+            }
+            "open" => self.open = Some(text(parser)?),
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
     fn finish(self, places: &Places) -> Result<Config> {
         if self.private && self.profile.is_some() {
             bail!("--private and --profile cannot be used together");
+        }
+        if self.own_checks && self.proxy.is_some() {
+            bail!("--own-checks needs pages of this computer, which --proxy could replace");
         }
         let live_tabs = self.live_tabs.unwrap_or(2);
         if live_tabs == 0 {
@@ -141,6 +181,9 @@ impl Options {
                 .unwrap_or_else(|| places.home.join("Downloads/browai")),
             live_tabs,
             proxy: self.proxy,
+            bring_checks: self.bring_checks,
+            own_checks: self.own_checks,
+            notify: true,
             open: self.open,
         })
     }
@@ -218,6 +261,9 @@ mod tests {
             &["--live-tabs", "0"],
             &["--device", "watch"],
             &["--nope"],
+            &["--checks", "always"],
+            &["--proxy", "host:80"],
+            &["--own-checks", "--proxy", "http://a:1"],
         ] {
             assert!(run(bad).is_err(), "{bad:?}");
         }

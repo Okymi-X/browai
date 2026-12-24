@@ -51,7 +51,12 @@ impl Browser {
     }
 
     fn build_page(&self, origin: &Origin<'_>) -> Rc<Page> {
-        let page = Page::new(origin, self.shell.cursor.clone(), &self.this);
+        let page = Page::new(
+            origin,
+            self.shell.cursor.clone(),
+            &self.this,
+            self.config.own_checks,
+        );
         self.dress(&page);
         page.view.show();
         self.shell.add(&page.view);
