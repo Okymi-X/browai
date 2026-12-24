@@ -15,6 +15,22 @@
   const TOGGLES = new Set(["checkbox", "radio", "file"]);
   const PICKED_BY_VALUE = new Set(["date", "time", "month", "week", "datetime-local", "color", "range"]);
 
+    // Services that tell people from programs: what they show, and the hidden field that is
+  // filled once a visitor passed. Only recognised, so that a person can be asked.
+  const CHECKS = [
+    { by: "Cloudflare", whole: "#challenge-form, #challenge-running, script[src*='/orchestrate/chl_page']" },
+    { by: "Cloudflare Turnstile", area: ".cf-turnstile, iframe[src*='challenges.cloudflare.com']",
+      answer: "[name='cf-turnstile-response']" },
+    { by: "reCAPTCHA", area: "iframe[src*='/recaptcha/'][src*='/anchor']:not([src*='size=invisible']), "
+      + "iframe[src*='/recaptcha/'][src*='/bframe']", answer: "[name='g-recaptcha-response']" },
+    { by: "hCaptcha", area: "iframe[src*='hcaptcha.com']", answer: "[name='h-captcha-response']" },
+    { by: "Arkose Labs", area: "iframe[src*='arkoselabs.com'], iframe[src*='funcaptcha.com']" },
+    { by: "DataDome", area: "iframe[src*='captcha-delivery.com']" },
+    { by: "HUMAN", area: "#px-captcha" },
+    { by: "AWS WAF", area: "awswaf-captcha" },
+    { by: "GeeTest", area: ".geetest_captcha, .geetest_box" },
+  ];
+
   // randomUUID exists only on secure pages; this works on plain http as well.
   const token = [...crypto.getRandomValues(new Uint32Array(4))].map((part) => part.toString(36)).join("-");
   const ids = new WeakMap();
@@ -271,7 +287,24 @@
     return ownsText(element, wanted) ? closestInteractive(element) || element : null;
   }
 
+    // Services park unused challenges far outside the page or shrink them to nothing.
+  function checkBoxes(selector) {
+    return [...document.querySelectorAll(selector)].filter(isShown).map((element) => element.getBoundingClientRect())
+      .filter((box) => box.width > 30 && box.height > 30 && box.right > 0 && box.bottom + scrollY > 0)
+      .map((box) => [box.left, box.top, box.width, box.height]);
+  }
+
   const commands = {
+    // The human check that is still open here. What was answered is never reported.
+    check() {
+      for (const { by, whole, area, answer } of CHECKS) {
+        if (whole && document.querySelector(whole)) return { by, whole: true, boxes: [] };
+        const boxes = area ? checkBoxes(area) : [];
+        const passed = answer && [...document.querySelectorAll(answer)].some((field) => field.value);
+        if (boxes.length && !passed) return { by, whole: false, boxes };
+      }
+      return null;
+    },
     collect({ limit }) {
       const marks = [], frames = [], marked = new Set();
       let hidden = 0;

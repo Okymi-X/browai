@@ -184,7 +184,9 @@ impl Shell {
         }
     }
 
+    /// Asks for the person's attention, also when the desktop keeps other windows in front.
     pub fn raise(&self) {
+        self.window.set_urgency_hint(true);
         self.window.present();
     }
 

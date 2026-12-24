@@ -17,6 +17,7 @@
 - `src/library.rs`: history, bookmarks and saved tabs, as JSON files in the profile folder.
 - `src/downloads.rs`: files saved by websites.
 - `src/control.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on `src/input.rs`.
+- `src/human.rs`: recognises human checks, waits for automatic ones, keeps the AI off the others. New services are added to `CHECKS` in `src/agent.js`.
 - `src/raw.rs`: the few WebKit calls without safe bindings.
 - `src/shell.rs`, `src/shell.css`: the browser window for the person, or an offscreen one.
 - `src/actions.rs`, `src/session.rs`, `src/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.

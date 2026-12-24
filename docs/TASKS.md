@@ -59,12 +59,12 @@
 - Verification: `cargo test` -> 22 unit, 3 end-to-end and 16 page scenarios passed, also in the visible window under Xvfb: size, identification, tap, swipe, rotation and zoom; Wikipedia and YouTube showed their phone and tablet layouts; clippy clean (2026-12-24)
 
 ## T-008 Human checks: recognise, wait, hand over, continue
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-008-human-checks
 - Depends: T-007
 - Acceptance: fixture checks that pass by themselves are waited for; others are reported, never clicked by the AI, and return control once passed
-- Verification: -
+- Verification: `tests/pages.rs` human_checks_are_left_to_people passed hidden and in the visible window (automatic check waited for, clicks and keys refused, control returned after passing); reCAPTCHA and hCaptcha recognised on their public demo pages; clippy clean (2026-12-24)
 
 ## T-009 Window with sidebar, compact mode and address palette
 - Status: todo

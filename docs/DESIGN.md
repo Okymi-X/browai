@@ -26,6 +26,7 @@ Twenty-one tools: `navigate look read find click hover drag scroll type press se
 - Person in control: every tool except `handoff` is refused, a running action stops, and requests are not recorded.
 - Window closed by the person: its tabs are gone and the next call says so once; the one after opens the window again.
 - Question left open when the person takes over: shown in the control rail with OK and Cancel.
+- Human check: one in front of the whole page gets 12 seconds to pass by itself. If it stays, the reply says HUMAN CHECK, its controls carry no numbers, and `handoff` with `check` gives the window to the person until it is passed. The clearance is an ordinary cookie, so a profile remembers it and a private session does not.
 - Stale ref: refused with the advice to look again; never guessed.
 
 ## Window

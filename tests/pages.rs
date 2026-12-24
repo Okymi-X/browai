@@ -117,6 +117,7 @@ fn main() {
         sessions_report_and_debug(&fixture).await;
         formats_change_size_and_input(&fixture).await;
         clicks_land_at_every_zoom(&fixture).await;
+        human_checks_are_left_to_people(&fixture).await;
         nothing_works_while_the_person_drives(&fixture).await;
     });
     println!("all page tests passed");
@@ -799,6 +800,67 @@ async fn clicks_land_at_every_zoom(fixture: &Fixture) {
             .contains("zoom must be")
     );
     println!("ok clicks_land_at_every_zoom");
+}
+
+async fn human_checks_are_left_to_people(fixture: &Fixture) {
+    let (browser, session) = (&fixture.browser, Session::new(fixture.browser.clone()));
+    let go = |path: &str| json!({"action": "navigate", "to": format!("{}{path}", fixture.site), "show": "text"});
+    let easy = act(&session, go("/check.html?easy")).await.unwrap();
+    assert!(
+        easy.contains("You are through") || easy.contains("\"Second\""),
+        "{easy}"
+    );
+    assert!(!easy.contains("HUMAN CHECK"), "{easy}");
+
+    let widget = act(&session, go("/widget.html")).await.unwrap();
+    assert!(
+        widget.contains("HUMAN CHECK by Cloudflare Turnstile"),
+        "{widget}"
+    );
+    assert!(
+        !widget.contains("I am human") && widget.contains("Other button"),
+        "{widget}"
+    );
+    let click = |x: u32, y: u32| json!({"action": "click", "x": x, "y": y, "show": "text"});
+    let refused = act(&session, click(100, 60)).await.unwrap_err();
+    assert!(refused.contains("Only the person"), "{refused}");
+    fixture.click("Other button").await;
+    fixture.logged("other").await;
+    let solve = "document.querySelector('.cf-turnstile button').click()";
+    act(&session, json!({"action": "evaluate", "script": solve}))
+        .await
+        .unwrap();
+    let after = act(&session, json!({"action": "look"})).await.unwrap();
+    assert!(!after.contains("HUMAN CHECK"), "{after}");
+    let needless = json!({"action": "handoff", "reason": "x", "check": true});
+    if !browser.shell.hidden {
+        let answer = act(&session, needless).await.unwrap();
+        assert!(answer.contains("no human check"), "{answer}");
+    }
+
+    let hard = act(&session, go("/check.html?hard")).await.unwrap();
+    assert!(hard.contains("in front of the whole page"), "{hard}");
+    assert!(act(&session, click(60, 60)).await.is_err());
+    let press = json!({"action": "press", "keys": "Tab"});
+    assert!(
+        act(&session, press)
+            .await
+            .unwrap_err()
+            .contains("HUMAN CHECK")
+    );
+    if !browser.shell.hidden {
+        let person = browser.clone();
+        glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+            assert!(person.person_in_control(), "the person drives now");
+            person.navigate(&person.page(), "back").unwrap();
+        });
+        let handoff =
+            json!({"action": "handoff", "reason": "Please pass the check", "check": true});
+        let returned = act(&session, handoff).await.unwrap();
+        assert!(returned.contains("in control again"), "{returned}");
+        assert!(!browser.person_in_control());
+    }
+    println!("ok human_checks_are_left_to_people");
 }
 
 async fn nothing_works_while_the_person_drives(fixture: &Fixture) {
