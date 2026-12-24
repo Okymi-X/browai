@@ -1,12 +1,13 @@
 # Memory
 
 ## Current state
-- The MCP server and program work end to end (T-004). Next action: T-005, measure and reduce memory; engine processes of sites already left stay alive.
+- All planned tasks are done. Open ideas: lower memory on script-heavy pages; audio and video need the GStreamer plugin packages of the system.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
 - 2026-12-24 T-001: WebKitGTK as the engine after a spike confirmed trusted input events, a private channel into cross-origin frames and capture without a visible window.
 - 2026-12-24 T-001: GTK 3 bindings over GTK 4, because GTK 4 has no way to create input events.
+- 2026-12-24 T-005: Two live tabs by default and engine memory limits, because sleeping tabs save the most; tabs with edited fields never sleep
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.

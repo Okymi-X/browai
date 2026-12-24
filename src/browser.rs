@@ -18,9 +18,9 @@ use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::time::Instant;
 use webkit2gtk::{
-    CacheModel, CookieManagerExt, CookiePersistentStorage, WebContext, WebContextExt, WebView,
-    WebViewExt, WebViewSessionState, WebsiteDataManager, WebsiteDataManagerExtManual,
-    WebsiteDataTypes,
+    CacheModel, CookieManagerExt, CookiePersistentStorage, MemoryPressureSettings, WebContext,
+    WebContextExt, WebView, WebViewExt, WebViewSessionState, WebsiteDataManager,
+    WebsiteDataManagerExtManual, WebsiteDataTypes,
 };
 
 const PROFILE_IN_USE: &str = "another Browai window uses the profile, so this one is private: it has no saved sign-ins and forgets everything when it closes";
@@ -39,6 +39,7 @@ pub struct Browser {
     person: Cell<bool>,
     status: RefCell<String>,
     redraw: Cell<bool>,
+    resting: Cell<bool>,
     /// An AI is connected, so control can change hands.
     ai: Cell<bool>,
     /// The person closed the window and the AI does not know it yet.
@@ -100,6 +101,7 @@ impl Browser {
             person: Cell::new(false),
             status: RefCell::default(),
             redraw: Cell::default(),
+            resting: Cell::default(),
             ai: Cell::default(),
             closed: Cell::default(),
             _profile: profile,
@@ -367,29 +369,54 @@ impl Browser {
 
     /// Frees the memory of the least recently used tabs beyond the limit.
     fn rest_idle_tabs(&self) {
-        let mut retired = Vec::new();
-        {
-            let mut tabs = self.tabs.borrow_mut();
-            let mut awake: Vec<_> = tabs
-                .iter()
-                .filter(|tab| tab.may_rest())
-                .map(|tab| (tab.used, tab.id))
-                .collect();
-            let total = tabs.iter().filter(|tab| tab.page().is_some()).count();
-            awake.retain(|(_, id)| *id != self.active.get());
-            awake.sort_unstable();
-            for (_, id) in awake
-                .into_iter()
-                .take(total.saturating_sub(self.config.live_tabs))
-            {
-                if let Some(tab) = tabs.iter_mut().find(|tab| tab.id == id) {
-                    retired.extend(tab.rest());
-                }
+        if self.awake().len() <= self.config.live_tabs || self.resting.replace(true) {
+            return;
+        }
+        let browser = self.weak();
+        glib::spawn_future_local(async move {
+            if let Some(browser) = browser.upgrade() {
+                browser.rest_unused().await;
+                browser.resting.set(false);
+            }
+        });
+    }
+
+    async fn rest_unused(&self) {
+        let mut idle = self.awake();
+        idle.sort_unstable_by_key(|(used, ..)| *used);
+        for (_, id, page) in idle {
+            if self.awake().len() <= self.config.live_tabs {
+                return;
+            }
+            if self.is_needed(id, &page) || page.holds_input().await || self.is_needed(id, &page) {
+                continue;
+            }
+            let rested = self
+                .tabs
+                .borrow_mut()
+                .iter_mut()
+                .find(|tab| tab.id == id)
+                .and_then(Tab::rest);
+            if let Some(page) = rested {
+                self.discard(&page);
+                self.refresh();
             }
         }
-        for page in retired {
-            self.discard(&page);
-        }
+    }
+
+    fn awake(&self) -> Vec<(Instant, u32, Rc<Page>)> {
+        let tabs = self.tabs.borrow();
+        tabs.iter()
+            .filter_map(|tab| Some((tab.used, tab.id, tab.page()?)))
+            .collect()
+    }
+
+    /// Whether a tab is in front, busy, or still connected to a tab it opened.
+    fn is_needed(&self, id: u32, page: &Page) -> bool {
+        let linked = |(_, other, open): &(Instant, u32, Rc<Page>)| {
+            *other != id && Rc::ptr_eq(&open.frames, &page.frames)
+        };
+        id == self.active.get() || page.is_busy() || self.awake().iter().any(linked)
     }
 
     fn wake(&self, id: u32) -> Result<Rc<Page>> {
@@ -459,13 +486,6 @@ impl Tab {
         }
     }
 
-    /// A tab that is playing, loading or asking something stays awake.
-    fn may_rest(&self) -> bool {
-        self.page().is_some_and(|page| {
-            !page.view.is_playing_audio() && !page.view.is_loading() && page.prompt().is_none()
-        })
-    }
-
     fn rest(&mut self) -> Option<Rc<Page>> {
         let page = self.page()?;
         let state = page.view.session_state()?;
@@ -525,6 +545,17 @@ fn claim_profile(folder: &Path) -> Result<Option<File>> {
     }
 }
 
+/// The engine drops caches and collects garbage when one of its processes passes 150 MB,
+/// and does so thoroughly from 250 MB. Nothing is ever killed for its size.
+fn memory_limits() -> MemoryPressureSettings {
+    const LIMIT_MB: u32 = 500;
+    let mut limits = MemoryPressureSettings::new();
+    limits.set_memory_limit(LIMIT_MB);
+    limits.set_conservative_threshold(0.3);
+    limits.set_strict_threshold(0.5);
+    limits
+}
+
 fn web_context(config: &Config) -> Result<WebContext> {
     let data = match &config.profile_dir {
         Some(folder) => {
@@ -538,12 +569,17 @@ fn web_context(config: &Config) -> Result<WebContext> {
         }
         None => WebsiteDataManager::new_ephemeral(),
     };
-    let context = WebContext::with_website_data_manager(&data);
+    let mut pressure = memory_limits();
+    WebsiteDataManager::set_memory_pressure_settings(&mut pressure);
+    let context = WebContext::builder()
+        .website_data_manager(&data)
+        .memory_pressure_settings(&pressure)
+        .build();
     if let (Some(folder), Some(cookies)) = (&config.profile_dir, context.cookie_manager()) {
         let file = folder.join("cookies.sqlite");
         cookies.set_persistent_storage(&file.to_string_lossy(), CookiePersistentStorage::Sqlite);
     }
-    context.set_cache_model(CacheModel::DocumentBrowser);
+    context.set_cache_model(CacheModel::DocumentViewer);
     for root in &config.upload_roots {
         context.add_path_to_sandbox(root, true);
     }

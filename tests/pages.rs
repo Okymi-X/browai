@@ -189,7 +189,7 @@ async fn reads_and_finds(fixture: &Fixture) {
         .await
         .unwrap();
     assert!(
-        (0.0..800.0).contains(&target.point.1),
+        (0.0..page.size().1).contains(&target.point.1),
         "it was scrolled into view"
     );
 
@@ -201,8 +201,10 @@ async fn reads_and_finds(fixture: &Fixture) {
 
 async fn captures_the_page(fixture: &Fixture) {
     fixture.open("/").await;
-    let capture = fixture.browser.page().capture().await.unwrap();
-    assert_eq!((capture.width(), capture.height()), (1280, 800));
+    let page = fixture.browser.page();
+    let capture = page.capture().await.unwrap();
+    let size = (f64::from(capture.width()), f64::from(capture.height()));
+    assert_eq!(size, page.size());
     println!("ok captures_the_page");
 }
 
@@ -211,10 +213,16 @@ async fn idle_tabs_sleep_and_wake(fixture: &Fixture) {
     fixture.open("/second.html").await;
     fixture.open("/").await;
     let first = browser.tabs()[0].id;
+    control::scroll(browser, &browser.page(), None, (0.0, 500.0))
+        .await
+        .unwrap();
+    let scrolled = fixture.look().await.scroll.y;
+    assert!(scrolled > 400);
     for _ in 0..2 {
         browser.new_tab();
         fixture.open("/second.html").await;
     }
+    glib::timeout_future(Duration::from_millis(300)).await;
     let tabs = browser.tabs();
     assert!(
         tabs[0].asleep && !tabs[1].asleep && !tabs[2].asleep,
@@ -224,9 +232,29 @@ async fn idle_tabs_sleep_and_wake(fixture: &Fixture) {
     let page = browser.select_tab(first).unwrap();
     page.settle().await;
     assert_eq!(page.title(), "Fixture");
+    assert_eq!(
+        fixture.look().await.scroll.y,
+        scrolled,
+        "scroll position survives sleep"
+    );
     browser.navigate(&page, "back").unwrap();
     page.settle().await;
     assert_eq!(page.title(), "Second", "history survives sleep");
+    let survey = fixture.open("/").await;
+    let into = number(&survey, "Your name").map(At::Ref);
+    let typing = Typing {
+        text: "half done".into(),
+        into,
+        ..Typing::default()
+    };
+    control::type_text(browser, &page, &typing).await.unwrap();
+    for tab in browser.tabs().iter().skip(1) {
+        browser.select_tab(tab.id).unwrap().settle().await;
+    }
+    glib::timeout_future(Duration::from_millis(300)).await;
+    let tabs = browser.tabs();
+    assert!(!tabs[0].asleep, "typed text is not thrown away: {tabs:?}");
+    browser.select_tab(first).unwrap();
     println!("ok idle_tabs_sleep_and_wake");
 }
 

@@ -35,9 +35,9 @@
 - Verification: `cargo test` -> 18 unit tests, 3 end-to-end tests over stdio and 12 page scenarios passed; the release build completed searches, map zoom and drag, and WebGL capture on public sites; clippy clean (2026-12-24)
 
 ## T-005 Measure and reduce memory
-- Status: todo
+- Status: done
 - Type: perf
-- Branch: -
+- Branch: perf/T-005-memory
 - Depends: T-004
 - Acceptance: total proportional memory recorded against Chrome on the same pages; idle tabs sleep and wake with their address and scroll position
-- Verification: -
+- Verification: measured against Chromium, numbers in docs/ARCHITECTURE.md (Memory): less in four of five cases, more on YouTube; `tests/pages.rs` proves that idle tabs sleep, wake with address, history and scroll position, and that tabs with typed text stay awake; clippy clean (2026-12-24)

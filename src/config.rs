@@ -15,7 +15,7 @@ Usage: browai [options]
   --size <WxH>         Window or page size (default: 1280x860, hidden: 1280x800)
   --files <dir>        Folder the AI may upload from; repeatable (default: current folder)
   --downloads <dir>    Where downloads go (default: ~/Downloads/browai)
-  --live-tabs <n>      Tabs kept in memory; older idle ones sleep (default: 4)
+  --live-tabs <n>      Tabs kept in memory; older idle ones sleep (default: 2)
   --open <address>     Open this address at once instead of waiting for the first tool call
   -h, --help           Show this help
   -V, --version        Show the version
@@ -105,7 +105,7 @@ impl Options {
         if self.private && self.profile.is_some() {
             bail!("--private and --profile cannot be used together");
         }
-        let live_tabs = self.live_tabs.unwrap_or(4);
+        let live_tabs = self.live_tabs.unwrap_or(2);
         if live_tabs == 0 {
             bail!("--live-tabs must be at least 1");
         }
