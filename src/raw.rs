@@ -1,8 +1,13 @@
 //! The few WebKit calls the bindings do not wrap.
 
-use gtk::glib::{self, translate::ToGlibPtr};
+use futures_channel::oneshot;
+use gtk::glib::{
+    self,
+    translate::{ToGlibPtr, from_glib_full},
+};
 use javascriptcore::{Context, Value as JsValue};
-use webkit2gtk::{AuthenticationRequest, Credential};
+use std::path::Path;
+use webkit2gtk::{AuthenticationRequest, Credential, UserContentManager};
 use webkit2gtk_sys as ffi;
 
 /// Answers a sign-in request with a user name and password.
@@ -49,5 +54,82 @@ impl Drop for Reply {
     fn drop(&mut self) {
         // SAFETY: releases the one reference taken in `take`.
         unsafe { ffi::webkit_script_message_reply_unref(self.0) }
+    }
+}
+
+/// Compiled rules about what pages may load. The bindings do not wrap this type.
+pub struct Filter(*mut ffi::WebKitUserContentFilter);
+
+impl Filter {
+    /// Compiles rules in the engine's JSON form and keeps the result in `folder`.
+    pub async fn compile(folder: &Path, name: &str, rules: &str) -> Result<Self, glib::Error> {
+        let (sender, receiver) = oneshot::channel::<Result<Self, glib::Error>>();
+        let folder = folder.to_string_lossy();
+        let rules = glib::Bytes::from(rules.as_bytes());
+        // SAFETY: the engine copies the strings and holds its own references to the
+        // store and the rules until it calls `compiled`, which it does exactly once and
+        // which takes the sender back. The store made here is released after the call.
+        unsafe {
+            let store = ffi::webkit_user_content_filter_store_new(folder.to_glib_none().0);
+            ffi::webkit_user_content_filter_store_save(
+                store,
+                name.to_glib_none().0,
+                rules.to_glib_none().0,
+                std::ptr::null_mut(),
+                Some(compiled),
+                Box::into_raw(Box::new(sender)).cast(),
+            );
+            glib::gobject_ffi::g_object_unref(store.cast());
+        }
+        receiver.await.unwrap_or_else(|_| {
+            Err(glib::Error::new(
+                gtk::gio::IOErrorEnum::Cancelled,
+                "the engine gave no answer",
+            ))
+        })
+    }
+}
+
+/// Receives what `Filter::compile` asked for.
+unsafe extern "C" fn compiled(
+    store: *mut glib::gobject_ffi::GObject,
+    result: *mut gtk::gio::ffi::GAsyncResult,
+    sender: glib::ffi::gpointer,
+) {
+    // SAFETY: `sender` is the box given to the engine for this one call; `finish` returns
+    // a reference of our own, or null and an error that is ours to free.
+    let (sender, outcome) = unsafe {
+        let sender: Box<oneshot::Sender<Result<Filter, glib::Error>>> =
+            Box::from_raw(sender.cast());
+        let mut error = std::ptr::null_mut();
+        let filter =
+            ffi::webkit_user_content_filter_store_save_finish(store.cast(), result, &mut error);
+        let outcome = if error.is_null() {
+            Ok(Filter(filter))
+        } else {
+            Err(from_glib_full(error))
+        };
+        (sender, outcome)
+    };
+    // Whoever asked may have stopped waiting; then the result is dropped.
+    let _ = sender.send(outcome);
+}
+
+impl Drop for Filter {
+    fn drop(&mut self) {
+        // SAFETY: releases the one reference `compiled` received.
+        unsafe { ffi::webkit_user_content_filter_unref(self.0) }
+    }
+}
+
+/// Applies these rules to the pages of `manager` instead of any earlier ones.
+pub fn set_filter(manager: &UserContentManager, filter: Option<&Filter>) {
+    // SAFETY: both pointers are valid for the calls, and the manager takes its own
+    // reference to the filter.
+    unsafe {
+        ffi::webkit_user_content_manager_remove_all_filters(manager.to_glib_none().0);
+        if let Some(filter) = filter {
+            ffi::webkit_user_content_manager_add_filter(manager.to_glib_none().0, filter.0);
+        }
     }
 }

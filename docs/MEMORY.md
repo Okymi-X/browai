@@ -12,6 +12,7 @@
 - 2026-12-24 T-009: A hidden browser moves its pages into the window only for handoff and back afterwards, so checks and sign-ins work without starting again
 - 2026-12-24 T-010: Causes of changes are concluded from timing and worded as 'after', because WebKit offers no real cause
 - 2026-12-24 T-014: The AI's cursor is a widget over the pages, not part of the page or the capture, so sites cannot see it and it cannot cover what the AI sees
+- 2026-12-24 T-011: The AI cannot set a proxy, only the command line can, because where traffic goes is the person's decision
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -28,6 +29,7 @@
 - 2026-12-24 T-009: Window opens wider than the screen after a hidden handoff -> the offscreen size request was still set -> fit the pages before showing the window
 - 2026-12-24 T-010: Video and sound never start in a hidden browser -> the engine treats pages in GtkOffscreenWindow as not in a window -> src/shell/offstage.rs is a normal GtkWindow with an offscreen surface; two GDK monitor warnings per page are harmless
 - 2026-12-24 T-010: The first key after opening a page is ignored -> document.hasFocus() is still false -> control::take_keyboard waits 60 ms after giving the page the focus
+- 2026-12-24 T-011: A blocked host does not open when visited from a page that blocks it -> the rules of the old page are checked before the new address is known -> the last rule exempts top-level documents
 
 ## Commands
 - Build: `cargo build --release`

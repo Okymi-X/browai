@@ -19,6 +19,7 @@ use gtk::glib;
 use serde_json::{Value, json};
 use std::rc::Rc;
 use std::time::Duration;
+use webkit2gtk::WebViewExt;
 
 struct Fixture {
     browser: Rc<Browser>,
@@ -89,6 +90,7 @@ fn main() {
         downloads: std::env::temp_dir().join(format!("browai-test-{}", std::process::id())),
         device: Device::Desktop,
         live_tabs: 2,
+        proxy: None,
         open: None,
     };
     let shell = if hidden {
@@ -119,6 +121,8 @@ fn main() {
         sessions_report_and_debug(&fixture).await;
         formats_change_size_and_input(&fixture).await;
         clicks_land_at_every_zoom(&fixture).await;
+        settings_change_pages(&fixture).await;
+        a_site_keeps_its_settings(&fixture).await;
         changes_are_told_with_their_reason(&fixture).await;
         sound_and_video_are_told(&fixture).await;
         watching_shows_the_moments(&fixture).await;
@@ -910,6 +914,106 @@ async fn changes_are_told_with_their_reason(fixture: &Fixture) {
     let story = act(&session, story).await.unwrap();
     assert!(!story.contains("Add to cart"), "{story}");
     println!("ok changes_are_told_with_their_reason");
+}
+
+async fn settings_change_pages(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let set = async |mut fields: Value| {
+        fields["action"] = "settings".into();
+        act(&session, fields).await
+    };
+    set(json!({"reset": true})).await.unwrap();
+    let listed = set(json!({})).await.unwrap();
+    assert!(listed.contains("device=desktop"), "{listed}");
+    assert!(listed.contains("now: nothing set"), "{listed}");
+
+    fixture.open("/").await;
+    let style = json!({"style": "button { visibility: hidden }"});
+    set(style).await.unwrap();
+    assert_eq!(number(&fixture.look().await, "Press me"), None);
+    set(json!({"style": ""})).await.unwrap();
+    assert!(number(&fixture.look().await, "Press me").is_some());
+
+    set(json!({"block": ["localhost"]})).await.unwrap();
+    assert_eq!(number(&fixture.open("/").await, "Frame button"), None);
+    set(json!({"block": ["ads"]})).await.unwrap();
+    assert!(number(&fixture.open("/").await, "Frame button").is_some());
+    assert!(set(json!({"block": ["a/b"]})).await.is_err());
+
+    set(json!({"refuse": ["location"]})).await.unwrap();
+    let page = fixture.click("Where am I").await;
+    assert!(page.prompt().is_none());
+    fixture.logged("geo 1").await;
+
+    set(json!({"languages": ["fr-FR", "en"]})).await.unwrap();
+    fixture.open("/language").await;
+    fixture.logged("fr-FR").await;
+    set(json!({"languages": []})).await.unwrap();
+
+    fixture.open("/live.html#start").await;
+    fixture.logged("NotAllowedError").await;
+    set(json!({"autoplay": "allow"})).await.unwrap();
+    fixture.open("/second.html").await;
+    fixture.open("/live.html#start").await;
+    let look = json!({"action": "look", "mode": "text"});
+    let playing = act(&session, look).await.unwrap();
+    assert!(playing.contains("Media: audio playing"), "{playing}");
+
+    set(json!({"reset": true})).await.unwrap();
+    let listed = set(json!({})).await.unwrap();
+    assert!(listed.contains("now: nothing set"), "{listed}");
+    println!("ok settings_change_pages");
+}
+
+/// Also after a restart, and only on that site. The second start goes through a proxy.
+async fn a_site_keeps_its_settings(fixture: &Fixture) {
+    let profile = std::env::temp_dir().join(format!("browai-site-{}", std::process::id()));
+    let start = |proxy: Option<String>| {
+        let config = Config {
+            profile_dir: Some(profile.clone()),
+            hidden: true,
+            proxy,
+            ..fixture.browser.config.clone()
+        };
+        let browser = Browser::new(config, Shell::hidden((800, 600))).unwrap();
+        browser.attach_ai();
+        browser
+    };
+    let open = async |browser: &Browser, address: &str| {
+        let page = browser.page();
+        browser.navigate(&page, address).unwrap();
+        page.settle().await;
+        page
+    };
+    let first = start(None);
+    open(&first, &format!("{}/second.html", fixture.site)).await;
+    let session = Session::new(first.clone());
+    let change = json!({"action": "settings", "for": "site", "zoom": 1.5, "block": ["localhost"]});
+    act(&session, change).await.unwrap();
+    first.close_all();
+    drop((session, first));
+
+    let again = start(None);
+    let page = open(&again, &fixture.site).await;
+    assert_eq!(page.view.zoom_level(), 1.5);
+    let survey = perceive::survey(&page, &again.refs).await.unwrap();
+    assert_eq!(number(&survey, "Frame button"), None);
+    let elsewhere = fixture.site.replace("127.0.0.1", "localhost");
+    let page = open(&again, &format!("{elsewhere}/second.html")).await;
+    assert_eq!(page.view.zoom_level(), 1.0);
+    let text = perceive::outline(&page, &again.refs).await.unwrap();
+    assert!(text.contains("Second page"), "{text}");
+    again.close_all();
+    drop((again, page));
+
+    let far = start(Some(fixture.site.clone()));
+    let page = open(&far, "http://shop.example/").await;
+    let text = perceive::outline(&page, &far.refs).await.unwrap();
+    assert!(text.contains("through the proxy"), "{text}");
+    far.close_all();
+    drop((far, page));
+    std::fs::remove_dir_all(&profile).unwrap();
+    println!("ok a_site_keeps_its_settings");
 }
 
 async fn sound_and_video_are_told(fixture: &Fixture) {

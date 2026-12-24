@@ -5,8 +5,9 @@ use anyhow::{Context as _, Result};
 use std::fs::{File, TryLockError};
 use std::path::Path;
 use webkit2gtk::{
-    CacheModel, CookieManagerExt, CookiePersistentStorage, MemoryPressureSettings, WebContext,
-    WebContextExt, WebsiteDataManager,
+    CacheModel, CookieManagerExt, CookiePersistentStorage, MemoryPressureSettings,
+    NetworkProxyMode, NetworkProxySettings, WebContext, WebContextExt, WebsiteDataManager,
+    WebsiteDataManagerExt,
 };
 
 /// Has to run first, before GTK starts.
@@ -64,6 +65,10 @@ pub fn web_context(config: &Config) -> Result<WebContext> {
     }
     if let Some(folder) = &config.profile_dir {
         context.set_favicon_database_directory(folder.join("icons").to_str());
+    }
+    if let Some(proxy) = &config.proxy {
+        let mut settings = NetworkProxySettings::new(Some(proxy), &[]);
+        data.set_network_proxy_settings(NetworkProxyMode::Custom, Some(&mut settings));
     }
     context.set_cache_model(CacheModel::DocumentViewer);
     let home = std::env::home_dir().unwrap_or_default();

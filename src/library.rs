@@ -191,13 +191,13 @@ fn matches(title: &str, address: &str, wanted: &str) -> bool {
 }
 
 /// Losing a record is no reason to stop browsing, but it must not happen silently.
-fn report(result: Result<()>) {
+pub fn report(result: Result<()>) {
     if let Err(error) = result {
         eprintln!("browai: {error:#}");
     }
 }
 
-fn read<T: DeserializeOwned + Default>(path: &Path) -> T {
+pub fn read<T: DeserializeOwned + Default>(path: &Path) -> T {
     let Ok(text) = std::fs::read_to_string(path) else {
         return T::default();
     };
@@ -226,7 +226,7 @@ fn append(path: &Path, visit: &Visit) -> Result<()> {
     Ok(file.write_all(line.as_bytes())?)
 }
 
-fn write(path: &Path, value: &impl Serialize) -> Result<()> {
+pub fn write(path: &Path, value: &impl Serialize) -> Result<()> {
     replace(path, &serde_json::to_string_pretty(value)?)
 }
 

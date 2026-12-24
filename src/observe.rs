@@ -138,8 +138,11 @@ fn headline(browser: &Browser, page: &Page, loaded: bool) -> String {
     let tabs = browser.tabs();
     let place = tabs.iter().find(|tab| tab.active).map_or(0, |tab| tab.id);
     let mut text = format!(
-        "Tab {place} of {} open: \"{}\" {}\n",
-        tabs.len(),
+        "Tab {place}{}: \"{}\" {}\n",
+        match tabs.len() {
+            0 | 1 => String::new(),
+            count => format!(" ({count} open)"),
+        },
         page.title(),
         page.address()
     );

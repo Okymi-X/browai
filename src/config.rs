@@ -18,6 +18,7 @@ Usage: browai [options]
   --files <dir>        Folder the AI may upload from; repeatable (default: current folder)
   --downloads <dir>    Where downloads go (default: ~/Downloads/browai)
   --live-tabs <n>      Tabs kept in memory; older idle ones sleep (default: 2)
+    --proxy <address>    Send all traffic through this proxy, such as socks5://host:1080
   --open <address>     Open this address at once instead of waiting for the first tool call
   -h, --help           Show this help
   -V, --version        Show the version
@@ -36,6 +37,7 @@ pub struct Config {
     pub upload_roots: Vec<PathBuf>,
     pub downloads: PathBuf,
     pub live_tabs: usize,
+    pub proxy: Option<String>,
     pub open: Option<String>,
 }
 
@@ -79,6 +81,7 @@ struct Options {
     files: Vec<PathBuf>,
     downloads: Option<PathBuf>,
     live_tabs: Option<usize>,
+    proxy: Option<String>,
     open: Option<String>,
 }
 
@@ -100,6 +103,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>, places: &Places) -> Resul
             Long("files") => options.files.push(parser.value()?.into()),
             Long("downloads") => options.downloads = Some(parser.value()?.into()),
             Long("live-tabs") => options.live_tabs = Some(parser.value()?.parse()?),
+            Long("proxy") => {
+                options.proxy = Some(crate::policy::proxy(&parser.value()?.string()?)?);
+            }
             Long("open") => options.open = Some(parser.value()?.string()?),
             Short('h') | Long("help") => return Ok(Command::Help),
             Short('V') | Long("version") => return Ok(Command::Version),
@@ -134,6 +140,7 @@ impl Options {
                 .downloads
                 .unwrap_or_else(|| places.home.join("Downloads/browai")),
             live_tabs,
+            proxy: self.proxy,
             open: self.open,
         })
     }

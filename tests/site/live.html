@@ -25,6 +25,7 @@ wave.setUint32(24, 8000, true); wave.setUint32(28, 8000, true); wave.setUint16(3
 [..."data"].forEach((letter, at) => wave.setUint8(36 + at, letter.charCodeAt())); wave.setUint32(40, 80000, true);
 new Uint8Array(wave.buffer, 44).fill(128);
 $("sound").src = URL.createObjectURL(new Blob([wave], { type: "audio/wav" }));
+if (location.hash === "#start") $("sound").play().catch((error) => { $("answer").textContent = error.name; });
 $("play").onclick = () => $("sound").paused ? $("sound").play() : $("sound").pause();
 $("talk").onclick = () => ["one", "one two", "three", "three four", "five", "five six"].forEach((words, n) =>
   setTimeout(() => { $("caption").textContent = words; }, 1300 + n * 250));

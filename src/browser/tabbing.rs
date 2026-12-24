@@ -1,6 +1,6 @@
 //! Opening, showing, closing, grouping and resting tabs.
 
-use super::{Browser, FIRST_SPACE, apply, no_tab};
+use super::{Browser, FIRST_SPACE, no_tab};
 use crate::library::{SavedTab, SavedTabs};
 use crate::page::{Origin, Page};
 use crate::tabs::{Body, Closed, Sleeper, Space, Tab, TabInfo};
@@ -52,7 +52,7 @@ impl Browser {
 
     fn build_page(&self, origin: &Origin<'_>) -> Rc<Page> {
         let page = Page::new(origin, self.shell.cursor.clone(), &self.this);
-        apply(&self.options.borrow(), &page);
+        self.dress(&page);
         page.view.show();
         self.shell.add(&page.view);
         page
@@ -417,7 +417,7 @@ impl Browser {
 
     /// Frees the memory of the least recently used tabs beyond the limit.
     fn rest_idle_tabs(&self) {
-        if self.awake().len() <= self.config.live_tabs || self.resting.replace(true) {
+        if self.awake().len() <= self.awake_tabs.get() || self.resting.replace(true) {
             return;
         }
         let browser = self.weak();
@@ -433,7 +433,7 @@ impl Browser {
         let mut idle = self.awake();
         idle.sort_unstable_by_key(|(used, ..)| *used);
         for (_, id, page) in idle {
-            if self.awake().len() <= self.config.live_tabs {
+            if self.awake().len() <= self.awake_tabs.get() {
                 return;
             }
             if self.is_needed(id, &page) || page.holds_input().await || self.is_needed(id, &page) {

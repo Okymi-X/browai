@@ -59,6 +59,39 @@ fn host_part(address: &str) -> &str {
     }
 }
 
+/// The host of a web address.
+pub fn host(address: &str) -> Option<String> {
+    let address = gtk::glib::Uri::parse(address, gtk::glib::UriFlags::NONE).ok()?;
+    let is_web = matches!(address.scheme().as_str(), "http" | "https");
+    let host = address.host().filter(|host| is_web && !host.is_empty())?;
+    Some(host.to_lowercase())
+}
+
+/// Languages go into a header of every request.
+pub fn languages(names: &[String]) -> Result<()> {
+    let is_name = |name: &String| {
+        (2..=35).contains(&name.len())
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    if names.len() > 10 {
+        bail!("name at most 10 languages");
+    }
+    match names.iter().find(|name| !is_name(name)) {
+        Some(name) => bail!("\"{name}\" is not a language such as fr-FR"),
+        None => Ok(()),
+    }
+}
+
+/// A proxy the person chose on the command line.
+pub fn proxy(address: &str) -> Result<String> {
+    let known = ["http://", "https://", "socks4://", "socks5://", "socks://"];
+    if known.iter().any(|scheme| address.starts_with(scheme)) {
+        Ok(address.to_owned())
+    } else {
+        bail!("a proxy is an address such as http://host:3128 or socks5://host:1080")
+    }
+}
+
 fn is_local(host: &str) -> bool {
     host == "localhost" || host == "[::1]" || host.parse::<std::net::Ipv4Addr>().is_ok()
 }

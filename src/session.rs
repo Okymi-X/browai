@@ -299,9 +299,13 @@ impl Session {
                     .into(),
             )),
             Action::Settings(settings) => {
+                if settings == a::Settings::default() {
+                    return Ok(Done::Told(self.browser.describe_settings().into()));
+                }
                 self.browser.configure(settings).await?;
                 Ok(Done::Acted(
-                    "settings changed; images and JavaScript apply from the next load".into(),
+                    "settings changed; images, javascript, autoplay, block and languages apply from the next load"
+                        .into(),
                     Show::Brief,
                 ))
             }

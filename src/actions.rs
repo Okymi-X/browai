@@ -1,6 +1,7 @@
 //! What the AI can ask for. The comments here are the documentation the model reads.
 
 use crate::format::Device;
+use crate::options::{PageOptions, Scope};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -348,23 +349,33 @@ pub struct Save {
     pub format: SaveAs,
 }
 
-#[derive(Debug, Default, Clone, Deserialize, JsonSchema)]
+/// Without any field it lists the current settings.
+#[derive(Debug, Default, Clone, PartialEq, Deserialize, JsonSchema)]
 pub struct Settings {
+    /// Which pages zoom, minimum_font, images, javascript, autoplay, style, block and refuse are for.
+    #[serde(default, rename = "for")]
+    pub scope: Scope,
+    #[serde(flatten)]
+    pub page: PageOptions,
+    /// First forget what was set for those pages.
+    #[serde(default)]
+    pub reset: bool,
     /// Show pages as on this device: size, identification sent to sites, and touch instead of mouse. Reloads the page.
     pub device: Option<Device>,
     /// Turn a tablet or phone on its side.
     pub sideways: Option<bool>,
     /// Exact page size as WxH, such as 1920x1080. "auto" goes back to the size of the device or window.
     pub size: Option<String>,
-    /// Page zoom: 1 is normal, 0.5 fits more on screen, 2 is larger.
-    pub zoom: Option<f64>,
     /// Ask pages for their dark or light appearance.
     pub dark: Option<bool>,
+    /// Languages to ask sites for, best first, such as ["fr-FR", "en"]. Remembered. Empty for those of the desktop.
+    pub languages: Option<Vec<String>>,
     /// Browser identification sent to sites, to test how they respond. Empty restores the normal one.
     pub user_agent: Option<String>,
-    /// Load images. Turning them off saves memory and time on text-only work.
-    pub images: Option<bool>,
-    pub javascript: Option<bool>,
+    /// Limit cookies of sites that follow people around. May break sign-ins through another site.
+    pub tracking_protection: Option<bool>,
+    /// How many tabs stay in memory; the others sleep. More is faster, less saves memory.
+    pub awake_tabs: Option<usize>,
     /// How fast your cursor moves in the window. In a hidden browser it is always fast.
     pub cursor: Option<Pace>,
     /// Forget cookies, storage and cache of all sites. This signs the person out everywhere.
