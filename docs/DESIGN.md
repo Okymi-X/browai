@@ -8,6 +8,12 @@ Two interfaces. The MCP tool contract serves a model that sees one image and som
 - Several known steps: `batch`, which stops at the first failure and returns one final observation.
 - Sign-in or verification: `handoff` start, the person works in the window and presses the control button to give it back.
 
+## Tools
+Twenty tools: `navigate look read find click hover drag scroll type press select answer tabs wait evaluate inspect save settings handoff batch`.
+- Places are given the same way everywhere: `ref`, or `x` and `y` in the latest image.
+- Actions return what happened, an image and the element list. `show` reduces that to `text` or `brief`; the definitions cost about 3,700 tokens once.
+- `batch` steps use the same names and arguments as the tools.
+
 ## States
 - Prompt open (dialog, file chooser, permission, sign-in box, certificate, option menu): described in the result and resolved with the single `answer` tool. A script dialog freezes the page, so only its text is returned.
 - Page still loading after the cap: reported as such, never as finished.

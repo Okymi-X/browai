@@ -96,6 +96,8 @@ impl Shell {
         self.pages.set_valign(start);
         self.pages.set_size_request(width, height);
         if self.hidden {
+            // An offscreen window never gets smaller than its default size.
+            self.window.set_default_size(width, height);
             self.window.resize(width, height);
         }
     }

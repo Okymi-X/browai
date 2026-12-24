@@ -12,6 +12,7 @@
   const INPUT_ROLES = { checkbox: "checkbox", radio: "radio", range: "slider", button: "button",
     submit: "button", reset: "button", image: "button", file: "file input", color: "color input",
     number: "spinbutton", search: "searchbox" };
+  const TOGGLES = new Set(["checkbox", "radio", "file"]);
   const PICKED_BY_VALUE = new Set(["date", "time", "month", "week", "datetime-local", "color", "range"]);
 
   // randomUUID exists only on secure pages; this works on plain http as well.
@@ -63,8 +64,9 @@
     const line = clean(text);
     return line.length > MAX_NAME ? line.slice(0, MAX_NAME - 3) + "..." : line;
   };
+  // Sites lay transparent inputs over controls they draw themselves, and those work.
   const isShown = (element) =>
-    element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    element.checkVisibility({ visibilityProperty: true, opacityProperty: element.tagName !== "INPUT" });
 
   function isNative(element) {
     switch (element.tagName) {
@@ -77,6 +79,8 @@
   }
 
   function isInteractive(element) {
+    // The field a label belongs to stands for both.
+    if (element.tagName === "LABEL" && element.control && isShown(element.control)) return false;
     if (isNative(element) || ROLES.has(element.getAttribute("role"))) return true;
     if (element.isContentEditable) return !element.parentElement?.isContentEditable;
     if (element.hasAttribute("onclick") || element.draggable && element.tagName !== "IMG") return true;
@@ -200,9 +204,15 @@
     return !!top && (contains(element, top) || [...(element.labels || [])].some((label) => contains(label, top)));
   }
 
+  // A checkbox shrunk to nothing by the site is still used through its label.
+  function clickBoxes(element) {
+    const labels = TOGGLES.has(element.type) ? [...(element.labels || [])] : [];
+    return [element, ...labels].flatMap((part) => [...part.getClientRects()]);
+  }
+
   // The visible box of an element and a point where a click really lands on it.
   function target(element) {
-    for (const box of element.getClientRects()) {
+    for (const box of clickBoxes(element)) {
       const left = Math.max(box.left, 0), top = Math.max(box.top, 0);
       const width = Math.min(box.right, innerWidth) - left, height = Math.min(box.bottom, innerHeight) - top;
       if (width < 3 || height < 3) continue;

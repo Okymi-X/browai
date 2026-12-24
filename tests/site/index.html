@@ -10,7 +10,7 @@
 <label>Secret <input type=password id=secret value=hunter2></label>
 <label><input type=checkbox id=agree> I agree</label>
 <label>Fruit <select id=fruit onchange="log('fruit '+this.value)"><option>Apple<option>Pear<option>Plum</select></label>
-<label>Day <input type=date id=day onchange="log('day '+this.value)"></label> <button>Send</button></form></section>
+<label>Day <input type=date id=day onchange="log('day '+this.value)"></label> <button>Send</button> <span style="position:relative">Drawn switch<input type=checkbox aria-label="Drawn switch" onchange="log('switch '+this.checked)" style="position:absolute;inset:0;width:90px;margin:0;opacity:0"></span> <input type=radio id=tiny onchange="log('tiny')" style="position:absolute;width:1px;height:1px;clip-path:inset(50%)"><label for=tiny>Tiny choice</label></form></section>
 <section style="left:20px;top:220px"><x-card></x-card></section>
 <section style="left:20px;top:300px"><iframe id=cross width=360 height=150 src="http://localhost:{{PORT}}/frame.html"></iframe></section>
 <section style="left:420px;top:300px">
