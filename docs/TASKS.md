@@ -67,7 +67,7 @@
 - Verification: `tests/pages.rs` human_checks_are_left_to_people passed hidden and in the visible window (automatic check waited for, clicks and keys refused, control returned after passing); reCAPTCHA and hCaptcha recognised on their public demo pages; clippy clean (2026-12-24)
 
 ## T-009 Window with sidebar, compact mode and address palette
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-009-window
 - Depends: T-008
