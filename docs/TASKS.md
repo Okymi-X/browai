@@ -135,7 +135,7 @@
 - Allow: risky src/raw.rs - one variable setter replaces another; the block states why it is sound
 
 ## T-017 A well made bar for who is driving
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-017-driving-bar
 - Depends: T-016
