@@ -34,6 +34,8 @@ fn respond(mut stream: TcpStream, port: u16) {
     let (status, header, body) = match target.split('?').next().unwrap_or("/") {
         "/" => ("200 OK", html, page(include_str!("../site/index.html"))),
         "/frame.html" => ("200 OK", html, page(include_str!("../site/frame.html"))),
+        "/check.html" => ("200 OK", html, page(include_str!("../site/check.html"))),
+        "/widget.html" => ("200 OK", html, page(include_str!("../site/widget.html"))),
         "/touch.html" => ("200 OK", html, page(include_str!("../site/touch.html"))),
         "/second.html" => ("200 OK", html, page(include_str!("../site/second.html"))),
         "/report.bin" => (

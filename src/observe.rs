@@ -3,6 +3,7 @@
 use crate::actions::Show;
 use crate::browser::Browser;
 use crate::control::whole_view;
+use crate::human;
 use crate::page::Page;
 use crate::perceive::{self, Element, Survey};
 use crate::vision::{self, Mark, Rect, View};
@@ -34,7 +35,7 @@ pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> R
         text.push_str("This tab is empty. Open something with navigate.\n");
         return Ok(text.into());
     }
-    let survey = match perceive::survey(page, &browser.refs).await {
+    let mut survey = match perceive::survey(page, &browser.refs).await {
         Ok(survey) => survey,
         Err(error) => {
             // Error pages and plain files have no frame script; the image still helps.
@@ -47,6 +48,10 @@ pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> R
             return Ok(Reply { text, jpeg });
         }
     };
+    if let Ok(Some(check)) = human::look(page).await {
+        let _ = writeln!(text, "{}", check.describe());
+        survey.elements.retain(|e| !check.covers_middle(e.rect));
+    }
     describe(&mut text, &survey);
     let jpeg = match show {
         Show::Image => Some(image(page, whole_view(page), &survey.elements).await?),

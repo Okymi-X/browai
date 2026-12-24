@@ -4,6 +4,7 @@
 use crate::actions::{self as a, Action, MouseButton, Place, Shelf, Show, TabAction};
 use crate::browser::Browser;
 use crate::control::{self, At, Click, Typing};
+use crate::human;
 use crate::input::{self, Button};
 use crate::observe::{self, Reply};
 use crate::page::Page;
@@ -27,6 +28,8 @@ const MAX_WAIT: f64 = 30.0;
 /// Shorter than the usual limit MCP clients put on one call.
 const HANDOFF_WAIT: Duration = Duration::from_secs(45);
 const POLL: Duration = Duration::from_millis(100);
+
+const CALM: Duration = Duration::from_millis(1200);
 
 const CLOSED: &str = "the person closed the window and its tabs. Ask them before you go on; the next action opens the browser again";
 
@@ -106,7 +109,7 @@ impl Session {
             bail!("{CLOSED}");
         }
         if let Action::Handoff(handoff) = action {
-            return self.hand_off(&handoff.reason).await;
+            return self.hand_off(&handoff).await;
         }
         if self.browser.person_in_control() {
             bail!(
@@ -150,7 +153,14 @@ impl Session {
             Done::Acted(what, show) => {
                 self.browser.set_status(&what);
                 let page = self.browser.page();
-                let loaded = page.settle().await;
+                let mut loaded = page.settle().await;
+                if human::look(&page)
+                    .await
+                    .is_ok_and(|check| check.is_some_and(|c| c.whole))
+                {
+                    human::wait_out(&page).await;
+                    loaded = page.settle().await;
+                }
                 if quiet && page.prompt().is_none() {
                     return Ok(format!("Done: {what}").into());
                 }
@@ -470,17 +480,41 @@ impl Session {
         Ok(Done::Acted(what, wait.show))
     }
 
+    /// A page that cannot be asked right now counts as still checking.
+    async fn check_is_open(&self) -> bool {
+        match self.browser.current() {
+            Some(page) => human::look(&page)
+                .await
+                .map_or(true, |check| check.is_some()),
+            None => false,
+        }
+    }
+
+    /// Asks twice, because a check also disappears for a moment while it changes.
+    async fn check_was_passed(&self) -> bool {
+        if self.check_is_open().await {
+            return false;
+        }
+        glib::timeout_future(CALM).await;
+        !self.check_is_open().await
+    }
+
     /// Lets the person drive and waits until they give control back.
-    async fn hand_off(&self, reason: &str) -> Result<Reply> {
+    async fn hand_off(&self, ask: &a::Handoff) -> Result<Reply> {
         if self.browser.shell.hidden {
             bail!("there is no window to hand over; start browai without --hidden");
+        }
+        if ask.check && !self.browser.person_in_control() && !self.check_is_open().await {
+            return Ok(
+                String::from("There is no human check on this page (any more). Go on.").into(),
+            );
         }
         self.browser.shell.show();
         if !self.browser.person_in_control() {
             self.browser.page();
             self.browser.hand_over(
                 true,
-                &format!("The AI asks: {}", devtools::shorten(reason, 300)),
+                &format!("The AI asks: {}", devtools::shorten(&ask.reason, 300)),
             );
             self.browser.shell.raise();
         }
@@ -493,6 +527,9 @@ impl Session {
                 .into());
             }
             glib::timeout_future(POLL).await;
+            if ask.check && self.check_was_passed().await {
+                self.browser.hand_over(false, "The check is passed.");
+            }
         }
         if self.browser.take_closed() {
             bail!("{CLOSED}");
@@ -500,7 +537,7 @@ impl Session {
         let page = self.browser.page();
         let loaded = page.settle().await;
         let mut reply = observe::page(&self.browser, &page, Show::Image, loaded).await?;
-        reply.text.insert_str(0, "The person gave control back.\n");
+        reply.text.insert_str(0, "You are in control again.\n");
         Ok(reply)
     }
 }

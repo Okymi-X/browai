@@ -1,6 +1,7 @@
 //! What the AI's hands can do on a page.
 
 use crate::browser::Browser;
+use crate::human;
 use crate::input::{self, Button, Finger, Key};
 use crate::page::Page;
 use crate::perceive::{self, Target};
@@ -75,8 +76,15 @@ pub fn whole_view(page: &Page) -> View {
     )
 }
 
-/// Finds the place to act on, scrolling an element into view when needed.
+/// Finds the place to act on, scrolling an element into view when needed. Human checks
+/// are no place for the AI.
 pub async fn spot(browser: &Browser, page: &Page, at: At) -> Result<Spot> {
+    let spot = place(browser, page, at).await?;
+    human::keep_off(page, Some(spot.point)).await?;
+    Ok(spot)
+}
+
+async fn place(browser: &Browser, page: &Page, at: At) -> Result<Spot> {
     match at {
         At::Ref(number) => {
             let target = perceive::locate(page, &browser.refs, number).await?;
@@ -323,6 +331,7 @@ async fn stroke(page: &Page, state: ModifierType, key: Key, hold: Duration) -> R
 /// Presses a key or combination and holds it for `hold`.
 pub async fn press(page: &Page, combination: &str, hold: Duration) -> Result<String> {
     let (state, key) = input::combination(combination)?;
+    human::keep_off(page, None).await?;
     page.view.grab_focus();
     stroke(page, state, key, KEYSTROKE.max(hold.min(MAX_HOLD))).await?;
     glib::timeout_future(KEYSTROKE).await;

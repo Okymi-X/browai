@@ -310,6 +310,9 @@ pub struct Settings {
 pub struct Handoff {
     /// What the person should do, in one sentence. It is shown in the window.
     pub reason: String,
+    /// The person only has to pass a human check: control comes back by itself once it is passed.
+    #[serde(default)]
+    pub check: bool,
 }
 
 /// One action. In a batch, "action" names the tool and the other fields are its arguments.
