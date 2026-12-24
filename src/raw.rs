@@ -22,12 +22,11 @@ pub fn authenticate(request: &AuthenticationRequest, credential: &Credential) {
     }
 }
 
-/// Makes page processes hand over their pictures in ordinary memory. A hidden window has
-/// no OpenGL to receive them otherwise.
-pub fn share_pictures_in_memory() {
-    // SAFETY: called once at the start of the program, before GTK, the engine or any
-    // thread of ours exists that could read the environment at the same time.
-    unsafe { std::env::set_var("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1") }
+/// Sets a variable that the engine and its page processes read when they start.
+pub fn tell_engine(name: &str, value: &str) {
+    // SAFETY: only `engine::prepare` calls this, at the start of the program, before GTK,
+    // the engine or any thread of ours could read the environment at the same time.
+    unsafe { std::env::set_var(name, value) }
 }
 
 /// A frame waiting for its next command. The bindings do not wrap this type.

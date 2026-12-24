@@ -1,6 +1,7 @@
 //! Sets up the page engine: profile folder and lock, site data, memory limits, sandbox.
 
 use crate::config::Config;
+use crate::raw;
 use anyhow::{Context as _, Result};
 use std::fs::{File, TryLockError};
 use std::path::Path;
@@ -10,11 +11,35 @@ use webkit2gtk::{
     WebsiteDataManagerExt,
 };
 
+/// Chooses which graphics drivers the libraries load.
+const DRIVERS: &str = "__EGL_VENDOR_LIBRARY_FILENAMES";
+const MESA: &str = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
+const NVIDIA: &str = "0x10de";
+
 /// Has to run first, before GTK starts.
 pub fn prepare(hidden: bool) {
-    if hidden {
-        crate::raw::share_pictures_in_memory();
+    if !hidden {
+        return;
     }
+    // A hidden window has no OpenGL to receive pictures otherwise.
+    raw::tell_engine("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1");
+    // The NVIDIA driver takes about 70 MB in every page process, for pictures that go
+    // through ordinary memory anyway.
+    if std::env::var_os(DRIVERS).is_none() && Path::new(MESA).is_file() && has_other_graphics() {
+        raw::tell_engine(DRIVERS, MESA);
+    }
+}
+
+/// Whether the computer has a graphics unit that Mesa can use. Without one Mesa would
+/// draw with the processor, which takes more memory than it saves.
+fn has_other_graphics() -> bool {
+    let Ok(units) = std::fs::read_dir("/sys/class/drm") else {
+        return false;
+    };
+    let mut vendors = units
+        .flatten()
+        .filter_map(|unit| std::fs::read_to_string(unit.path().join("device/vendor")).ok());
+    vendors.any(|vendor| vendor.trim() != NVIDIA)
 }
 
 /// Two browsers writing one profile would damage it. `None` means it is in use.
