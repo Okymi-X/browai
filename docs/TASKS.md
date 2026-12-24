@@ -41,3 +41,35 @@
 - Depends: T-004
 - Acceptance: total proportional memory recorded against Chrome on the same pages; idle tabs sleep and wake with their address and scroll position
 - Verification: measured against Chromium, numbers in docs/ARCHITECTURE.md (Memory): less in four of five cases, more on YouTube; `tests/pages.rs` proves that idle tabs sleep, wake with address, history and scroll position, and that tabs with typed text stay awake; clippy clean (2026-12-24)
+
+## T-006 Tabs that last: pins, spaces, split view, history, bookmarks
+- Status: todo
+- Type: feat
+- Branch: feat/T-006-tabs-and-library
+- Depends: T-005
+- Acceptance: page tests cover pinning, spaces, split view, reopening, opening links behind, and restoring a profile; the AI only sees its own history
+- Verification: -
+
+## T-007 Desktop, tablet and phone formats with touch, and page zoom
+- Status: todo
+- Type: feat
+- Branch: feat/T-007-formats
+- Depends: T-006
+- Acceptance: on the fixture site a phone format changes size, identification and click input to touch, and clicks land on target at every zoom level
+- Verification: -
+
+## T-008 Human checks: recognise, wait, hand over, continue
+- Status: todo
+- Type: feat
+- Branch: feat/T-008-human-checks
+- Depends: T-007
+- Acceptance: fixture checks that pass by themselves are waited for; others are reported, never clicked by the AI, and return control once passed
+- Verification: -
+
+## T-009 Window with sidebar, compact mode and address palette
+- Status: todo
+- Type: feat
+- Branch: feat/T-009-window
+- Depends: T-008
+- Acceptance: the page tests pass in the visible window; screenshots of light, dark, compact, split and phone states were inspected
+- Verification: -
