@@ -3,7 +3,9 @@
 
 mod brand;
 pub mod cursor;
+mod desktop;
 mod findbar;
+mod frame;
 mod offstage;
 mod palette;
 pub mod rail;
@@ -78,6 +80,7 @@ pub struct Shell {
     initial: (i32, i32),
     /// The page size, when it does not follow the window.
     fixed: Cell<Option<(i32, i32)>>,
+    _moving: [gtk::Gesture; 2],
 }
 
 /// A page with its round corners and the ring that says who drives it.
@@ -112,6 +115,8 @@ impl Shell {
         window.set_icon_name(Some("browai"));
         window.set_default_size(width, height);
         window.style_context().add_class("browai");
+        frame::dress(&window);
+        let moving = frame::move_by_empty_parts(&window);
         let (pages, aside) = (
             gtk::Stack::new(),
             gtk::Box::new(gtk::Orientation::Horizontal, 0),
@@ -149,6 +154,7 @@ impl Shell {
             is_full: Cell::default(),
             initial: (width, height),
             fixed: Cell::default(),
+            _moving: moving,
         };
         shell.lay_out();
         shell
@@ -345,6 +351,12 @@ impl Shell {
         let owner = Rc::downgrade(browser);
         self.follow_window(&owner);
         self.sidebar.connect(&owner);
+        let hears = owner.clone();
+        self.sidebar.controls.connect(&self.window, move |problem| {
+            if let Some(browser) = hears.upgrade() {
+                browser.set_status(problem);
+            }
+        });
         self.rail.connect(&owner);
         // The layer of the cursor covers the page, so clicks of the person end there.
         let refuses = owner.clone();

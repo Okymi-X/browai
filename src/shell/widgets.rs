@@ -10,6 +10,10 @@ pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
     button
 }
 
+pub fn icon(name: &str) -> gtk::Image {
+    gtk::Image::from_icon_name(Some(name), gtk::IconSize::Button)
+}
+
 /// Gives a control without words a name, for the tooltip and for screen readers.
 pub fn call(widget: &impl IsA<gtk::Widget>, name: &str) {
     widget.set_tooltip_text(Some(name));

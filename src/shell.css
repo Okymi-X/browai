@@ -1,7 +1,14 @@
 /* The page floats on one calm surface that also carries the tabs. Violet means the AI, as
    in the logo: its face in the bar, its cursor, and the ring around the page it drives.
    Nothing else in the window is violet. */
-window.browai, .browai .sidebar { background: @surface; color: @ink; }
+window.browai { background: @surface; color: @ink; border-radius: 12px; }
+window.browai decoration { border-radius: 12px; box-shadow: 0 0 0 1px alpha(@ink, 0.16), 0 6px 16px alpha(black, 0.2); }
+/* The desktop has placed the window edge to edge. */
+window.browai.maximized, window.browai.fullscreen, window.browai.tiled,
+window.browai.maximized decoration, window.browai.fullscreen decoration, window.browai.tiled decoration { border-radius: 0; box-shadow: none; }
+/* Without a compositor there is no transparency for round corners and a shadow. */
+window.browai.solid-csd, window.browai.solid-csd decoration { border-radius: 0; box-shadow: none; margin: 0; padding: 0; background: @surface; }
+window.browai .titlebar { min-height: 0; padding: 0; border: none; background: none; box-shadow: none; }
 
 .browai button { background: none; border: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
   color: @ink; border-radius: 8px; min-height: 30px; min-width: 30px; padding: 0; }
@@ -15,9 +22,16 @@ window.browai, .browai .sidebar { background: @surface; color: @ink; }
 
 .browai .page { background: white; }
 
-.browai .sidebar { padding: 8px; }
-.browai .drawer .sidebar { border: 2px solid @ink; border-radius: 12px; }
+.browai .sidebar { padding: 8px; background: none; border: none; color: @ink; }
+.browai .drawer .sidebar { background: @surface; border: 2px solid @ink; border-radius: 12px; }
 .browai .tools button { min-width: 32px; }
+/* The dots are small and quiet; what reacts to the pointer is larger. */
+.browai .controls button, .browai .controls button:hover, .browai .controls button:active { min-width: 24px; min-height: 30px; background: none; }
+.browai .controls image { min-width: 14px; min-height: 14px; border-radius: 7px; background: alpha(@ink, 0.24); color: transparent;
+  transition: background-color 120ms ease-out; }
+.browai .controls.pointed image, .browai .controls button:focus image { background: alpha(@ink, 0.55); color: @surface; }
+.browai .controls button:hover image { background: @ink; }
+.browai .controls button:active image { background: alpha(@ink, 0.75); }
 .browai .chosen { background: alpha(@ink, 0.12); }
 .browai .address { background: alpha(@ink, 0.07); border-radius: 8px; }
 .browai .address button:first-child { padding: 0 10px; min-height: 34px; }

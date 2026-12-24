@@ -1,6 +1,7 @@
 //! The sidebar: navigation, address, pinned tabs, the tabs of one space, and formats.
 
 use super::brand;
+use super::frame::Controls;
 use super::widgets::{call, clear, filling_label, host, icon_button, row, set_class, site_icon};
 use crate::browser::Browser;
 use crate::format::{Device, Format};
@@ -18,6 +19,7 @@ const MIDDLE_BUTTON: u32 = 2;
 
 pub struct Sidebar {
     pub widget: gtk::EventBox,
+    pub controls: Controls,
     pub compact: gtk::Button,
     back: gtk::Button,
     forward: gtk::Button,
@@ -60,6 +62,7 @@ impl Sidebar {
         ];
         let sidebar = Self {
             widget: gtk::EventBox::new(),
+            controls: Controls::new(),
             compact: icon_button("sidebar-show-symbolic", "Compact mode (Ctrl+Alt+C)"),
             back: icon_button("go-previous-symbolic", "Back"),
             forward: icon_button("go-next-symbolic", "Forward"),
@@ -88,8 +91,8 @@ impl Sidebar {
         column.set_size_request(WIDTH, -1);
 
         let top = row(2, "tools");
-        top.pack_start(&self.compact, false, false, 0);
-        for button in [&self.reload, &self.forward, &self.back] {
+        top.pack_start(&self.controls.widget, false, false, 0);
+        for button in [&self.reload, &self.forward, &self.back, &self.compact] {
             top.pack_end(button, false, false, 0);
         }
         let address = row(0, "address");
