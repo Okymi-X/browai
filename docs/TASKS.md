@@ -1,14 +1,14 @@
 # Tasks
 
-## T-001 Browser process and CDP transport
+## T-001 Application core: options, policy, image handling
 - Status: todo
 - Type: feat
 - Branch: -
 - Depends: -
-- Acceptance: a test starts a real browser over a private pipe, reads its version and shuts it down; policy rules for addresses, uploads and file names are unit tested
+- Acceptance: rules for addresses, uploads and file names, and image fitting, marking and encoding, are covered by unit tests
 - Verification: -
 
-## T-002 Perception: tabs, marks, screenshots, reading and search
+## T-002 WebKit tabs and perception: marks, screenshots, reading, search
 - Status: todo
 - Type: feat
 - Branch: -
@@ -16,7 +16,7 @@
 - Acceptance: on the fixture site, marks cover shadow DOM and cross-origin frames, exclude covered elements, and refs stay stable between looks
 - Verification: -
 
-## T-003 Input, dialogs, files, tabs, emulation and handover
+## T-003 Input, prompts, downloads, browser window and handover
 - Status: todo
 - Type: feat
 - Branch: -
@@ -37,5 +37,5 @@
 - Type: perf
 - Branch: -
 - Depends: T-004
-- Acceptance: Browai process under 20 MB resident; browser memory with and without the lean settings recorded; idle tabs sleep and wake with their address and scroll position
+- Acceptance: total proportional memory recorded against Chrome on the same pages; idle tabs sleep and wake with their address and scroll position
 - Verification: -

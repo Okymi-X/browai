@@ -1,35 +1,39 @@
 # Architecture
 
 ## Overview
-`browai` is a single-threaded async Rust process. It speaks MCP on stdio to the AI client and the Chrome DevTools Protocol (CDP) to a browser it starts itself, over an inherited pipe.
+`browai` is a GTK application that embeds WebKitGTK. The GTK main thread owns every tab and runs AI actions one at a time as async tasks. A second thread serves MCP on stdio and passes actions over a channel. Nothing listens on the network.
 
 ## Components
 - `src/config.rs`: command line options and defaults.
 - `src/policy.rs`: what may be opened, uploaded, saved and shown (trust boundary).
-- `src/cdp.rs`: CDP client: request ids, timeouts, event stream; pipe or loopback WebSocket.
-- `src/chrome.rs`: browser discovery, launch flags, profile lock check.
-- `src/vision.rs`: image limits, drawing marks on screenshots, JPEG encoding.
-- `src/agent.js`: perception script run in an isolated world in each frame.
+- `src/vision.rs`: image size limits, coordinate scaling, drawing marks, JPEG encoding.
+- `src/frames.rs`, `src/agent.js`: a perception script in an isolated world in every frame, and the private channel to it.
+- `src/input.rs`: real GDK mouse, wheel and keyboard events.
+- `src/tab.rs`, `src/browser.rs`: tabs, prompts, downloads, network log, settling, sleeping tabs.
+- `src/window.rs`: the browser window for the person.
+- `src/actions.rs`, `src/observe.rs`: what the AI can do and what it gets back.
+- `src/server.rs`: MCP tools.
 
 ## Data flow
-1. MCP client calls a tool.
-2. The action runs over CDP; the page settles (load finished and network quiet, with caps).
-3. The perception script lists interactive elements per frame; frame offsets map them to the main viewport.
-4. A screenshot is captured, marks are drawn on the pixels in Rust, and text plus image go back to the client.
+1. The MCP client calls a tool; the server thread sends the action to the main thread.
+2. The action uses GDK events, WebKit calls or the frame script; then the page settles (load finished and network quiet, with caps).
+3. The frame scripts list interactive elements; frame positions map them to the page viewport.
+4. The page is captured, marks are drawn on the captured pixels, and text plus image go back.
 
 ## Interfaces
 - MCP over stdio (tool contract in `docs/DESIGN.md`).
-- CDP over file descriptors 3 and 4, or a loopback DevTools endpoint with `--attach`.
+- Frame channel: each frame script asks for its next command and waits on the reply; pages cannot see it.
 - Command line: `browai --help`.
 
 ## Dependencies
-- Runtime: Chrome, Chromium, Brave or Edge.
-- Crates: `rmcp` (MCP), `tokio`, `serde`, `serde_json`, `schemars`, `image` (PNG and JPEG only), `command-fds` (safe descriptor passing), `tokio-tungstenite` (attach mode), `lexopt`, `base64`, `anyhow`.
+- System: GTK 3, WebKitGTK 4.1 API (2.40 or later). GStreamer plugins for audio and video.
+- Crates: `gtk`, `webkit2gtk`, `rmcp` (MCP), `tokio` (MCP thread only), `serde`, `serde_json`, `schemars`, `jpeg-encoder`, `rustix` (safe descriptor handling), `lexopt`, `anyhow`.
 
 ## Deployment
-`cargo build --release` produces one binary. The MCP client starts it; the browser starts on the first tool call and closes with the client.
+`cargo build --release` produces one binary. The MCP client starts it; the window opens on the first tool call.
 
 ## Tradeoffs
-- Hand-written CDP client over a generated one: only the methods in use, far smaller build and binary.
-- Marks are drawn on the image, not in the page: the site cannot see or be disturbed by them.
-- Site isolation stays on although it costs memory: the browser holds signed-in sessions.
+- WebKit over Servo: Servo is pure Rust but still fails on many real sites.
+- WebKit over embedded Chromium: smaller memory use, a system library instead of a bundled engine, and a browser that is not Chrome. Cost: sites that only support Chrome may misbehave.
+- GTK 3 over GTK 4: only GTK 3 lets the application create real input events.
+- Marks are drawn on the captured image, not in the page: the site cannot see or be disturbed by them.

@@ -1,17 +1,18 @@
 # PRD
 
 ## Problem
-AI agents that browse through page dumps or headless scrapers miss what a person sees and cannot do what a person does. Existing drivers also keep a large runtime (Node or Python) resident next to the browser.
+AI agents that browse through page dumps or headless scrapers miss what a person sees and cannot do what a person does. Existing tools drive somebody else's browser from outside, with a large runtime (Node or Python) next to it.
 
 ## Users
 - An AI model connected through MCP (Claude Code, Claude Desktop, any MCP client), with or without vision.
 - The person who owns the session: watches the window, signs in, solves verification steps, takes over when asked.
 
 ## Scope
-One Rust binary, `browai`, that owns a real Chromium-family browser and exposes it as MCP tools: see, read, find, act, manage tabs and files, debug, emulate, hand over to the person.
+`browai`, a separate browser application written in Rust with its own window, tabs, address bar and profile. The page engine is WebKit, embedded in the process. AI control is built in and exposed as MCP tools: see, read, find, act, answer prompts, manage tabs and files, debug, hand over to the person.
 
 ## Non-goals
-- Writing a rendering engine. Chrome or Chromium does the rendering.
+- Writing a rendering engine. WebKitGTK does the rendering.
+- Driving Chrome or any other installed browser.
 - Hiding automation, spoofing fingerprints or solving CAPTCHAs. The person handles verification through `handoff`.
 - Shipping a model or an agent loop. The MCP client is the brain.
 
@@ -23,12 +24,13 @@ One Rust binary, `browai`, that owns a real Chromium-family browser and exposes 
 - R5 Few round trips: several steps can run in one call and stop at the first failure.
 - R6 Persistence: sign-ins survive restarts through a dedicated profile.
 - R7 Handover: while the person has control, the AI can neither act nor observe.
-- R8 Low memory: the Browai process stays under 20 MB resident; idle background tabs are put to sleep.
+- R8 Low memory: the whole browser (all processes) uses less memory than Chrome on the same pages; idle background tabs are put to sleep.
+- R9 Own application: a person can use the window as a normal browser, sees who has control, and can take over at any time.
 
 ## Acceptance criteria
 - An MCP client completes a flow covering R1 to R5 against the local fixture site in the automated tests.
 - R7 is covered by a test that every other tool is refused during handover.
-- R8 is measured from `/proc` and the numbers are recorded in `docs/TASKS.md`.
+- R8 is measured as proportional set size from `/proc` against Chrome on the same pages and recorded in `docs/TASKS.md`.
 
 ## Open questions
-- Windows support: the private pipe transport is Unix only today.
+- macOS and Windows: WebKitGTK makes this Linux only today.
