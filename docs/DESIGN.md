@@ -14,6 +14,12 @@ Twenty-one tools: `navigate look read find click hover drag scroll type press se
 - Actions return what happened, an image and the element list. `show` reduces that to `text` or `brief`; the definitions cost about 3,700 tokens once.
 - `batch` steps use the same names and arguments as the tools.
 
+## Formats
+- `settings` switches between desktop, tablet (820x1180) and phone (390x844), upright or sideways. Size, identification and input change together, and the page reloads when the device changes.
+- On a tablet or phone a click is a tap and a drag is a swipe. Swipes reach the page but do not scroll it by themselves, so scrolling stays with `scroll`.
+- In a window lower than the device, the page is as high as the window allows.
+- Page zoom changes the size of the content only; positions in the image stay click positions.
+
 ## States
 - Prompt open (dialog, file chooser, permission, sign-in box, certificate, option menu): described in the result and resolved with the single `answer` tool. A script dialog freezes the page, so only its text is returned.
 - Page still loading after the cap: reported as such, never as finished.

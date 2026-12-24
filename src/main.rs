@@ -5,6 +5,7 @@ use anyhow::{Context as _, Result};
 use browai::browser::Browser;
 use browai::config::{self, Command, Config, Places};
 use browai::console::Console;
+use browai::format::Format;
 use browai::server;
 use browai::session::{Job, Session};
 use browai::shell::Shell;
@@ -51,8 +52,12 @@ fn run(config: Config) -> Result<()> {
     } else {
         Shell::window(config.size)
     };
-    let open = config.open.clone();
+    let (open, device) = (config.open.clone(), config.device);
     let browser = Browser::new(config, shell)?;
+    browser.show_as(Format {
+        device,
+        sideways: false,
+    });
     let main_loop = glib::MainLoop::new(None, false);
 
     if serving {

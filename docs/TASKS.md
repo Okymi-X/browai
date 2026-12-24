@@ -51,12 +51,12 @@
 - Verification: `cargo test` -> 20 unit, 3 end-to-end and 14 page scenarios passed, also in the visible window under Xvfb; clippy clean (2026-12-24)
 
 ## T-007 Desktop, tablet and phone formats with touch, and page zoom
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-007-formats
 - Depends: T-006
 - Acceptance: on the fixture site a phone format changes size, identification and click input to touch, and clicks land on target at every zoom level
-- Verification: -
+- Verification: `cargo test` -> 22 unit, 3 end-to-end and 16 page scenarios passed, also in the visible window under Xvfb: size, identification, tap, swipe, rotation and zoom; Wikipedia and YouTube showed their phone and tablet layouts; clippy clean (2026-12-24)
 
 ## T-008 Human checks: recognise, wait, hand over, continue
 - Status: todo

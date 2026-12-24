@@ -3,13 +3,16 @@
 use crate::browser::Browser;
 use crate::tabs::TabInfo;
 use gtk::gdk::{self, ModifierType};
-use gtk::glib::Propagation;
+use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
+use std::cell::Cell;
 use std::rc::{Rc, Weak};
 use webkit2gtk::{WebView, WebViewExt};
 
 const STYLE: &str = include_str!("shell.css");
 const TAB_WIDTH: i32 = 22;
+/// Space between the two pages of a split view.
+const GAP: i32 = 8;
 
 /// Holds the pages of all awake tabs; only the active one is visible and kept busy.
 pub struct Shell {
@@ -22,6 +25,8 @@ pub struct Shell {
     window: gtk::Window,
     controls: Option<Controls>,
     initial: (i32, i32),
+    /// The page size, when it does not follow the window.
+    fixed: Cell<Option<(i32, i32)>>,
 }
 
 struct Controls {
@@ -59,6 +64,7 @@ impl Shell {
             window: window.upcast(),
             controls: None,
             initial: (width, height),
+            fixed: Cell::default(),
         }
     }
 
@@ -87,6 +93,7 @@ impl Shell {
             window,
             controls: Some(controls),
             initial: (width, height),
+            fixed: Cell::default(),
         }
     }
 
@@ -115,34 +122,59 @@ impl Shell {
                 .set_child_packing(right, true, true, 0, gtk::PackType::Start);
         }
         self.aside.set_visible(right.is_some());
+        self.fit();
     }
 
     /// Fixes the page size, for example to a phone's, or lets it follow the window.
     pub fn set_page_size(&self, size: Option<(i32, i32)>) {
-        let align = if size.is_some() {
-            gtk::Align::Center
-        } else {
-            gtk::Align::Fill
-        };
-        let start = if size.is_some() {
-            gtk::Align::Start
-        } else {
-            gtk::Align::Fill
-        };
-        let (width, height) = size.unwrap_or(if self.hidden { self.initial } else { (-1, -1) });
-        let sized: &gtk::Widget = if self.hidden {
-            self.area.upcast_ref()
-        } else {
-            self.pages.upcast_ref()
-        };
-        sized.set_halign(align);
-        sized.set_valign(start);
-        sized.set_size_request(width, height);
+        self.fixed.set(size);
+        self.fit();
+    }
+
+    /// Applies the page size to the page or pages on screen.
+    fn fit(&self) {
         if self.hidden {
+            let pages = if self.aside.is_visible() { 2 } else { 1 };
+            let (width, height) = self.fixed.get().map_or(self.initial, |(width, height)| {
+                (width * pages + GAP * (pages - 1), height)
+            });
+            self.area.set_size_request(width, height);
             // An offscreen window never gets smaller than its default size.
             self.window.set_default_size(width, height);
             self.window.resize(width, height);
+            return;
         }
+        let room = self.area.allocated_height();
+        let (align, width, below) = match self.fixed.get() {
+            // The window may be lower than the device; then the page is as well.
+            Some((width, height)) => (gtk::Align::Center, width, (room - height).max(0)),
+            None => (gtk::Align::Fill, -1, 0),
+        };
+        for page in [
+            self.pages.upcast_ref::<gtk::Widget>(),
+            self.aside.upcast_ref(),
+        ] {
+            page.set_halign(align);
+            page.set_size_request(width, -1);
+            page.set_margin_bottom(below);
+        }
+    }
+
+    /// Fits the pages again when the window changes its height.
+    fn follow_window(&self, browser: &Weak<Browser>) {
+        let (known, owner) = (Cell::new(0), browser.clone());
+        self.area.connect_size_allocate(move |_, area| {
+            if known.replace(area.height()) == area.height() {
+                return;
+            }
+            let owner = owner.clone();
+            // Sizes must not change while they are being handed out.
+            glib::idle_add_local_once(move || {
+                if let Some(browser) = owner.upgrade() {
+                    browser.shell.fit();
+                }
+            });
+        });
     }
 
     /// Brings the window up if the person closed it.
@@ -171,6 +203,7 @@ impl Shell {
 
     pub(crate) fn connect(&self, browser: &Rc<Browser>) {
         if let Some(controls) = &self.controls {
+            self.follow_window(&Rc::downgrade(browser));
             controls.connect(browser);
             connect_shortcuts(&self.window, &controls.address, &Rc::downgrade(browser));
         }
@@ -185,7 +218,7 @@ impl Shell {
 
 /// The page area: the shown page, and room for a second one next to it.
 fn side_by_side(pages: &gtk::Stack) -> (gtk::Box, gtk::Box) {
-    let area = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let area = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
     area.set_homogeneous(true);
     let aside = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     aside.set_no_show_all(true);

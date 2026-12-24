@@ -120,6 +120,11 @@ fn headline(browser: &Browser, page: &Page, loaded: bool) -> String {
     if let Some(status) = page.status().filter(|status| *status >= 400) {
         let _ = writeln!(text, "The site answered with error {status}.");
     }
+    let format = browser.format();
+    if format.device.is_touch() {
+        let turned = if format.sideways { ", on its side" } else { "" };
+        let _ = writeln!(text, "Shown as on a {}{turned}.", format.device.name());
+    }
     if !loaded {
         text.push_str("Still loading; wait or look again.\n");
     }

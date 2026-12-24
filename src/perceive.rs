@@ -9,6 +9,7 @@ use futures_util::future::join_all;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
+use webkit2gtk::WebViewExt;
 
 const MAX_MARKS: usize = 150;
 const MAX_FOUND: usize = 20;
@@ -52,6 +53,20 @@ struct Collected {
     hidden: usize,
     focused: Option<Described>,
     scroll: Scroll,
+}
+
+impl Collected {
+    /// Frame scripts measure in the page's own units; everything else is in view pixels.
+    fn zoomed(mut self, zoom: f64) -> Self {
+        for mark in &mut self.marks {
+            mark.rect = mark.rect.map(|side| side * zoom);
+            mark.point = mark.point.map(|side| side * zoom);
+        }
+        for frame in &mut self.frames {
+            frame.area = frame.area.map(|side| side * zoom);
+        }
+        self
+    }
 }
 
 /// An element the model can refer to.
@@ -141,7 +156,8 @@ pub async fn survey(page: &Page, refs: &Refs) -> Result<Survey> {
             .frames
             .call::<Collected>(&frame.token, "collect", args)
             .await;
-        (frame.token, seen)
+        let zoom = page.view.zoom_level();
+        (frame.token, seen.map(|seen| seen.zoomed(zoom)))
     });
     let mut seen: HashMap<Token, Collected> = HashMap::new();
     let mut failure = None;
@@ -308,7 +324,7 @@ pub async fn locate(page: &Page, refs: &Refs, number: u32) -> Result<Target> {
         || anyhow!("[{number}] is not on this page any more. Look again to get current numbers");
     let (token, local) = refs.place(number).ok_or_else(stale)?;
     let frame = page.frames.get(&token).ok_or_else(stale)?;
-    let mut origin = (0.0, 0.0);
+    let (zoom, mut origin) = (page.view.zoom_level(), (0.0, 0.0));
     for depth in 0..frame.path.len() {
         let parent = page.frames.at(&frame.path[..depth]).ok_or_else(stale)?;
         let args = json!({ "index": frame.path[depth] });
@@ -334,7 +350,10 @@ pub async fn locate(page: &Page, refs: &Refs, number: u32) -> Result<Target> {
     Ok(Target {
         token,
         local,
-        point: (place.point[0] + origin.0, place.point[1] + origin.1),
+        point: (
+            (place.point[0] + origin.0) * zoom,
+            (place.point[1] + origin.1) * zoom,
+        ),
         tag: revealed.tag,
         kind: revealed.kind,
         draggable: revealed.draggable,

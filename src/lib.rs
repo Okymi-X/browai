@@ -6,6 +6,7 @@ pub mod control;
 pub mod devtools;
 pub mod downloads;
 mod engine;
+pub mod format;
 pub mod frames;
 pub mod input;
 pub mod library;

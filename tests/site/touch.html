@@ -1,0 +1,12 @@
+<!doctype html><title>Touch</title><meta name=viewport content="width=device-width">
+<button id=tap style="width:200px;height:80px">Tap me</button>
+<form onsubmit="log('entered '+field.value);return false"><label>Field <input id=field></label></form>
+<pre id=log></pre>
+<script>
+const log=(t)=>{document.getElementById('log').textContent+=t+'\n'};
+let touched=false,from=0;
+tap.addEventListener('touchstart',e=>touched=e.isTrusted);
+tap.onclick=e=>log(e.isTrusted&&touched?'click after touch':'click mouse only');
+addEventListener('touchstart',e=>from=e.touches[0].clientX);
+addEventListener('touchend',e=>{if(from-e.changedTouches[0].clientX>100)log('swiped left')});
+</script>
