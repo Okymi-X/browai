@@ -34,6 +34,7 @@ pub struct Sidebar {
     new_tab: gtk::Button,
     devices: Vec<(Device, gtk::Button)>,
     turn: gtk::Button,
+    settings: gtk::Button,
     spaces: gtk::Box,
     /// What the lists were built from, so they are only rebuilt when that changes.
     drawn: RefCell<String>,
@@ -77,6 +78,7 @@ impl Sidebar {
             new_tab,
             devices: devices.into_iter().map(device).collect(),
             turn: icon_button("object-rotate-right-symbolic", "Turn on its side"),
+            settings: icon_button("emblem-system-symbolic", "Settings (Ctrl+comma)"),
             spaces: gtk::Box::new(gtk::Orientation::Horizontal, 2),
             drawn: RefCell::default(),
             loading: Cell::default(),
@@ -113,6 +115,7 @@ impl Sidebar {
             bottom.pack_start(button, false, false, 0);
         }
         bottom.pack_start(&self.turn, false, false, 0);
+        bottom.pack_end(&self.settings, false, false, 0);
         self.turn.set_no_show_all(true);
         self.spaces.style_context().add_class("spaces");
 
@@ -140,7 +143,12 @@ impl Sidebar {
                 }
             });
         };
-        on(&self.compact, |browser| browser.shell.toggle_compact());
+        on(&self.compact, |browser| {
+            browser.prefer_compact(!browser.shell.is_compact());
+        });
+        on(&self.settings, |browser| {
+            browser.shell.open_settings(browser)
+        });
         on(&self.back, |browser| browser.go("back"));
         on(&self.forward, |browser| browser.go("forward"));
         on(&self.reload, |browser| {
@@ -195,6 +203,7 @@ impl Sidebar {
         self.show_format(browser.format(), person);
         self.space.set_sensitive(person);
         self.new_tab.set_sensitive(person);
+        self.settings.set_sensitive(person);
 
         let (tabs, spaces) = (browser.listed(), browser.spaces());
         let current = browser.current_space();
@@ -471,17 +480,5 @@ fn space_menu(browser: &Browser, at: &gtk::Button) {
             b.tell(b.remove_space(current));
         });
     }
-    add_item(&menu, browser, "Forget history", |b| {
-        b.library.forget_history()
-    });
-    let brings = browser.options.brings_checks();
-    let name = if brings {
-        "Stop bringing me human checks at once"
-    } else {
-        "Bring me human checks at once"
-    };
-    add_item(&menu, browser, name, move |b| {
-        b.options.set_brings_checks(!brings);
-    });
     show_menu(&menu, at);
 }

@@ -38,6 +38,14 @@ pub fn connect(window: &gtk::Window, browser: &Weak<Browser>) {
 }
 
 fn run(browser: &Browser, shell: &Shell, state: ModifierType, key: &str) -> bool {
+    if shell.has_settings_open() {
+        // The page and its tabs are behind the sheet, so their shortcuts wait.
+        let closes = (state.is_empty() && key == "escape") || (state == CTRL && key == "comma");
+        if closes {
+            shell.close_settings();
+        }
+        return closes;
+    }
     if state == CTRL {
         return on_window(browser, shell, key)
             || on_tab(browser, key)
@@ -49,7 +57,7 @@ fn run(browser: &Browser, shell: &Shell, state: ModifierType, key: &str) -> bool
         return with_shift(browser, key) || zoom(browser, key);
     }
     if state == CTRL | ALT && key == "c" {
-        shell.toggle_compact();
+        browser.prefer_compact(!shell.is_compact());
         return true;
     }
     state == ALT && history(browser, key)
@@ -60,6 +68,7 @@ fn on_window(browser: &Browser, shell: &Shell, key: &str) -> bool {
         "t" => shell.ask_address(browser, true),
         "l" => shell.ask_address(browser, false),
         "f" => shell.find(),
+        "comma" => shell.open_settings(browser),
         "p" => shell.print(browser),
         _ => return false,
     }

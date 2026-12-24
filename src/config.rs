@@ -38,7 +38,8 @@ pub struct Config {
     pub device: Device,
     pub upload_roots: Vec<PathBuf>,
     pub downloads: PathBuf,
-    pub live_tabs: usize,
+    /// How many tabs stay awake, if the command line says so.
+    pub live_tabs: Option<usize>,
     pub proxy: Option<String>,
     /// Human checks go to the person without the AI asking.
     pub bring_checks: bool,
@@ -160,8 +161,7 @@ impl Options {
         if self.own_checks && self.proxy.is_some() {
             bail!("--own-checks needs pages of this computer, which --proxy could replace");
         }
-        let live_tabs = self.live_tabs.unwrap_or(2);
-        if live_tabs == 0 {
+        if self.live_tabs == Some(0) {
             bail!("--live-tabs must be at least 1");
         }
         let profile = self.profile.unwrap_or_else(|| "default".into());
@@ -179,7 +179,7 @@ impl Options {
             downloads: self
                 .downloads
                 .unwrap_or_else(|| places.home.join("Downloads/browai")),
-            live_tabs,
+            live_tabs: self.live_tabs,
             proxy: self.proxy,
             bring_checks: self.bring_checks,
             own_checks: self.own_checks,

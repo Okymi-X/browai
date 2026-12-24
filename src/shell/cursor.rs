@@ -77,6 +77,10 @@ impl Cursor {
         self.widget.is_mapped() && has_motion && !self.is_fast.get()
     }
 
+    pub fn is_fast(&self) -> bool {
+        self.is_fast.get()
+    }
+
     pub fn set_fast(&self, is_fast: bool) {
         self.is_fast.set(is_fast);
     }

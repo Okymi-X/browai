@@ -11,14 +11,12 @@ use gtk::glib;
 use gtk::prelude::*;
 use std::fmt::Write as _;
 use std::rc::Rc;
-use webkit2gtk::{
-    WebContextExt, WebViewExt, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
-};
+use webkit2gtk::{WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes};
 
 const ZOOM_STEP: f64 = 1.1;
-const MOST_AWAKE: usize = 20;
 
 impl Browser {
+    pub(crate) const MOST_AWAKE: usize = 20;
     /// Changes what is given and leaves the rest.
     pub async fn configure(&self, change: Settings) -> Result<()> {
         change.page.check()?;
@@ -26,9 +24,9 @@ impl Browser {
         let exact = exact.map(crate::config::parse_size).transpose()?;
         if change
             .awake_tabs
-            .is_some_and(|n| !(1..=MOST_AWAKE).contains(&n))
+            .is_some_and(|n| !(1..=Self::MOST_AWAKE).contains(&n))
         {
-            bail!("awake_tabs must be between 1 and {MOST_AWAKE}");
+            bail!("awake_tabs must be between 1 and {}", Self::MOST_AWAKE);
         }
         if let Some(hosts) = change
             .page
@@ -88,11 +86,8 @@ impl Browser {
             self.options.set_languages(languages.clone());
             self.speak(languages);
         }
-        if let (Some(on), Some(data)) = (
-            change.tracking_protection,
-            self.context.website_data_manager(),
-        ) {
-            data.set_itp_enabled(on);
+        if let Some(is_on) = change.tracking_protection {
+            self.protect(is_on);
         }
         Ok(())
     }
@@ -123,10 +118,7 @@ impl Browser {
         };
         let is_dark = gtk::Settings::default()
             .is_some_and(|desktop| desktop.is_gtk_application_prefer_dark_theme());
-        let is_protected = self
-            .context
-            .website_data_manager()
-            .is_some_and(|data| data.is_itp_enabled());
+        let is_protected = self.is_protected();
         let languages = self.options.languages();
         let mut text = format!(
             "device={}, sideways={}, page size {size},  dark={is_dark}, awake_tabs={}, \
@@ -223,7 +215,7 @@ impl Browser {
         }
     }
 
-    async fn clear_data(&self) -> Result<()> {
+    pub(super) async fn clear_data(&self) -> Result<()> {
         let data = self
             .context
             .website_data_manager()

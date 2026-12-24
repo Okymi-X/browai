@@ -4,12 +4,14 @@
 mod brand;
 pub mod cursor;
 mod desktop;
+mod fields;
 mod findbar;
 mod frame;
 mod offstage;
 mod palette;
 pub mod rail;
 mod request;
+mod settings;
 mod shortcuts;
 mod sidebar;
 mod widgets;
@@ -25,6 +27,7 @@ use gtk::prelude::*;
 use offstage::Offstage;
 use palette::Palette;
 use rail::Rail;
+use settings::Settings;
 use sidebar::Sidebar;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
@@ -70,6 +73,7 @@ pub struct Shell {
     sidebar: Sidebar,
     pub(crate) rail: Rc<Rail>,
     palette: Rc<Palette>,
+    settings: Rc<Settings>,
     findbar: Rc<FindBar>,
     pub(crate) cursor: Rc<Cursor>,
     /// The logo over a page that shows nothing yet.
@@ -147,6 +151,7 @@ impl Shell {
             sidebar: Sidebar::new(),
             rail: Rail::new(),
             palette: Palette::new(),
+            settings: Settings::new(),
             findbar: FindBar::new(),
             cursor: Cursor::new(),
             welcome: Welcome::new(),
@@ -193,6 +198,7 @@ impl Shell {
             layers.add_overlay(layer);
         }
         layers.add_overlay(&self.palette.widget);
+        layers.add_overlay(&self.settings.widget);
         self.window.add(&layers);
         layers.show_all();
         self.edge.hide();
@@ -377,6 +383,7 @@ impl Shell {
             }
         });
         self.palette.connect(&owner);
+        self.settings.connect(&owner);
         self.findbar.connect(&owner);
         self.connect_drawer();
         shortcuts::connect(&self.window, &owner);
@@ -421,11 +428,18 @@ impl Shell {
         self.sidebar.update(browser);
         if !person {
             self.palette.close();
+            self.settings.close();
         }
     }
 
-    pub(crate) fn toggle_compact(&self) {
-        let compact = !self.compact.replace(!self.compact.get());
+    pub(crate) fn is_compact(&self) -> bool {
+        self.compact.get()
+    }
+
+    pub(crate) fn set_compact(&self, compact: bool) {
+        if self.compact.replace(compact) == compact {
+            return;
+        }
         let goal: &gtk::Container = if compact {
             self.drawer.upcast_ref()
         } else {
@@ -449,6 +463,22 @@ impl Shell {
 
     pub(crate) fn ask_address(&self, browser: &Browser, in_new_tab: bool) {
         self.palette.open(browser, in_new_tab);
+    }
+
+    pub(crate) fn window_size(&self) -> (i32, i32) {
+        self.window.size()
+    }
+
+    pub(crate) fn has_settings_open(&self) -> bool {
+        self.settings.is_open()
+    }
+
+    pub(crate) fn close_settings(&self) {
+        self.settings.close();
+    }
+
+    pub(crate) fn open_settings(&self, browser: &Browser) {
+        self.settings.open(browser);
     }
 
     pub(crate) fn find(&self) {

@@ -69,7 +69,7 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 - The window draws its own frame, as calm as the rest: round corners (12 px), no title bar. Close, hide and enlarge are three grey dots of 14 px at the top left, which react within 24 px and all show their signs when one is pointed at or focused. They work while the AI drives, because the window is the person's. They have no colours of their own: violet is for the AI, and the traffic lights are Apple's.
 - Every part of the window without a use for the mouse moves it, a double click there enlarges it, and the edges resize it. Where the desktop arranges windows itself, the frame has square corners and leaves edges to it.
 - Hide minimizes the window. Hyprland has no such thing; there the window goes to the scratchpad, and the AI can go on working in it.
-- Sidebar (244 px), top to bottom: the dots, compact mode, back, forward, reload; address and bookmark star; pinned tabs as an icon grid that is the same in every space; the space's name with its menu; its tabs; New tab; spaces, once there are two; desktop, tablet and phone format, and turning the device on its side.
+- Sidebar (244 px), top to bottom: the dots, compact mode, back, forward, reload; address and bookmark star; pinned tabs as an icon grid that is the same in every space; the space's name with its menu; its tabs; New tab; spaces, once there are two; desktop, tablet and phone format, and turning the device on its side; settings.
 - Right click on a tab: pin, show next to this page, move to another space, close. Middle click closes.
 - The address palette opens addresses, searches, and offers open tabs, bookmarks and visited pages. Only the person sees that history.
 - Compact mode hides the sidebar. It slides over the page in 150 ms while the pointer is at the left edge.
@@ -85,7 +85,14 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 | line | `#C5C8D4` | `#434655` |
 | AI, with white on it | `#5B2DF5` | `#6C45FF` |
 
-Dark follows the desktop, or `settings` with `dark`.
+Dark follows the desktop, the choice of the person in the settings, or for one run `settings` with `dark`.
+
+The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a sheet of 600 x 560 px over the window, which steps back behind it: what floats has the 2 px outline of ink, like the address palette. Five sections, one at a time: this site, all sites, look, privacy, AI. It opens at the site in front, because that is why people come.
+- A row says what is set on the left, with a line of 13 px where the name is not enough, and has its control on the right. Rows that belong together share one quiet area.
+- A choice works at once and is remembered; there is no save button. What needs the page to load again says so at the foot, with the button for it.
+- What cannot be undone asks in its own button ("Forget history", then "Really forget?"), without a second window.
+- The sheet closes with Escape, Ctrl+comma, its button or a click beside it. Other shortcuts wait while it is open. While the AI drives it is closed and cannot be opened.
+- The controls use ink, never violet: they are the person's.
 
 An empty tab shows the logo, and its entry in the sidebar the small mark. The hint about Ctrl+L is only there while the person drives.
 
@@ -98,6 +105,7 @@ An empty tab shows the logo, and its entry in the sidebar the small mark. The hi
 | Ctrl+F, Ctrl+P, Ctrl+D | find, print, bookmark |
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | zoom |
 | Ctrl+Alt+C, Ctrl+Shift+M, Ctrl+M | compact mode, phone format, mute |
+| Ctrl+comma | settings |
 
 ## Brand
 The logo is a mouse pointer with a face and an antenna: a browser with someone at the pointer. `brand/mark.svg` and `brand/wordmark.svg` are the sources; `brand/build.py` makes every other file from them, so shapes are never edited twice.
