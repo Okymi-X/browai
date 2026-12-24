@@ -1,9 +1,9 @@
 # Tasks
 
 ## T-001 Application core: options, policy, image handling
-- Status: todo
+- Status: doing
 - Type: feat
-- Branch: -
+- Branch: feat/T-001-app-core
 - Depends: -
 - Acceptance: rules for addresses, uploads and file names, and image fitting, marking and encoding, are covered by unit tests
 - Verification: -
