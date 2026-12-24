@@ -268,7 +268,7 @@ const TOOLS: [Entry; 21] = [
     },
     Entry {
         name: "settings",
-        about: "Change page size, dark mode, user agent, images, JavaScript, or clear site data.",
+        about: "Show pages as on a phone, tablet or desktop; change size, zoom, dark mode, images, JavaScript; clear site data.",
         reads: false,
         schema: schema_for_input::<a::Settings>,
     },

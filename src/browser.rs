@@ -7,6 +7,7 @@ use crate::config::Config;
 use crate::console::Console;
 use crate::downloads::Downloads;
 use crate::engine;
+use crate::format::Format;
 use crate::library::{Library, SavedTab};
 use crate::page::Page;
 use crate::policy;
@@ -25,6 +26,7 @@ use webkit2gtk::{
 };
 
 const PROFILE_IN_USE: &str = "another Browai window uses the profile, so this one is private: it has no saved sign-ins and forgets everything when it closes";
+const ZOOM: std::ops::RangeInclusive<f64> = 0.25..=5.0;
 const FIRST_SPACE: &str = "Home";
 
 pub struct Browser {
@@ -46,6 +48,7 @@ pub struct Browser {
     /// Tabs of the person that an AI session leaves alone.
     kept: RefCell<Vec<SavedTab>>,
     options: RefCell<Settings>,
+    format: Cell<Format>,
     person: Cell<bool>,
     status: RefCell<String>,
     redraw: Cell<bool>,
@@ -93,6 +96,7 @@ impl Browser {
             closed_tabs: RefCell::default(),
             kept: RefCell::default(),
             options: RefCell::default(),
+            format: Cell::default(),
             person: Cell::new(false),
             status: RefCell::default(),
             redraw: Cell::default(),
@@ -170,26 +174,77 @@ impl Browser {
 
     /// Changes engine options for all tabs and keeps them for new ones.
     pub async fn configure(&self, change: Settings) -> Result<()> {
-        if let Some(size) = &change.size {
-            self.shell.set_page_size(match size.as_str() {
-                "auto" => None,
-                size => Some(crate::config::parse_size(size)?),
-            });
+        if change.zoom.is_some_and(|zoom| !ZOOM.contains(&zoom)) {
+            bail!("zoom must be between {} and {}", ZOOM.start(), ZOOM.end());
+        }
+        let exact = change.size.as_deref().filter(|size| *size != "auto");
+        let exact = exact.map(crate::config::parse_size).transpose()?;
+        let mut format = self.format.get();
+        format.device = change.device.unwrap_or(format.device);
+        format.sideways = change.sideways.unwrap_or(format.sideways);
+        let new_device = self.set_format(format);
+        if change.size.is_some() {
+            self.shell.set_page_size(exact.or(format.size()));
         }
         if let (Some(dark), Some(desktop)) = (change.dark, gtk::Settings::default()) {
             desktop.set_gtk_application_prefer_dark_theme(dark);
         }
-        for page in self.tabs.borrow().iter().filter_map(Tab::page) {
-            apply(&change, &page);
+        self.adopt(&change);
+        if new_device {
+            self.reload_current();
         }
         if change.clear_data {
             self.clear_data().await?;
         }
+        Ok(())
+    }
+
+    /// Shows pages as on another device and reloads the current one for it.
+    pub fn show_as(&self, format: Format) {
+        if self.set_format(format) {
+            self.reload_current();
+        }
+    }
+
+    /// Returns whether the kind of device changed, which sites only notice on a reload.
+    fn set_format(&self, format: Format) -> bool {
+        let before = self.format.replace(format);
+        if before == format {
+            return false;
+        }
+        self.shell.set_page_size(format.size());
+        // Positions in the last image no longer fit the page.
+        if let Some(page) = self.current() {
+            page.seen.set(None);
+        }
+        self.adopt(&Settings {
+            device: Some(format.device),
+            user_agent: Some(format.device.user_agent().to_owned()),
+            ..Settings::default()
+        });
+        self.refresh();
+        before.device != format.device
+    }
+
+    fn reload_current(&self) {
+        if let Some(page) = self.current() {
+            page.view.reload();
+        }
+    }
+
+    /// Applies engine options to every tab and remembers them for new ones.
+    fn adopt(&self, change: &Settings) {
+        for page in self.tabs.borrow().iter().filter_map(Tab::page) {
+            apply(change, &page);
+        }
         let mut options = self.options.borrow_mut();
-        options.user_agent = change.user_agent.or(options.user_agent.take());
+        options.device = change.device.or(options.device);
+        options.zoom = change.zoom.or(options.zoom);
         options.images = change.images.or(options.images);
         options.javascript = change.javascript.or(options.javascript);
-        Ok(())
+        if change.user_agent.is_some() {
+            options.user_agent.clone_from(&change.user_agent);
+        }
     }
 
     async fn clear_data(&self) -> Result<()> {
@@ -205,6 +260,10 @@ impl Browser {
             let _ = sender.send(result);
         });
         Ok(receiver.await??)
+    }
+
+    pub fn format(&self) -> Format {
+        self.format.get()
     }
 
     pub(crate) fn weak(&self) -> Weak<Self> {
@@ -267,6 +326,12 @@ fn no_tab(id: u32) -> anyhow::Error {
 /// Engine options that apply to every tab, also ones opened later.
 fn apply(options: &Settings, page: &Page) {
     use webkit2gtk::SettingsExt;
+    if let Some(device) = options.device {
+        page.touch.set(device.is_touch());
+    }
+    if let Some(zoom) = options.zoom {
+        page.view.set_zoom_level(zoom);
+    }
     let Some(settings) = WebViewExt::settings(&page.view) else {
         return;
     };

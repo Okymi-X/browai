@@ -1,5 +1,6 @@
 //! What the AI can ask for. The comments here are the documentation the model reads.
 
+use crate::format::Device;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -95,7 +96,7 @@ pub struct Hover {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct Drag {
-    /// Places to go through with the button held down: start, optional points between, end. Works for sliders, maps, drawing and drag and drop.
+    /// Places to go through with the button held down: start, optional points between, end. Works for sliders, maps, drawing and drag and drop. On a tablet or phone it is a swipe.
     pub path: Vec<Place>,
     #[serde(default)]
     pub show: Show,
@@ -283,10 +284,16 @@ pub struct Save {
     pub format: SaveAs,
 }
 
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Clone, Deserialize, JsonSchema)]
 pub struct Settings {
-    /// Page size as WxH, for example 390x844 to see a phone layout. "auto" goes back to the window size.
+    /// Show pages as on this device: size, identification sent to sites, and touch instead of mouse. Reloads the page.
+    pub device: Option<Device>,
+    /// Turn a tablet or phone on its side.
+    pub sideways: Option<bool>,
+    /// Exact page size as WxH, such as 1920x1080. "auto" goes back to the size of the device or window.
     pub size: Option<String>,
+    /// Page zoom: 1 is normal, 0.5 fits more on screen, 2 is larger.
+    pub zoom: Option<f64>,
     /// Ask pages for their dark or light appearance.
     pub dark: Option<bool>,
     /// Browser identification sent to sites, to test how they respond. Empty restores the normal one.

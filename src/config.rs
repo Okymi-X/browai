@@ -1,5 +1,6 @@
 //! Command line options and their defaults.
 
+use crate::format::Device;
 use anyhow::{Context, Result, bail};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -13,6 +14,7 @@ Usage: browai [options]
   --private            Keep nothing on disk; everything is forgotten on exit
   --hidden             No window. Use this on a desktop you do not want to see it on
   --size <WxH>         Window or page size (default: 1280x860, hidden: 1280x800)
+    --device <kind>      Show pages as on a desktop, tablet or phone (default: desktop)
   --files <dir>        Folder the AI may upload from; repeatable (default: current folder)
   --downloads <dir>    Where downloads go (default: ~/Downloads/browai)
   --live-tabs <n>      Tabs kept in memory; older idle ones sleep (default: 2)
@@ -30,6 +32,7 @@ pub struct Config {
     pub profile_dir: Option<PathBuf>,
     pub hidden: bool,
     pub size: (i32, i32),
+    pub device: Device,
     pub upload_roots: Vec<PathBuf>,
     pub downloads: PathBuf,
     pub live_tabs: usize,
@@ -72,6 +75,7 @@ struct Options {
     private: bool,
     hidden: bool,
     size: Option<(i32, i32)>,
+    device: Device,
     files: Vec<PathBuf>,
     downloads: Option<PathBuf>,
     live_tabs: Option<usize>,
@@ -88,6 +92,11 @@ pub fn parse(args: impl IntoIterator<Item = OsString>, places: &Places) -> Resul
             Long("private") => options.private = true,
             Long("hidden") => options.hidden = true,
             Long("size") => options.size = Some(parse_size(&parser.value()?.string()?)?),
+            Long("device") => {
+                let name = parser.value()?.string()?;
+                options.device =
+                    Device::parse(&name).context("a device is desktop, tablet or phone")?;
+            }
             Long("files") => options.files.push(parser.value()?.into()),
             Long("downloads") => options.downloads = Some(parser.value()?.into()),
             Long("live-tabs") => options.live_tabs = Some(parser.value()?.parse()?),
@@ -119,6 +128,7 @@ impl Options {
             profile_dir: (!self.private).then(|| places.data.join("browai").join(profile)),
             hidden: self.hidden,
             size: self.size.unwrap_or(default_size),
+            device: self.device,
             upload_roots: upload_roots(self.files, &places.current),
             downloads: self
                 .downloads
@@ -199,6 +209,7 @@ mod tests {
             &["--size", "10x10"],
             &["--size", "wide"],
             &["--live-tabs", "0"],
+            &["--device", "watch"],
             &["--nope"],
         ] {
             assert!(run(bad).is_err(), "{bad:?}");

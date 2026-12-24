@@ -1,7 +1,7 @@
 //! What the AI's hands can do on a page.
 
 use crate::browser::Browser;
-use crate::input::{self, Button, Key};
+use crate::input::{self, Button, Finger, Key};
 use crate::page::Page;
 use crate::perceive::{self, Target};
 use crate::vision::{Rect, View};
@@ -12,6 +12,7 @@ use gtk::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
+use webkit2gtk::WebViewExt;
 
 const GLIDE_STEPS: u32 = 10;
 const FRAME: Duration = Duration::from_millis(8);
@@ -96,17 +97,21 @@ pub async fn spot(browser: &Browser, page: &Page, at: At) -> Result<Spot> {
 
 /// Moves the pointer the way a hand does: along the way, slowing down at the end.
 async fn glide(page: &Page, to: (f64, f64), state: ModifierType) -> Result<()> {
+    move_along(page, to, |place| input::motion(&page.view, place, state)).await
+}
+
+async fn move_along(
+    page: &Page,
+    to: (f64, f64),
+    go: impl Fn((f64, f64)) -> Result<()>,
+) -> Result<()> {
     let (width, height) = page.size();
     let from = page.pointer.get().unwrap_or((width / 2.0, height / 2.0));
     for step in 1..=GLIDE_STEPS {
         let progress = f64::from(step) / f64::from(GLIDE_STEPS);
         let eased = 1.0 - (1.0 - progress).powi(2);
         let along = |from: f64, to: f64| from + (to - from) * eased;
-        input::motion(
-            &page.view,
-            (along(from.0, to.0), along(from.1, to.1)),
-            state,
-        )?;
+        go((along(from.0, to.0), along(from.1, to.1)))?;
         glib::timeout_future(FRAME).await;
     }
     page.pointer.set(Some(to));
@@ -127,6 +132,9 @@ pub async fn click(browser: &Browser, page: &Page, at: At, click: Click) -> Resu
 
 async fn click_at(page: &Page, point: (f64, f64), click: Click) -> Result<()> {
     page.view.grab_focus();
+    if page.touch.get() && click.button == Button::Left {
+        return tap(page, point, click).await;
+    }
     glide(page, point, click.modifiers).await?;
     for _ in 0..click.count.clamp(1, 3) {
         input::button(&page.view, point, click.button, true, click.modifiers)?;
@@ -136,6 +144,34 @@ async fn click_at(page: &Page, point: (f64, f64), click: Click) -> Result<()> {
         glib::timeout_future(PRESS).await;
     }
     Ok(())
+}
+
+async fn tap(page: &Page, point: (f64, f64), click: Click) -> Result<()> {
+    for _ in 0..click.count.clamp(1, 3) {
+        input::touch(&page.view, point, Finger::Down)?;
+        glib::timeout_future(PRESS.max(click.hold.min(MAX_HOLD))).await;
+        input::touch(&page.view, point, Finger::Up)?;
+        glib::timeout_future(PRESS).await;
+    }
+    page.pointer.set(Some(point));
+    Ok(())
+}
+
+async fn swipe(page: &Page, start: (f64, f64), points: &[(f64, f64)]) -> Result<()> {
+    input::touch(&page.view, start, Finger::Down)?;
+    page.pointer.set(Some(start));
+    for point in points {
+        move_along(page, *point, |place| {
+            input::touch(&page.view, place, Finger::Moves)
+        })
+        .await?;
+    }
+    glib::timeout_future(PRESS).await;
+    input::touch(
+        &page.view,
+        points.last().copied().unwrap_or(start),
+        Finger::Up,
+    )
 }
 
 /// Presses at the first place, moves through the others and releases at the last.
@@ -157,6 +193,10 @@ pub async fn drag(browser: &Browser, page: &Page, path: &[At]) -> Result<String>
         });
     }
     page.view.grab_focus();
+    if page.touch.get() {
+        swipe(page, start, &points).await?;
+        return Ok("swiped".into());
+    }
     glide(page, start, ModifierType::empty()).await?;
     input::button(&page.view, start, Button::Left, true, ModifierType::empty())?;
     for point in points {
@@ -184,7 +224,9 @@ async fn drop_on_page(page: &Page, from: (f64, f64), to: (f64, f64)) -> Result<O
     let Some(main) = page.frames.main() else {
         return Ok(None);
     };
-    let args = json!({ "from": [from.0, from.1], "to": [to.0, to.1] });
+    let zoom = page.view.zoom_level();
+    let on_page = |(x, y): (f64, f64)| [x / zoom, y / zoom];
+    let args = json!({ "from": on_page(from), "to": on_page(to) });
     let dropped: Dropped = page.frames.call(&main.token, "dragDrop", args).await?;
     Ok(dropped.done.then_some(dropped.accepted))
 }

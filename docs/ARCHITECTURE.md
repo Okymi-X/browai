@@ -9,7 +9,8 @@
 - `src/vision.rs`: image size limits, coordinate scaling, drawing marks, JPEG encoding.
 - `src/frames.rs`, `src/agent.js`: a perception script in an isolated world in every frame, and the private channel to it.
 - `src/perceive.rs`, `src/refs.rs`: one view of the page from all frames, with stable element numbers.
-- `src/input.rs`: real GDK mouse, wheel and keyboard events.
+- `src/input.rs`: real GDK mouse, wheel, touch and keyboard events.
+- `src/format.rs`: desktop, tablet and phone: size, identification and touch.
 - `src/page.rs`, `src/prompt.rs`, `src/network.rs`: one live page, what it asks, what it requests, when it has settled.
 - `src/browser.rs`: who is in control, engine options, and what the tabs share. `src/browser/tabbing.rs`, `src/tabs.rs`: opening, showing, grouping, splitting, sleeping and restoring tabs.
 - `src/engine.rs`: profile folder and lock, site data, memory limits, sandbox.

@@ -35,6 +35,8 @@ pub struct Page {
     pub frames: Rc<Frames>,
     pub network: Rc<Network>,
     pub pointer: Cell<Option<(f64, f64)>>,
+    /// Used with a finger instead of a mouse.
+    pub touch: Cell<bool>,
     /// What the last image showed, so positions in it can be mapped to the page.
     pub seen: Cell<Option<View>>,
     prompt: RefCell<Option<Rc<Prompt>>>,
@@ -71,6 +73,7 @@ impl Page {
             frames,
             network: Rc::default(),
             pointer: Cell::default(),
+            touch: Cell::default(),
             seen: Cell::default(),
             prompt: RefCell::default(),
             notes: RefCell::default(),
@@ -281,11 +284,21 @@ impl Page {
         let owner = browser.clone();
         self.view.connect_event(move |_, event| {
             use gtk::gdk::EventType::{
-                ButtonPress, ButtonRelease, KeyPress, KeyRelease, MotionNotify, Scroll,
+                ButtonPress, ButtonRelease, KeyPress, KeyRelease, MotionNotify, Scroll, TouchBegin,
+                TouchCancel, TouchEnd, TouchUpdate,
             };
             let is_input = matches!(
                 event.event_type(),
-                ButtonPress | ButtonRelease | KeyPress | KeyRelease | MotionNotify | Scroll
+                ButtonPress
+                    | ButtonRelease
+                    | KeyPress
+                    | KeyRelease
+                    | MotionNotify
+                    | Scroll
+                    | TouchBegin
+                    | TouchCancel
+                    | TouchEnd
+                    | TouchUpdate
             );
             let ai_drives = owner
                 .upgrade()

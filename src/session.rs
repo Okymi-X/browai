@@ -252,8 +252,7 @@ impl Session {
             Action::Settings(settings) => {
                 self.browser.configure(settings).await?;
                 Ok(Done::Acted(
-                    "settings changed; user agent, images and JavaScript apply from the next load"
-                        .into(),
+                    "settings changed; images and JavaScript apply from the next load".into(),
                     Show::Brief,
                 ))
             }

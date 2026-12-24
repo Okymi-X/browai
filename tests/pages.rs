@@ -7,6 +7,7 @@ use browai::browser::Browser;
 use browai::config::Config;
 use browai::control::{self, At, Click, Typing};
 use browai::downloads::State;
+use browai::format::Device;
 use browai::page::Page;
 use browai::perceive::{self, Survey};
 use browai::policy;
@@ -84,6 +85,7 @@ fn main() {
         size: if hidden { (1280, 800) } else { (1280, 920) },
         upload_roots: vec![uploads.clone()],
         downloads: std::env::temp_dir().join(format!("browai-test-{}", std::process::id())),
+        device: Device::Desktop,
         live_tabs: 2,
         open: None,
     };
@@ -113,6 +115,8 @@ fn main() {
         uploads_and_downloads(&fixture).await;
         opens_and_refuses_addresses(&fixture).await;
         sessions_report_and_debug(&fixture).await;
+        formats_change_size_and_input(&fixture).await;
+        clicks_land_at_every_zoom(&fixture).await;
         nothing_works_while_the_person_drives(&fixture).await;
     });
     println!("all page tests passed");
@@ -721,6 +725,80 @@ async fn sessions_report_and_debug(fixture: &Fixture) {
     .await
     .unwrap();
     println!("ok sessions_report_and_debug");
+}
+
+async fn formats_change_size_and_input(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let run = |script: &str| json!({"action": "evaluate", "script": script});
+    fixture.open("/touch.html").await;
+    fixture.click("Tap me").await;
+    fixture.logged("click mouse only").await;
+    let phone = json!({"action": "settings", "device": "phone"});
+    let shown = act(&session, phone).await.unwrap();
+    assert!(shown.contains("Shown as on a phone"), "{shown}");
+    assert_eq!(
+        act(&session, run("return innerWidth")).await.unwrap(),
+        "390"
+    );
+    let agent = act(&session, run("return navigator.userAgent"))
+        .await
+        .unwrap();
+    assert!(agent.contains("iPhone"), "{agent}");
+
+    fixture.click("Tap me").await;
+    fixture.logged("click after touch").await;
+    let survey = fixture.look().await;
+    let field = number(&survey, "Field").unwrap();
+    let typing = json!({"action": "type", "ref": field, "text": "hi", "submit": true});
+    act(&session, typing).await.unwrap();
+    fixture.logged("entered hi").await;
+    let swipe = json!({"action": "drag", "path": [{"x": 300, "y": 500}, {"x": 60, "y": 500}]});
+    act(&session, swipe).await.unwrap();
+    fixture.logged("swiped left").await;
+
+    let turned = json!({"action": "settings", "sideways": true});
+    act(&session, turned).await.unwrap();
+    glib::timeout_future(Duration::from_millis(300)).await;
+    assert_eq!(
+        act(&session, run("return innerWidth")).await.unwrap(),
+        "844"
+    );
+    let back = json!({"action": "settings", "device": "desktop", "sideways": false});
+    act(&session, back).await.unwrap();
+    let agent = act(&session, run("return navigator.userAgent"))
+        .await
+        .unwrap();
+    assert!(!agent.contains("iPhone"), "{agent}");
+    fixture.click("Tap me").await;
+    fixture.logged("click mouse only").await;
+    println!("ok formats_change_size_and_input");
+}
+
+async fn clicks_land_at_every_zoom(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    for zoom in [0.5, 1.25, 1.0] {
+        let change = json!({"action": "settings", "zoom": zoom});
+        act(&session, change).await.unwrap();
+        fixture.open("/").await;
+        fixture.click("Press me").await;
+        fixture.logged("pressed true 1").await;
+        fixture.click("Frame button").await;
+        fixture.logged("Frame pressed true").await;
+        let survey = fixture.look().await;
+        let card = At::Ref(number(&survey, "Card").unwrap());
+        let path = [card, At::Image(880.0 * zoom, 420.0 * zoom)];
+        let page = fixture.browser.page();
+        control::drag(&fixture.browser, &page, &path).await.unwrap();
+        fixture.logged("dropped card").await;
+    }
+    let far = json!({"action": "settings", "zoom": 40});
+    assert!(
+        act(&session, far)
+            .await
+            .unwrap_err()
+            .contains("zoom must be")
+    );
+    println!("ok clicks_land_at_every_zoom");
 }
 
 async fn nothing_works_while_the_person_drives(fixture: &Fixture) {

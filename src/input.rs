@@ -115,6 +115,28 @@ pub fn button(
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Finger {
+    Down,
+    Moves,
+    Up,
+}
+
+/// One finger on the screen.
+pub fn touch(view: &WebView, (x, y): (f64, f64), finger: Finger) -> Result<()> {
+    let kind = match finger {
+        Finger::Down => EventType::TouchBegin,
+        Finger::Moves => EventType::TouchUpdate,
+        Finger::Up => EventType::TouchEnd,
+    };
+    send(view, kind, |event: &mut ffi::GdkEventTouch| {
+        (event.x, event.y, event.time) = (x, y, now());
+        // GDK only compares this pointer to tell fingers apart; there is just one here.
+        event.sequence = std::ptr::dangling_mut();
+        event.emulating_pointer = 1;
+    })
+}
+
 /// One wheel step of `(dx, dy)` notches; positive is right and down.
 pub fn wheel(view: &WebView, (x, y): (f64, f64), (dx, dy): (f64, f64)) -> Result<()> {
     send(
