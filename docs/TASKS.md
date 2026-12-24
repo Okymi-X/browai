@@ -109,7 +109,7 @@
 - Verification: -
 
 ## T-014 A cursor of the AI's own, visible and under full control
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-014-ai-cursor
 - Depends: T-010
