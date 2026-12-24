@@ -9,7 +9,7 @@ use futures_channel::{mpsc, oneshot};
 use rmcp::handler::server::common::schema_for_input;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-    ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
+    JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
     ToolAnnotations,
 };
 use rmcp::service::RequestContext;
@@ -19,6 +19,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::fs::File;
 use std::hash::{BuildHasher, Hasher, RandomState};
+use std::sync::Arc;
 
 const BATCH: &str = "batch";
 const MAX_STEPS: usize = 40;
@@ -148,107 +149,143 @@ fn enclose(text: &str) -> String {
     format!("<web-{secret:x}>\n{}\n</web-{secret:x}>", text.trim_end())
 }
 
-fn tools() -> Result<Vec<Tool>, String> {
-    let look = || ToolAnnotations::new().read_only(true);
-    let act = || ToolAnnotations::new().read_only(false);
-    Ok(vec![
-        tool::<a::Navigate>(
-            "navigate",
-            "Open an address, search the web, or go back, forward, reload or stop.",
-            act(),
-        )?,
-        tool::<a::Look>(
-            "look",
-            "Take a screenshot with numbered elements. Zoom into a region for small details.",
-            look(),
-        )?,
-        tool::<a::Read>(
-            "read",
-            "Read the whole page as text, frames included, with element numbers in place.",
-            look(),
-        )?,
-        tool::<a::Find>(
-            "find",
-            "Find text or elements anywhere on the page, also off screen.",
-            look(),
-        )?,
-        tool::<a::Click>(
-            "click",
-            "Click, double-click, right-click or long-press.",
-            act(),
-        )?,
-        tool::<a::Hover>(
-            "hover",
-            "Move the mouse over something to open menus or tooltips.",
-            act(),
-        )?,
-        tool::<a::Drag>(
-            "drag",
-            "Drag along a path: sliders, maps, drawing, drag and drop.",
-            act(),
-        )?,
-        tool::<a::Scroll>(
-            "scroll",
-            "Turn the mouse wheel over a place, or over the page.",
-            act(),
-        )?,
-        tool::<a::Type>(
-            "type",
-            "Type text into a field, or where the focus is.",
-            act(),
-        )?,
-        tool::<a::Press>("press", "Press a key or key combination.", act())?,
-        tool::<a::Select>("select", "Choose options of a select element.", act())?,
-        tool::<a::Answer>(
-            "answer",
-            "Answer a dialog, permission request, file chooser, sign-in box or open option list.",
-            act(),
-        )?,
-        tool::<a::Tabs>("tabs", "List, open, switch and close tabs.", act())?,
-        tool::<a::Wait>(
-            "wait",
-            "Wait for text to appear or go away, or for some seconds.",
-            look(),
-        )?,
-        tool::<a::Evaluate>(
-            "evaluate",
-            "Run JavaScript in the page and return its result.",
-            act(),
-        )?,
-        tool::<a::Inspect>(
-            "inspect",
-            "Developer tools: console, network requests, a response, downloads, memory.",
-            look(),
-        )?,
-        tool::<a::Save>(
-            "save",
-            "Save the page as PDF, MHTML or JPEG in the download folder.",
-            act(),
-        )?,
-        tool::<a::Settings>(
-            "settings",
-            "Change page size, dark mode, user agent, images, JavaScript, or clear site data.",
-            act(),
-        )?,
-        tool::<a::Handoff>(
-            "handoff",
-            "Give the browser to the person and wait until they give control back. Also use it to keep waiting.",
-            act(),
-        )?,
-        tool::<Batch>(
-            BATCH,
-            "Run several actions in one call. Stops at the first problem and shows the page at the end.",
-            act(),
-        )?,
-    ])
+struct Entry {
+    name: &'static str,
+    about: &'static str,
+    /// Leaves the page as it is.
+    reads: bool,
+    schema: fn() -> Result<Arc<JsonObject>, String>,
 }
 
-fn tool<T: JsonSchema + 'static>(
-    name: &'static str,
-    description: &'static str,
-    annotations: ToolAnnotations,
-) -> Result<Tool, String> {
-    Ok(Tool::new(name, description, schema_for_input::<T>()?).with_annotations(annotations))
+const TOOLS: [Entry; 20] = [
+    Entry {
+        name: "navigate",
+        about: "Open an address, search the web, or go back, forward, reload or stop.",
+        reads: false,
+        schema: schema_for_input::<a::Navigate>,
+    },
+    Entry {
+        name: "look",
+        about: "Take a screenshot with numbered elements. Zoom into a region for small details.",
+        reads: true,
+        schema: schema_for_input::<a::Look>,
+    },
+    Entry {
+        name: "read",
+        about: "Read the whole page as text, frames included, with element numbers in place.",
+        reads: true,
+        schema: schema_for_input::<a::Read>,
+    },
+    Entry {
+        name: "find",
+        about: "Find text or elements anywhere on the page, also off screen.",
+        reads: true,
+        schema: schema_for_input::<a::Find>,
+    },
+    Entry {
+        name: "click",
+        about: "Click, double-click, right-click or long-press.",
+        reads: false,
+        schema: schema_for_input::<a::Click>,
+    },
+    Entry {
+        name: "hover",
+        about: "Move the mouse over something to open menus or tooltips.",
+        reads: false,
+        schema: schema_for_input::<a::Hover>,
+    },
+    Entry {
+        name: "drag",
+        about: "Drag along a path: sliders, maps, drawing, drag and drop.",
+        reads: false,
+        schema: schema_for_input::<a::Drag>,
+    },
+    Entry {
+        name: "scroll",
+        about: "Turn the mouse wheel over a place, or over the page.",
+        reads: false,
+        schema: schema_for_input::<a::Scroll>,
+    },
+    Entry {
+        name: "type",
+        about: "Type text into a field, or where the focus is.",
+        reads: false,
+        schema: schema_for_input::<a::Type>,
+    },
+    Entry {
+        name: "press",
+        about: "Press a key or key combination.",
+        reads: false,
+        schema: schema_for_input::<a::Press>,
+    },
+    Entry {
+        name: "select",
+        about: "Choose options of a select element.",
+        reads: false,
+        schema: schema_for_input::<a::Select>,
+    },
+    Entry {
+        name: "answer",
+        about: "Answer a dialog, permission request, file chooser, sign-in box or open option list.",
+        reads: false,
+        schema: schema_for_input::<a::Answer>,
+    },
+    Entry {
+        name: "tabs",
+        about: "List, open, switch and close tabs.",
+        reads: false,
+        schema: schema_for_input::<a::Tabs>,
+    },
+    Entry {
+        name: "wait",
+        about: "Wait for text to appear or go away, or for some seconds.",
+        reads: true,
+        schema: schema_for_input::<a::Wait>,
+    },
+    Entry {
+        name: "evaluate",
+        about: "Run JavaScript in the page and return its result.",
+        reads: false,
+        schema: schema_for_input::<a::Evaluate>,
+    },
+    Entry {
+        name: "inspect",
+        about: "Developer tools: console, network requests, a response, downloads, memory.",
+        reads: true,
+        schema: schema_for_input::<a::Inspect>,
+    },
+    Entry {
+        name: "save",
+        about: "Save the page as PDF, MHTML or JPEG in the download folder.",
+        reads: false,
+        schema: schema_for_input::<a::Save>,
+    },
+    Entry {
+        name: "settings",
+        about: "Change page size, dark mode, user agent, images, JavaScript, or clear site data.",
+        reads: false,
+        schema: schema_for_input::<a::Settings>,
+    },
+    Entry {
+        name: "handoff",
+        about: "Give the browser to the person and wait until they give control back. Also use it to keep waiting.",
+        reads: false,
+        schema: schema_for_input::<a::Handoff>,
+    },
+    Entry {
+        name: BATCH,
+        about: "Run several actions in one call. Stops at the first problem and shows the page at the end.",
+        reads: false,
+        schema: schema_for_input::<Batch>,
+    },
+];
+
+fn tools() -> Result<Vec<Tool>, String> {
+    let list = |entry: &Entry| {
+        let hints = ToolAnnotations::new().read_only(entry.reads);
+        Ok(Tool::new(entry.name, entry.about, (entry.schema)()?).with_annotations(hints))
+    };
+    TOOLS.iter().map(list).collect()
 }
 
 #[cfg(test)]
