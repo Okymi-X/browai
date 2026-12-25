@@ -3,6 +3,7 @@
 use super::{Fixture, act};
 use browai::ai::session::Session;
 use browai::control;
+use browai::engine::web;
 use gtk::gdk_pixbuf::Pixbuf;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -69,13 +70,13 @@ async fn a_page_is_seen_from_top_to_bottom(fixture: &Fixture) {
     let saved = saved.await.unwrap();
     let path = saved.trim().strip_prefix("saved ").unwrap();
     let saved = Pixbuf::from_file(path).unwrap();
-    let scale = saved.width() / page.size().0 as i32;
-    assert_eq!(saved.height(), 4000 * scale);
+    let pixels = |points: f64| (points * web::density(&page.view)) as i32;
+    assert_eq!(saved.height(), pixels(4000.0));
     let middle = saved.width() / 2;
-    assert!(is_colored(&saved, (middle, 100 * scale), RED));
+    assert!(is_colored(&saved, (middle, pixels(100.0)), RED));
     // This part only gets its color once it has been in sight.
-    assert!(is_colored(&saved, (middle, 2000 * scale), BLUE));
-    assert!(is_colored(&saved, (middle, 3900 * scale), GREEN));
+    assert!(is_colored(&saved, (middle, pixels(2000.0)), BLUE));
+    assert!(is_colored(&saved, (middle, pixels(3900.0)), GREEN));
     println!("ok a_page_is_seen_from_top_to_bottom");
 }
 

@@ -426,7 +426,7 @@ impl Browser {
         }
         if prompt.is_about_leaving() && !answer.accept {
             page.stay();
-            self.stay_open();
+            self.stay_open(self.tab_of(&page.view));
         }
         if let (
             Prompt::Certificate {

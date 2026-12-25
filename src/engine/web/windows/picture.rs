@@ -1,6 +1,5 @@
 //! Pictures the engine hands over as a stream of bytes.
 
-use super::calls::tried;
 use super::view::WebView;
 use gtk::cairo::{self, Format, ImageSurface, Surface, Win32Surface};
 use gtk::prelude::*;
@@ -68,9 +67,7 @@ pub fn take(view: &WebView, then: impl FnOnce(&WebView, Surface) + 'static) {
             Ok(())
         }));
         let format = COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG;
-        tried(
-            com!(core.view.CapturePreview(format, &stream, &done)),
-            "take a picture of a page",
-        );
+        // An empty tab has nothing to show yet, and then the plain ground is right.
+        let _ = com!(core.view.CapturePreview(format, &stream, &done));
     });
 }

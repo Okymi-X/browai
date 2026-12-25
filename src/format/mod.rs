@@ -97,8 +97,9 @@ impl PageSize {
     }
 
     /// The page always gets its width. Where the window has no room for it, it is shown
-    /// smaller, and if it is to be seen `whole`, also for its height.
-    pub fn placed(self, zoom: f64, room: (i32, i32), whole: bool) -> Placed {
+    /// smaller, and if it is to be seen `whole`, also for its height. All in points, of
+    /// which each takes `density` pixels.
+    pub fn placed(self, zoom: f64, room: (i32, i32), density: f64, whole: bool) -> Placed {
         let width = f64::from(self.width);
         let mut scale = zoom.min(f64::from(room.0) / width);
         if let Some(height) = self.height.filter(|_| whole) {
@@ -106,10 +107,11 @@ impl PageSize {
         }
         // Down, so that the height still has room; almost whole counts as whole.
         let shown = (width * scale + 1e-6).floor().max(1.0);
-        if shown != width * scale {
+        let drawn = (shown * density).ceil() / density;
+        if drawn != width * scale {
             // Exact for whole pixels of the screen. The engine cuts off fractions, so the
             // page must not count a trace less than its width.
-            scale = shown / (width + 0.01);
+            scale = drawn / (width + 0.01);
         }
         let height = self.height.map_or(room.1, |height| {
             let shown = (f64::from(height) * scale).round() as i32;
@@ -164,13 +166,19 @@ mod tests {
 
     #[test]
     fn a_page_keeps_its_width_in_a_small_window() {
-        for (width, height) in [(390, 844), (820, 1180), (1376, 1032), (1440, 900)] {
+        for (width, height) in [(390, 844), (951, 620), (1376, 1032), (1440, 900)] {
             for room in [(1600, 1500), (826, 659), (411, 300)] {
-                for (zoom, whole) in [(1.0, true), (1.0, false), (1.5, true)] {
+                for (zoom, density, whole) in [
+                    (1.0, 1.0, true),
+                    (1.0, 1.5, false),
+                    (1.5, 1.25, true),
+                    (1.0, 1.75, true),
+                ] {
                     let page = PageSize::exact((width, height));
-                    let placed = page.placed(zoom, room, whole);
+                    let placed = page.placed(zoom, room, density, whole);
                     assert!(placed.size.0 <= room.0 && placed.size.1 <= room.1);
-                    let seen = f64::from(placed.size.0) / placed.scale;
+                    let pixels = (f64::from(placed.size.0) * density).ceil();
+                    let seen = pixels / density / placed.scale;
                     assert_eq!(seen as i32, width);
                     if whole {
                         let seen = f64::from(placed.size.1) / placed.scale;
@@ -184,15 +192,15 @@ mod tests {
     #[test]
     fn a_page_with_room_has_its_own_size() {
         let page = PageSize::exact((390, 844));
-        let placed = page.placed(1.0, (1000, 900), true);
+        let placed = page.placed(1.0, (1000, 900), 1.0, true);
         assert_eq!(placed.size, (390, 844));
         assert!((placed.scale - 1.0).abs() < 1e-3);
         // Cut off at the bottom instead of smaller.
-        assert_eq!(page.placed(1.0, (1000, 500), false).size, (390, 500));
+        assert_eq!(page.placed(1.0, (1000, 500), 1.5, false).size, (390, 500));
         let wide = PageSize {
             width: 1440,
             height: None,
         };
-        assert_eq!(wide.placed(1.0, (720, 500), true).size, (720, 500));
+        assert_eq!(wide.placed(1.0, (720, 500), 1.0, true).size, (720, 500));
     }
 }

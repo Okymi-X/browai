@@ -2,6 +2,7 @@
 //! else in the browser. So it gets holes in the shape of the cards that belong above it, and
 //! what is only drawn, like the cursor of the AI, is on a pane of glass over the page.
 
+use super::calls::tried;
 use super::view::WebView;
 use gtk::cairo::{self, ImageSurface, RectangleInt, Region};
 use gtk::gdk;
@@ -9,9 +10,11 @@ use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use std::cell::{Cell, RefCell};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TRANSPARENT,
+    GW_HWNDPREV, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOP,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 const AFTER_DRAWING: glib::Priority = glib::Priority::DEFAULT_IDLE;
@@ -167,9 +170,16 @@ fn shape_of(widget: &gtk::Widget, (width, height): (i32, i32)) -> Option<Region>
 
 /// GTK draws nothing of a widget whose place is only about to be given.
 fn draw(widget: &gtk::Widget, context: &cairo::Context) {
+    if !widget.is_mapped() {
+        return;
+    }
     if let Some(top) = widget.toplevel().and_downcast::<gtk::Container>() {
         top.check_resize();
     }
+    // The glass can be drawn before the window has got to it, and GTK draws nothing that
+    // waits for its place. For one that does not wait this changes nothing.
+    widget.preferred_size();
+    widget.size_allocate(&widget.allocation());
     widget.draw(context);
 }
 
@@ -292,6 +302,37 @@ impl Pane {
             widget.allocated_height().max(1),
         );
         self.glass.show();
+        if let Some(glass) = self.glass.window() {
+            use super::view::handle;
+            tried(stand_on(handle(&glass), handle(&window)), "order its parts");
+        }
         self.glass.queue_draw();
+    }
+}
+
+/// Puts the glass right above the window it belongs to, below everything that is above that.
+/// GTK takes it for a menu, which lies over the windows of all programs.
+fn stand_on(glass: HWND, window: HWND) -> windows::core::Result<()> {
+    let only_order = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    // SAFETY: both are windows of this thread that are there now. Of those next to them only
+    // the order and the style are asked, for which one that is gone is an error.
+    unsafe {
+        let is_topmost =
+            |window| GetWindowLongPtrW(window, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
+        if is_topmost(glass) {
+            SetWindowPos(glass, Some(HWND_NOTOPMOST), 0, 0, 0, 0, only_order)?;
+        }
+        let mut above = GetWindow(window, GW_HWNDPREV).ok();
+        while let Some(next) = above.filter(|next| GetWindow(*next, GW_OWNER) == Ok(window)) {
+            if next == glass {
+                return Ok(());
+            }
+            above = GetWindow(next, GW_HWNDPREV).ok();
+        }
+        // Behind one that is always in front, it would become one itself.
+        let below = above
+            .filter(|above| !is_topmost(*above))
+            .unwrap_or(HWND_TOP);
+        SetWindowPos(glass, Some(below), 0, 0, 0, 0, only_order)
     }
 }

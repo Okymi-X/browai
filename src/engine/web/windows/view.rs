@@ -746,10 +746,13 @@ impl WebView {
         if region == SnapshotRegion::FullDocument {
             let layout = core.protocol.ask("Page.getLayoutMetrics", &json!({})).await;
             let layout = layout.map_err(|error| failed(&error))?;
-            let all = &layout["contentSize"];
+            // It is told in pixels and has to be asked for in points.
+            let density = super::scale::density(self);
+            let points =
+                |side: &str| layout["contentSize"][side].as_f64().unwrap_or_default() / density;
+            let (width, height) = (points("width"), points("height"));
             how["captureBeyondViewport"] = true.into();
-            how["clip"] =
-                json!({"x": 0, "y": 0, "width": all["width"], "height": all["height"], "scale": 1});
+            how["clip"] = json!({"x": 0, "y": 0, "width": width, "height": height, "scale": 1});
         }
         let answer = core.protocol.ask("Page.captureScreenshot", &how).await;
         let answer = answer.map_err(|error| failed(&error))?;

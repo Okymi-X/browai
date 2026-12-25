@@ -46,7 +46,9 @@ struct Shared {
     languages: RefCell<String>,
     /// Chosen when the engine was running already, so that pages have to be told.
     later_languages: RefCell<String>,
-    for_languages: Hooks<dyn Fn()>,
+    is_dark: Cell<bool>,
+    /// To be told when something changes that every page is told.
+    for_wishes: Hooks<dyn Fn()>,
     prevents_tracking: Cell<bool>,
     /// Sites whose media may start by itself with sound.
     playing: RefCell<HashSet<String>>,
@@ -99,7 +101,8 @@ impl WebContext {
             downloads: Hooks::default(),
             languages: RefCell::default(),
             later_languages: RefCell::default(),
-            for_languages: Hooks::default(),
+            is_dark: Cell::default(),
+            for_wishes: Hooks::default(),
             prevents_tracking: Cell::default(),
             playing: RefCell::default(),
             trusted: RefCell::default(),
@@ -207,15 +210,24 @@ impl WebContext {
             self.0.later_languages.replace(languages.clone());
         }
         self.0.languages.replace(languages);
-        self.0.for_languages.all().iter().for_each(|told| told());
+        self.tell_wishes();
     }
 
     pub(super) fn later_languages(&self) -> String {
         self.0.later_languages.borrow().clone()
     }
 
-    pub(super) fn connect_languages(&self, told: impl Fn() + 'static) {
-        self.0.for_languages.add(Rc::new(told));
+    pub(super) fn is_dark(&self) -> bool {
+        self.0.is_dark.get()
+    }
+
+    fn tell_wishes(&self) {
+        self.0.for_wishes.all().iter().for_each(|told| told());
+    }
+
+    /// For the languages and for light and dark.
+    pub(super) fn connect_wishes(&self, told: impl Fn() + 'static) {
+        self.0.for_wishes.add(Rc::new(told));
     }
 
     pub fn allow_tls_certificate_for_host(&self, certificate: &TlsCertificate, host: &str) {
@@ -272,6 +284,9 @@ impl WebsiteDataTypes {
 
 /// Lets pages find a dark or a light screen.
 pub fn show_dark(context: &WebContext, dark: bool) {
+    context.0.is_dark.set(dark);
+    context.tell_wishes();
+    // For what the engine shows of itself. Pages stay dark on a dark desktop whatever this says.
     let scheme = if dark {
         COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK
     } else {

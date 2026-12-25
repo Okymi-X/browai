@@ -11,7 +11,6 @@ mod widgets;
 mod window;
 
 use crate::browser::Browser;
-use crate::engine::web::scale;
 use crate::engine::web::{self, PrintOperation, PrintOperationExt, WebView, WebViewExt};
 use crate::format::PageSize;
 use crate::page::Page;
@@ -364,11 +363,12 @@ impl Shell {
         for frame in &self.frames {
             let page = frame.shows.borrow().upgrade();
             let zoom = page.as_ref().map_or(1.0, |page| page.zoom());
-            // Placed on the pixels of the window, of which one point may take more.
-            let placed = fixed.map(|size| size.placed(zoom * scale(), room, !self.cuts.get()));
+            let points = size::whole_points(room);
+            let placed =
+                fixed.map(|size| size.placed(zoom, points, web::scale(), !self.cuts.get()));
             let (align, width, below) = match placed {
                 Some(placed) => {
-                    let (width, height) = placed.size;
+                    let (width, height) = size::of_page(placed.size);
                     largest = (largest.0.max(width), largest.1.max(height));
                     let below = if is_shown { room.1 - height } else { 0 };
                     (gtk::Align::Center, width, below)
@@ -376,10 +376,7 @@ impl Shell {
                 None => (gtk::Align::Fill, -1, 0),
             };
             if let Some(page) = page {
-                enlarge(
-                    &page.view,
-                    placed.map_or(zoom, |placed| placed.scale / scale()),
-                );
+                enlarge(&page.view, placed.map_or(zoom, |placed| placed.scale));
             }
             frame.cell.set_halign(align);
             frame.cell.set_margin_bottom(below);

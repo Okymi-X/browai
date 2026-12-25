@@ -81,6 +81,13 @@ impl Inside {
     }
 }
 
+/// Lets a page find a dark or a light screen.
+fn shade(protocol: &Protocol, session: &Session, is_dark: bool) {
+    let scheme = if is_dark { "dark" } else { "light" };
+    let what = json!({"features": [{"name": "prefers-color-scheme", "value": scheme}]});
+    drop(protocol.send(session, "Emulation.setEmulatedMedia", &what));
+}
+
 impl Settings {
     pub(super) fn belong_to(&self, view: &WebView) {
         self.0.view.set(Some(view));
@@ -115,10 +122,11 @@ impl Settings {
             .own_agent
             .replace(text(|agent| com!(named.UserAgent(agent))));
         self.forbid_calls(core);
-        let (inside, languages) = (Rc::downgrade(&self.0), context.clone());
+        let (inside, wishes) = (Rc::downgrade(&self.0), context.clone());
         core.protocol.everywhere(move |protocol, session| {
             if let Some(inside) = inside.upgrade() {
-                inside.speak(protocol, session, &languages.later_languages());
+                inside.speak(protocol, session, &wishes.later_languages());
+                shade(protocol, session, wishes.is_dark());
                 inside.quieten(protocol, session);
                 if inside.is_touched.get() {
                     inside.touch(protocol, session);
@@ -126,20 +134,22 @@ impl Settings {
             }
         });
         let inside = Rc::downgrade(&self.0);
-        context.connect_languages(move || {
+        context.connect_wishes(move || {
             if let Some(inside) = inside.upgrade() {
-                Self(inside).speak_everywhere();
+                Self(inside).tell_everywhere();
             }
         });
         Ok(())
     }
 
-    fn speak_everywhere(&self) {
+    /// What the browser wishes of all its pages.
+    fn tell_everywhere(&self) {
         self.with_core(|settings, view, core| {
             if let Some(context) = view.engine_context() {
                 let languages = context.later_languages();
                 for session in core.protocol.sessions() {
                     settings.0.speak(&core.protocol, &session, &languages);
+                    shade(&core.protocol, &session, context.is_dark());
                 }
             }
         });
@@ -156,7 +166,7 @@ impl Settings {
                 .and_then(|all| all.cast::<ICoreWebView2Settings2>())
                 .and_then(|all| com!(all.SetUserAgent(&HSTRING::from(agent))));
             tried(set, "change its name");
-            settings.speak_everywhere();
+            settings.tell_everywhere();
         });
     }
 

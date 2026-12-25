@@ -19,6 +19,18 @@ pub fn points(px: i32) -> f64 {
     f64::from(px) / scale()
 }
 
+/// How many whole points there is room for.
+pub fn whole_points((width, height): (i32, i32)) -> (i32, i32) {
+    (points(width) as i32, points(height) as i32)
+}
+
+/// The pixels of a page that is to count so many points. The engine takes a part of a point
+/// for a whole one, so a pixel more would be a point more.
+pub fn of_page((width, height): (i32, i32)) -> (i32, i32) {
+    let pixels = |points: i32| (f64::from(points) * scale()) as i32;
+    (pixels(width), pixels(height))
+}
+
 /// Where a page begins on a layer that lies over it, in points as places on the page are.
 pub fn corner_on(layer: &impl IsA<gtk::Widget>, view: &WebView) -> Option<(f64, f64)> {
     let (left, top) = view.translate_coordinates(layer, 0, 0)?;

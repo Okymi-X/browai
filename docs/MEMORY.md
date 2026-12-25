@@ -93,6 +93,9 @@
 - 2026-12-25 T-032: WebView2: a failed page is loaded again by Edge itself, a load dies with the process before it, and CapturePreview does nothing while a dialog is open
 - 2026-12-25 T-032: WebView2: children inherit pipes and keep callers waiting; standard handles are made private at the start (ai/pipes/windows.rs)
 - 2026-12-25 T-032: The search card closes when the keyboard leaves the window, so a picture taken by another program never shows it; click and picture belong into one program
+- 2026-12-25 T-032: Popup windows of GTK are always in front on Windows, also of other programs. The glass with the AI's cursor is put right above our own window instead (over.rs, stand_on)
+- 2026-12-25 T-032: WebView2 takes a preferred colour scheme for the profile and pages stay dark on a dark desktop all the same. Every page is told by Emulation.setEmulatedMedia (settings.rs, shade)
+- 2026-12-25 T-032: WebView2 at 125 or 150 %: contentSize is in pixels but clip is in points, and a part of a point counts as a whole one, so devices are placed by Format::placed with the density
 
 ## Commands
 - Build: `cargo build --release`

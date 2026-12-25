@@ -238,7 +238,7 @@ impl Browser {
             .find(|page| page.view == *view)
     }
 
-    fn tab_of(&self, view: &WebView) -> Option<u32> {
+    pub(super) fn tab_of(&self, view: &WebView) -> Option<u32> {
         let tabs = self.tabs.borrow();
         tabs.iter()
             .find_map(|tab| tab.page().filter(|page| page.view == *view).map(|_| tab.id))
@@ -377,6 +377,7 @@ impl Browser {
 
     /// Closes a tab for the person. A page can ask first whether to leave it.
     pub(crate) fn remove_tab(&self, id: u32) {
+        self.answered(id);
         match self.awake_page(id) {
             // `close_view` follows.
             Some(page) => page.close(),
