@@ -13,6 +13,7 @@ mod context;
 mod doing;
 mod download;
 mod failing;
+mod faults;
 mod filter;
 mod finding;
 mod history;

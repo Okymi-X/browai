@@ -1,6 +1,7 @@
 //! The private channel to the scripts of the browser. They run in a world of their own in
 //! every frame, also of other sites, where the page cannot see them.
 
+use super::faults;
 use super::filter::{Fence, Filter};
 use super::protocol::{Protocol, Session};
 use super::settings::UserStyleSheet;
@@ -123,6 +124,7 @@ impl UserContentManager {
                 tell_alone(&line, session, id, alone.get());
             }
         })?;
+        faults::pass_on(protocol)?;
         let known = frames.clone();
         protocol.on(
             "Runtime.executionContextDestroyed",

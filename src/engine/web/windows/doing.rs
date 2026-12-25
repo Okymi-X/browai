@@ -39,12 +39,11 @@ pub async fn run_script(view: &WebView, script: &str) -> Result<Option<String>, 
 }
 
 /// The first line of what went wrong; the rest says where in the engine.
-fn problem_words(problem: &Value) -> String {
-    let thrown = &problem["exception"];
-    let words = thrown["description"].as_str().map(str::to_owned);
-    let words = words.or_else(|| thrown.get("value").map(Value::to_string));
-    let words = words.or_else(|| problem["text"].as_str().map(str::to_owned));
-    let words = words.unwrap_or_default();
+pub fn problem_words(problem: &Value) -> String {
+    let words = problem.get("exception").map_or_else(
+        || problem["text"].as_str().unwrap_or_default().to_owned(),
+        said,
+    );
     words.lines().next().unwrap_or_default().to_owned()
 }
 

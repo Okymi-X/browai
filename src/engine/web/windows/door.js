@@ -23,6 +23,12 @@
   });
   globalThis.webkit = { messageHandlers: { browai: { postMessage } } };
 
+  // The engine keeps the errors of a page from other worlds, so the browser brings them here.
+  // Events made in this world stay in it.
+  globalThis.__browaiFault = (message, filename, lineno, isPromise) => dispatchEvent(isPromise
+    ? new PromiseRejectionEvent('unhandledrejection', { promise: Promise.resolve(), reason: message })
+    : new ErrorEvent('error', { message, filename, lineno }));
+
   let sheet;
   globalThis.__browaiDress = (text) => {
     sheet ??= new CSSStyleSheet();
