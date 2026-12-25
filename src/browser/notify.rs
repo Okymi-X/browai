@@ -10,6 +10,10 @@ const ANSWER_MS: i32 = 3_000;
 /// Shows a message on the desktop. Without a notification service nothing happens; the
 /// window asks for attention as well.
 pub fn show(title: &str, text: &str) {
+    if cfg!(windows) {
+        // Asking for the bus there would start a program for it that nobody listens to.
+        return;
+    }
     let hints = HashMap::from([("desktop-entry", "browai".to_variant())]);
     let message: Variant = (
         "Browai",

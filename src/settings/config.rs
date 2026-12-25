@@ -60,6 +60,13 @@ pub enum Command {
     Version,
 }
 
+/// Names the folder where programs keep their data for the person.
+const DATA: &str = if cfg!(windows) {
+    "LOCALAPPDATA"
+} else {
+    "XDG_DATA_HOME"
+};
+
 /// The folders the defaults are derived from.
 pub struct Places {
     pub home: PathBuf,
@@ -69,8 +76,8 @@ pub struct Places {
 
 impl Places {
     pub fn from_env() -> Result<Self> {
-        let home = PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
-        let data = std::env::var_os("XDG_DATA_HOME")
+        let home = std::env::home_dir().context("your home folder is not known")?;
+        let data = std::env::var_os(DATA)
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
             .unwrap_or_else(|| home.join(".local/share"));

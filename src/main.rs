@@ -1,11 +1,14 @@
 //! Starts the browser. With an MCP client on standard input the AI drives; started by
 //! a person it is an ordinary browser window.
 
+// On Windows a program with a console would open one beside its window.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use anyhow::{Context as _, Result};
+use browai::ai::pipes;
 use browai::ai::server;
 use browai::ai::session::{Job, Session};
 use browai::browser::{Browser, links};
-use browai::devtools::console::Console;
 use browai::engine;
 use browai::format::Format;
 use browai::settings::config::{self, Command, Config, Places};
@@ -14,15 +17,12 @@ use browai::shell::developer::inspector;
 use futures_channel::mpsc;
 use futures_util::StreamExt;
 use gtk::glib;
-use rustix::fs::FileType;
-
-use std::fs::File;
-use std::io::{BufRead, BufReader, Write};
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::thread;
 
 fn main() -> ExitCode {
+    pipes::find_terminal();
     let command =
         Places::from_env().and_then(|places| config::parse(std::env::args_os().skip(1), &places));
     let result = match command {
@@ -49,7 +49,7 @@ fn main() -> ExitCode {
 fn run(config: Config) -> Result<()> {
     engine::prepare(config.hidden);
     inspector::dress();
-    let serving = client_is_connected()?;
+    let serving = pipes::client_is_connected()?;
     if let (false, Some(profile)) = (serving || config.hidden, &config.profile_dir)
         && links::pass_on(profile, config.open.as_deref())
     {
@@ -69,7 +69,7 @@ fn run(config: Config) -> Result<()> {
     if serving {
         browser.attach_ai();
         browser.restore_tabs();
-        serve(&browser, Outputs::separate()?, &main_loop)?;
+        serve(&browser, &main_loop)?;
         let owner = Rc::downgrade(&browser);
         browser.shell.on_close(move || {
             if let Some(browser) = owner.upgrade() {
@@ -108,63 +108,9 @@ fn run(config: Config) -> Result<()> {
     Ok(())
 }
 
-/// A client connects through a pipe or socket. A terminal or /dev/null means a person.
-fn client_is_connected() -> Result<bool> {
-    let kind = FileType::from_raw_mode(rustix::fs::fstat(rustix::stdio::stdin())?.st_mode);
-    Ok(matches!(kind, FileType::Fifo | FileType::Socket))
-}
-
-/// The real outputs, and a pipe that everything printed goes to from now on.
-struct Outputs {
-    client: File,
-    errors: File,
-    printed: File,
-}
-
-impl Outputs {
-    /// Standard output belongs to the client, and the engine prints page messages, so
-    /// file descriptors 1 and 2 have to lead elsewhere before the engine starts.
-    fn separate() -> Result<Self> {
-        let client = rustix::io::fcntl_dupfd_cloexec(rustix::stdio::stdout(), 3)?;
-        let errors = rustix::io::fcntl_dupfd_cloexec(rustix::stdio::stderr(), 3)?;
-        let (printed, writer) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC)?;
-        rustix::stdio::dup2_stdout(&writer)?;
-        rustix::stdio::dup2_stderr(&writer)?;
-        Ok(Self {
-            client: client.into(),
-            errors: errors.into(),
-            printed: printed.into(),
-        })
-    }
-
-    /// Passes page messages on and everything else to the real error output.
-    fn sort(printed: File, mut errors: File, console: &mpsc::UnboundedSender<String>) {
-        for line in BufReader::new(printed).split(b'\n').map_while(Result::ok) {
-            let line = String::from_utf8_lossy(&line).into_owned();
-            let delivered = if Console::is_page_message(&line) {
-                console.unbounded_send(line).is_ok()
-            } else if line.contains(inspector::NOTICE) {
-                true
-            } else {
-                writeln!(errors, "{line}").is_ok()
-            };
-            if !delivered {
-                break;
-            }
-        }
-    }
-}
-
-fn serve(browser: &Rc<Browser>, outputs: Outputs, main_loop: &glib::MainLoop) -> Result<()> {
-    let Outputs {
-        client,
-        errors,
-        printed,
-    } = outputs;
+fn serve(browser: &Rc<Browser>, main_loop: &glib::MainLoop) -> Result<()> {
     let (lines, mut console) = mpsc::unbounded::<String>();
-    thread::Builder::new()
-        .name("console".into())
-        .spawn(move || Outputs::sort(printed, errors, &lines))?;
+    let client = pipes::take(lines)?;
     let context = glib::MainContext::default();
     let owner = browser.clone();
     context.spawn_local(async move {

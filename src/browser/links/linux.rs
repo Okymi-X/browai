@@ -1,9 +1,8 @@
-//! Links of other programs. The window that is already open takes them over the message bus
-//! of the desktop, and the person can make Browai what the desktop opens links with.
+//! Links over the message bus of the desktop.
 
-use super::Browser;
-use crate::settings::policy;
-use anyhow::{Context, Result, bail};
+use super::SCHEMES;
+use crate::browser::Browser;
+use anyhow::{Context, Result};
 use gtk::gio::{self, prelude::*};
 use gtk::glib::{self, Variant, VariantDict, variant::ToVariant};
 use std::path::Path;
@@ -20,7 +19,6 @@ const PATIENCE_MS: i32 = 3000;
 const TOKEN: &str = "activation-token";
 const TOKEN_VARIABLES: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
 const LAUNCHER: &str = "browai.desktop";
-const SCHEMES: [&str; 2] = ["https", "http"];
 
 /// The name on the bus belongs to one profile, as every profile can have a window.
 fn bus_name(profile: &Path) -> Option<String> {
@@ -90,7 +88,7 @@ pub fn receive(browser: &Rc<Browser>) {
                            _: &str,
                            arguments: Variant,
                            call: gio::DBusMethodInvocation| {
-            match owner.upgrade().map(|browser| browser.take(&arguments)) {
+            match owner.upgrade().map(|browser| take(&browser, &arguments)) {
                 Some(Ok(())) => call.return_value(None),
                 _ => call.return_dbus_error("browai.Busy", "this window takes no links"),
             }
@@ -110,33 +108,19 @@ pub fn receive(browser: &Rc<Browser>) {
     );
 }
 
-impl Browser {
-    /// `Open` has the addresses in front of the details, `Activate` only has details.
-    fn take(&self, arguments: &Variant) -> Result<()> {
-        if self.has_ai() {
-            // What the person opens is not the AI's to see.
-            bail!("an AI drives this window");
-        }
-        let count = arguments.n_children();
-        let details = count.checked_sub(1).context("details are missing")?;
-        let token = VariantDict::new(Some(&arguments.child_value(details)));
-        let token = token.lookup::<String>(TOKEN).ok().flatten();
-        if count == 2 {
-            let typed: Vec<String> = arguments
-                .child_value(0)
-                .get()
-                .context("addresses are missing")?;
-            for typed in typed {
-                let address = policy::destination(&typed)?;
-                let empty = self
-                    .current()
-                    .filter(|page| page.address().is_empty() && !page.is_loading());
-                empty.unwrap_or_else(|| self.new_tab()).visit(&address);
-            }
-        }
-        self.shell.come_forward(token.as_deref());
-        Ok(())
-    }
+/// `Open` has the addresses in front of the details, `Activate` only has details.
+fn take(browser: &Browser, arguments: &Variant) -> Result<()> {
+    let count = arguments.n_children();
+    let details = count.checked_sub(1).context("details are missing")?;
+    let token = VariantDict::new(Some(&arguments.child_value(details)));
+    let token = token.lookup::<String>(TOKEN).ok().flatten();
+    let typed: Vec<String> = if count == 2 {
+        let typed = arguments.child_value(0).get();
+        typed.context("addresses are missing")?
+    } else {
+        Vec::new()
+    };
+    browser.take_links(&typed, token.as_deref())
 }
 
 /// How the desktop knows Browai. `None` when it is not installed.
@@ -146,7 +130,7 @@ fn launcher() -> Option<gio::AppInfo> {
 }
 
 /// Whether the desktop opens links here. `None` when it cannot, as Browai is not installed.
-pub(crate) fn is_default() -> Option<bool> {
+pub fn is_default() -> Option<bool> {
     launcher()?;
     let opens = |scheme: &&str| {
         let app = gio::AppInfo::default_for_uri_scheme(scheme);
@@ -155,7 +139,7 @@ pub(crate) fn is_default() -> Option<bool> {
     Some(SCHEMES.iter().all(opens))
 }
 
-pub(crate) fn become_default() -> Result<(), glib::Error> {
+pub fn become_default() -> Result<(), glib::Error> {
     let Some(launcher) = launcher() else {
         return Ok(());
     };
