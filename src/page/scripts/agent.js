@@ -273,6 +273,29 @@
 
   const isFrame = (element) => element.tagName === "IFRAME" || element.tagName === "FRAME";
 
+  // What tells a control from others with the same words: the card or the row it stands in.
+  function cardOf(element, twins) {
+    const isShared = (part) => twins.some((twin) => twin !== element && part.contains(twin));
+    let card = element;
+    while (card.parentElement && card.parentElement !== document.body && !isShared(card.parentElement)) card = card.parentElement;
+    if (card === element) return "";
+    const own = nameOf(element), heading = card.querySelector("h1, h2, h3, h4, h5, h6");
+    const words = [heading?.innerText || "", ...card.innerText.split("\n")].map(short);
+    return words.find((line) => /\p{L}/u.test(line) && !own.includes(line)) || "";
+  }
+
+  function tellTwinsApart(marked) {
+    const groups = Map.groupBy(marked, ([, mark]) => `${mark.role} ${mark.name}`);
+    for (const twins of groups.values()) {
+      if (twins.length < 2) continue;
+      const elements = twins.map(([element]) => element);
+      for (const [element, mark] of twins) {
+        const card = cardOf(element, elements);
+        if (card) mark.state = [`for "${card}"`, mark.state].filter(Boolean).join(", ");
+      }
+    }
+  }
+
   function markAround(element, marked) {
     for (let node = element.parentElement; node; node = node.parentElement) {
       if (marked.has(node)) return marked.get(node);
@@ -350,7 +373,9 @@
         }
         marked.set(element, mark);
       }
-      const all = [...marked.values()].filter((mark) => !mark.isDouble), marks = all.slice(0, limit);
+      for (const [element, mark] of marked) if (mark.isDouble) marked.delete(element);
+      tellTwinsApart(marked);
+      const all = [...marked.values()], marks = all.slice(0, limit);
       const hidden = all.length - marks.length;
       let focus = document.activeElement;
       while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;

@@ -3,12 +3,13 @@
 use futures_channel::oneshot;
 use gtk::glib::{
     self,
-    translate::{ToGlibPtr, from_glib_full},
+    translate::{IntoGlib, ToGlibPtr, from_glib_full},
 };
 use gtk::prelude::WidgetExtManual;
 use javascriptcore::{Context, Value as JsValue};
+use std::ffi::CStr;
 use std::path::Path;
-use webkit2gtk::{AuthenticationRequest, Credential, UserContentManager};
+use webkit2gtk::{AuthenticationRequest, Credential, Settings, UserContentManager};
 use webkit2gtk_sys as ffi;
 
 /// Answers a sign-in request with a user name and password.
@@ -29,6 +30,28 @@ pub fn tell_engine(name: &str, value: &str) {
     // program, before GTK, the engine or any thread of ours could read the environment at
     // the same time.
     unsafe { std::env::set_var(name, value) }
+}
+
+/// Switches on parts of the engine that it has but leaves off. Unknown names do nothing, as
+/// the list differs between its versions. The bindings do not wrap these types.
+pub fn switch_on(settings: &Settings, names: &[&str]) {
+    // SAFETY: the list and its features are valid until the reference received here is
+    // released at the end; identifiers are strings of the features, read before that.
+    unsafe {
+        let list = ffi::webkit_settings_get_all_features();
+        for index in 0..ffi::webkit_feature_list_get_length(list) {
+            let feature = ffi::webkit_feature_list_get(list, index);
+            let name = CStr::from_ptr(ffi::webkit_feature_get_identifier(feature));
+            if names
+                .iter()
+                .any(|wanted| wanted.as_bytes() == name.to_bytes())
+            {
+                let settings = settings.to_glib_none().0;
+                ffi::webkit_settings_set_feature_enabled(settings, feature, true.into_glib());
+            }
+        }
+        ffi::webkit_feature_list_unref(list);
+    }
 }
 
 /// A frame waiting for its next command. The bindings do not wrap this type.

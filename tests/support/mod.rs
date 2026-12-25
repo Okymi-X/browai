@@ -68,6 +68,7 @@ fn respond(mut stream: TcpStream, port: u16) {
         "/touch.html" => ("200 OK", html, page(include_str!("../site/touch.html"))),
         "/faults.html" => ("200 OK", html, page(include_str!("../site/faults.html"))),
         "/second.html" => ("200 OK", html, page(include_str!("../site/second.html"))),
+        "/clip.html" => ("200 OK", html, include_str!("../site/clip.html").into()),
         "/report.bin" => (
             "200 OK",
             "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"../report.bin\"",
@@ -116,7 +117,8 @@ fn respond(mut stream: TcpStream, port: u16) {
              setTimeout(() => document.body.insertAdjacentHTML('beforeend',
              `<a href='/second.html#part'><svg width='40' height='40'></svg></a><button id='open-menu'><svg
              width='40' height='40'></svg></button><div onclick='1'><a href='/late'>Twice</a></div><div
-             style='cursor:pointer'>Card <span role='button'>Inside</span></div>`), 700)</script>"
+             style='cursor:pointer'>Card <span role='button'>Inside</span></div><ul><li>1<h3>Red
+             shoe</h3><button>Buy</button><li>2<h3>Blue hat</h3><button>Buy</button></ul>`), 700)</script>"
                 .into(),
         ),
         "/forever" => {

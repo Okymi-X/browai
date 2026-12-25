@@ -840,6 +840,7 @@ fn settings() -> Settings {
     settings.set_enable_smooth_scrolling(false);
     settings.set_enable_media_stream(true);
     settings.set_javascript_can_access_clipboard(true);
-
+    // Sites use `navigator.storage` without asking first, as every other browser has it.
+    raw::switch_on(&settings, &["StorageAPI", "StorageAPIEstimate"]);
     settings
 }

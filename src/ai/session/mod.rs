@@ -261,13 +261,18 @@ impl Session {
             self.browser.navigate(page, to)?;
             page.answered().await;
         }
+        let to = policy::without_sign_in(to);
         if page.take_missed() {
+            let front = page.address();
+            let place = if policy::host(&front) == policy::host(&policy::destination(&to)?) {
+                String::new()
+            } else {
+                format!(" {front} is still in front.")
+            };
             bail!(
-                "{to} did not open: the page before it loaded itself again at the same moment, or the connection was dropped. {} is still in front. Try once more",
-                page.address()
+                "{to} did not open, twice: the connection was dropped, or the page before it loaded itself again at the same moment.{place} Try again in a moment"
             );
         }
-        let to = policy::without_sign_in(to);
         if page
             .prompt()
             .is_some_and(|prompt| prompt.is_about_leaving())

@@ -138,6 +138,7 @@ fn main() {
         a_site_keeps_its_settings(&fixture).await;
         changes_are_told_with_their_reason(&fixture).await;
         sound_and_video_are_told(&fixture).await;
+        sites_find_what_they_need(&fixture).await;
         watching_shows_the_moments(&fixture).await;
         crashed_pages_come_back(&fixture).await;
         the_page_asked_for_arrives(&fixture).await;
@@ -1210,6 +1211,28 @@ async fn sound_and_video_are_told(fixture: &Fixture) {
     println!("ok sound_and_video_are_told");
 }
 
+/// What sites expect of every browser, and the engine does not give by itself.
+async fn sites_find_what_they_need(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/clip.html").await;
+    let page = fixture.browser.page();
+    let script = "const clip = document.querySelector('video');
+        for (let i = 0; i < 60 && !clip.error && clip.currentTime < 0.4; i++) await new Promise(r => setTimeout(r, 50));
+        return [clip.currentTime > 0, (await navigator.storage.estimate()).quota > 0]";
+    let found = act(&session, json!({"action": "evaluate", "script": script})).await;
+    let found = found.unwrap();
+    assert!(found.contains("[true,true]"), "{found}");
+    let mut capture = page.capture().await.unwrap();
+    let at = (50 * capture.stride() + 100 * 4) as usize;
+    let data = capture.data().unwrap();
+    let (blue, green, red) = (data[at], data[at + 1], data[at + 2]);
+    assert!(
+        red > 200 && green < 60 && blue < 60,
+        "{red} {green} {blue}: the video has no picture"
+    );
+    println!("ok sites_find_what_they_need");
+}
+
 async fn watching_shows_the_moments(fixture: &Fixture) {
     let session = Session::new(fixture.browser.clone());
     fixture.open("/live.html").await;
@@ -1328,6 +1351,8 @@ async fn busy_pages_are_understood(fixture: &Fixture) {
         "link \"Twice\"",
         "button \"Inside\"",
         "clickable \"Card Inside\"",
+        "button \"Buy\" (for \"Red shoe\")",
+        "button \"Buy\" (for \"Blue hat\")",
     ] {
         assert!(busy.contains(named), "{named} in {busy}");
     }
