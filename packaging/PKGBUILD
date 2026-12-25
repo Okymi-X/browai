@@ -12,6 +12,7 @@ optdepends=('gst-plugins-good: common video and sound on websites'
             'gst-libav: H.264 and AAC, the video and sound of most websites'
             'gst-plugins-bad: adaptive video streams, voice and video calls'
             'gst-plugin-dav1d: AV1 video'
+            'hunspell: spelling, together with dictionaries such as hunspell-en_us'
             'geoclue: location for sites you allow it'
             'xdg-desktop-portal: sharing the screen in a call')
 options=('!debug' '!lto')

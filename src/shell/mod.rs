@@ -449,13 +449,20 @@ impl Shell {
         self.window.hide();
     }
 
-    /// Runs when the person closes the window.
+    /// Runs when the person wants to close the window. It stays until `close`.
     pub fn on_close(&self, run: impl Fn() + 'static) {
-        self.window.connect_delete_event(move |window, _| {
+        self.window.connect_delete_event(move |_, _| {
             run();
-            window.hide();
             Propagation::Stop
         });
+    }
+
+    /// Another program sent the person here. Its token is the desktop's leave to come forward.
+    pub(crate) fn come_forward(&self, token: Option<&str>) {
+        if let Some(token) = token {
+            self.window.set_startup_id(token);
+        }
+        self.window.present();
     }
 
     pub(crate) fn connect(&self, browser: &Rc<Browser>) {

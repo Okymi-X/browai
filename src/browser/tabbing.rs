@@ -207,7 +207,9 @@ impl Browser {
     }
 
     pub(crate) fn close_view(&self, view: &WebView) {
-        if let Some(id) = self.tab_of(view) {
+        if let Some(id) = self.tab_of(view)
+            && !self.agrees(id)
+        {
             self.tell(self.close_tab(id));
         }
     }

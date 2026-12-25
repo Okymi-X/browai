@@ -3,7 +3,9 @@
 mod configuring;
 mod developing;
 pub mod downloads;
+mod leaving;
 pub mod library;
+pub mod links;
 pub(crate) mod notify;
 mod preferring;
 mod tabbing;
@@ -28,6 +30,7 @@ use downloads::Downloads;
 use gtk::gdk::ModifierType;
 use gtk::glib;
 use gtk::prelude::*;
+use leaving::Leaving;
 use library::{Library, SavedTab};
 use std::cell::{Cell, RefCell};
 use std::fs::File;
@@ -82,6 +85,9 @@ pub struct Browser {
     driven_since: Cell<u64>,
     /// The person closed the window and the AI does not know it yet.
     closed: Cell<bool>,
+    leaving: RefCell<Option<Leaving>>,
+    /// Dictionaries were looked for. The AI does not need them.
+    can_spell: Cell<bool>,
     /// Held while this browser uses the profile.
     _profile: Option<File>,
     /// Certificates that were refused.
@@ -141,6 +147,8 @@ impl Browser {
             ai: Cell::default(),
             driven_since: Cell::default(),
             closed: Cell::default(),
+            leaving: RefCell::default(),
+            can_spell: Cell::default(),
             doubts: Doubts::default(),
             _profile: profile,
             notices: RefCell::new(notices),
@@ -176,6 +184,7 @@ impl Browser {
             // Nobody inherits a button that is held down. A page that is gone needs no release.
             let _ = hand::let_go(&page, ModifierType::empty());
         }
+        self.check_spelling();
         self.set_status(status);
     }
 
@@ -354,6 +363,7 @@ impl Browser {
         page.next_prompt();
         if prompt.is_about_leaving() && !answer.accept {
             page.stay();
+            self.stay_open();
         }
         if let (
             Prompt::Certificate {

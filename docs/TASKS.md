@@ -248,12 +248,12 @@
 - Allow: risky src/engine/raw.rs - the bindings do not wrap the engine's features; the two blocks state their safety argument
 
 ## T-030 What an ordinary browser has
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-030-ordinary-browser
 - Depends: T-029
 - Acceptance: Browai can be the default browser and a link from another program opens in the window that is already there; spelling is checked while the person writes; closing the window asks when a page holds unsaved text; a swipe on a touch device scrolls the page
-- Verification: pending
+- Verification: cargo test (new: closing the window asks, names of dictionaries; swipes came with T-029), clippy with -D warnings; seen in a window on a virtual screen: a link handed over in 40 ms, `file:` refused, made default by the button, mistakes marked with suggestions, Stay and closing twice
 
 ## T-031 Saved sign-ins and passkeys
 - Status: todo

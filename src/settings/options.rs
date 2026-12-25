@@ -152,6 +152,8 @@ pub struct Preferences {
     /// Nothing set follows the desktop.
     pub dark: Option<bool>,
     pub tracking_protection: Option<bool>,
+    /// Nothing set checks the spelling of what the person writes.
+    pub spelling: Option<bool>,
     pub awake_tabs: Option<usize>,
     pub fast_cursor: bool,
     pub compact: bool,

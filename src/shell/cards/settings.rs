@@ -1,12 +1,12 @@
 //! The settings of the person: a sheet over the window with one section at a time. The AI
 //! has its own tool for what it may set and cannot open this.
 
-use crate::browser::Browser;
+use crate::browser::{Browser, links};
 use crate::engine;
 use crate::settings::options::{ADS, Autoplay, DeveloperBar, PageOptions, Permission, Scope};
 use crate::shell::widgets::fields::{
-    below, careful, chips, choice, close_button, explanation, field, fill, fit, fold, group,
-    in_order, stepper, switch,
+    below, careful, chips, choice, close_button, done_once, explanation, field, fill, fit, fold,
+    group, in_order, stepper, switch,
 };
 use crate::shell::widgets::{host, keep_keyboard, row};
 use gtk::gdk::EventMask;
@@ -46,7 +46,7 @@ const SECTIONS: [(&str, Section); 6] = [
     ("All sites", |panel, browser| {
         panel.pages(browser, Scope::Always)
     }),
-    ("Look", |_, browser| look(browser)),
+    ("Browser", |_, browser| program(browser)),
     ("Privacy", |_, browser| privacy(browser)),
     ("AI", |_, browser| ai(browser)),
     ("Developer", |panel, browser| panel.developer(browser)),
@@ -521,7 +521,8 @@ fn on<T: 'static>(browser: &Browser, act: fn(&Browser, T)) -> impl Fn(T) + 'stat
     }
 }
 
-fn look(browser: &Browser) -> Vec<gtk::Widget> {
+/// The window itself and its place on the desktop.
+fn program(browser: &Browser) -> Vec<gtk::Widget> {
     let group = group();
     let looks = [None, Some(false), Some(true)];
     let start = looks
@@ -542,7 +543,36 @@ fn look(browser: &Browser) -> Vec<gtk::Widget> {
         "It comes back while the pointer is at the left edge. Narrow windows always hide it.",
         &compact,
     ));
-    vec![group.upcast()]
+    vec![group.upcast(), at_home(browser).upcast()]
+}
+
+fn at_home(browser: &Browser) -> gtk::Box {
+    let group = group();
+    if let Some(is_default) = links::is_default() {
+        let opens = on(browser, |browser, _: bool| {
+            if let Err(error) = links::become_default() {
+                browser.set_status(&format!("the desktop refused: {error}"));
+            }
+        });
+        let links = done_once("Use Browai", "In use", is_default, move || opens(true));
+        group.add(&field(
+            "Default browser",
+            "Links in other programs open here.",
+            &links,
+        ));
+    }
+    let known = browser.spelling();
+    let spelling = switch(
+        known.unwrap_or_default(),
+        on(browser, Browser::prefer_spelling),
+    );
+    spelling.set_sensitive(known.is_some());
+    let hint = match known {
+        Some(_) => "Marks mistakes while you write. The AI's pictures stay without the marks.",
+        None => "No dictionary for your languages is installed, such as hunspell-en_us.",
+    };
+    group.add(&field("Check spelling", hint, &spelling));
+    group
 }
 
 fn privacy(browser: &Browser) -> Vec<gtk::Widget> {

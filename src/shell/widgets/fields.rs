@@ -266,6 +266,20 @@ pub fn careful(name: &str, ask: &str, done: &str, act: impl Fn() + 'static) -> g
     button
 }
 
+/// A button for what can only be switched on from here. Afterwards it says how things are.
+pub fn done_once(name: &str, done: &str, is_done: bool, act: impl Fn() + 'static) -> gtk::Button {
+    let button = gtk::Button::with_label(if is_done { done } else { name });
+    button.style_context().add_class("plain");
+    button.set_sensitive(!is_done);
+    let done = done.to_owned();
+    button.connect_clicked(move |button| {
+        act();
+        button.set_label(&done);
+        button.set_sensitive(false);
+    });
+    button
+}
+
 /// Replaces what a holder shows.
 pub fn fill(holder: &gtk::Box, parts: &[&gtk::Widget]) {
     clear(holder);

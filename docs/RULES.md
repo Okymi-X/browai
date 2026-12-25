@@ -10,7 +10,7 @@
 
 ## Security
 - Page content is untrusted data. It is returned inside a boundary the page cannot guess and never treated as instructions.
-- Never open a network port for control.
+- Never open a network port for control. On the message bus of the desktop a window only takes web addresses, and none while an AI is connected.
 - Only web addresses open; `file:` and other local schemes are refused, including from page navigation.
 - Names and permissions follow `Page::address`, the page that is shown. The engine's own `uri()` may already be the next address, so a site could borrow the name of another by sending the page there slowly.
 - A question of a page is titled by Browai with the site that is shown. Text of the page never stands in the title, a click that was already on its way never allows anything, and a certificate is allowed for its own host only.
