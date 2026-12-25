@@ -179,6 +179,9 @@ impl Session {
         let started = timeline::now();
         let _step = self.browser.begin_step();
         page.cursor.does(&telling::doing(&action));
+        if telling::only_reads(&action) {
+            page.cursor.read();
+        }
         let told = telling::done(&action);
         let done = self.dispatch(&page, action).await;
         page.cursor.rest();
@@ -186,6 +189,7 @@ impl Session {
             Ok(Done::Told(_)) => self.browser.activity.did(&told),
             Ok(Done::Acted(what, _)) => self.browser.activity.did(&telling::plainly(what)),
             Err(error) => {
+                page.cursor.fail();
                 let why = devtools::shorten(&error.to_string(), PROBLEM);
                 self.browser.activity.failed(&why);
             }

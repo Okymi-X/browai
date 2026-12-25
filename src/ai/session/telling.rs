@@ -53,6 +53,19 @@ pub fn done(action: &Action) -> String {
     }
 }
 
+/// Whether the AI looks at the page for this and leaves it as it is.
+pub fn only_reads(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::Look(_)
+            | Action::Read(_)
+            | Action::Watch(_)
+            | Action::Find(_)
+            | Action::Inspect(_)
+            | Action::Wait(_)
+    )
+}
+
 /// While it happens, and afterwards. Actions that change the page tell the second themselves.
 type Words = (&'static str, &'static str);
 

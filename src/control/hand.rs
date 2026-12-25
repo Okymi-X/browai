@@ -3,6 +3,7 @@
 
 use crate::control::input::{self, Button, Finger};
 use crate::page::Page;
+use crate::shell::driving::life::bow;
 use anyhow::{Result, bail};
 use gtk::gdk::ModifierType;
 use gtk::glib;
@@ -47,7 +48,10 @@ pub async fn travel(
         let done = eased(f64::from(step) / f64::from(steps));
         let along = |from: f64, to: f64| from + (to - from) * done;
         let place = (along(from.0, to.0), along(from.1, to.1));
-        go(page, place, modifiers)?;
+        // What is dragged stays on the straight way, and so does its cursor.
+        let is_free = page.held.get().is_none() && page.cursor.is_followed();
+        let aside = is_free.then(|| bow(from, to, done));
+        go(page, place, aside.unwrap_or_default(), modifiers)?;
         glib::timeout_future(FRAME).await;
     }
     Ok(())
@@ -66,7 +70,8 @@ fn pace(page: &Page, from: (f64, f64), to: (f64, f64)) -> Duration {
     Duration::from_secs_f64((SHORTEST + distance * PER_PIXEL).min(LONGEST))
 }
 
-fn go(page: &Page, place: (f64, f64), modifiers: ModifierType) -> Result<()> {
+/// Takes the mouse to a place, and the cursor the person sees `aside` of it.
+fn go(page: &Page, place: (f64, f64), aside: (f64, f64), modifiers: ModifierType) -> Result<()> {
     match page.held.get() {
         Some(button) if is_finger(page, button) => {
             input::touch(&page.view, place, Finger::Moves)?;
@@ -79,7 +84,8 @@ fn go(page: &Page, place: (f64, f64), modifiers: ModifierType) -> Result<()> {
         }
     }
     page.pointer.set(Some(place));
-    page.cursor.point(&page.view, place);
+    let shown = (place.0 + aside.0, place.1 + aside.1);
+    page.cursor.point(&page.view, shown);
     Ok(())
 }
 

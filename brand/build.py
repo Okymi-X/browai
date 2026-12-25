@@ -79,12 +79,17 @@ def main():
         HERE / "app-icon.ico",
     )
 
-    # The cursor of the AI: its tip is the upper left corner of the body.
-    edge = re.sub('fill="[^"]+"', "", "\n".join(mark.splitlines()[:3]))
-    edge = group(edge, 24, 24, 1, ' fill="#fff" stroke="#fff" stroke-width="44" stroke-linejoin="round"')
+    # The cursor of the AI is alive, so its parts are apart, side by side in one picture:
+    # white edges of antenna and body, antenna, body with face, eyes, mouth.
+    stem, body, ball, face, *eyes, mouth = mark.splitlines()
+    edges = [re.sub('fill="[^"]+"', "", part) for part in (stem + ball, body)]
+    white = ' fill="#fff" stroke="#fff" stroke-width="44" stroke-linejoin="round"'
+    parts = [(edge, white) for edge in edges]
+    parts += [(part, "") for part in (stem + ball, body + face, "".join(eyes), mouth)]
+    places = [group(part, 24 + 472.5 * place, 24, 1, extra) for place, (part, extra) in enumerate(parts)]
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "cursor.svg"
-        source.write_text(picture(458, 567, edge + "\n" + group(mark, 24, 24, 1)))
+        source.write_text(picture(472.5 * len(parts), 567, "\n".join(places)))
         render(source, HERE / "cursor.png", 144)
 
 

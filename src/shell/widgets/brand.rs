@@ -1,7 +1,7 @@
 //! The logo in the window. The files come from `brand/build.py`.
 
 use crate::shell::is_dark;
-use gtk::cairo::{Context, Surface};
+use gtk::cairo::Surface;
 use gtk::gdk::prelude::*;
 use gtk::gdk_pixbuf::{InterpType, Pixbuf};
 use gtk::prelude::*;
@@ -12,8 +12,6 @@ const CURSOR: &[u8] = include_bytes!("../../../brand/cursor.png");
 const FAVICON: &[u8] = include_bytes!("../../../brand/favicon.png");
 const LOGO: &[u8] = include_bytes!("../../../brand/logo.png");
 const LOGO_ON_DARK: &[u8] = include_bytes!("../../../brand/logo-dark.png");
-/// Where the tip is in the picture of the cursor, as parts of its height.
-const TIP: (f64, f64) = (0.065, 0.203);
 /// Pictures have twice the pixels they are shown with, to be sharp on every screen.
 const DENSITY: i32 = 2;
 
@@ -21,28 +19,9 @@ fn picture(file: &'static [u8]) -> Pixbuf {
     Pixbuf::from_read(file).expect("the pictures in the program are valid")
 }
 
-/// The mark of the logo, which is a pointer, with its tip at one point.
-pub struct Pointer(Pixbuf);
-
-impl Pointer {
-    pub fn new() -> Self {
-        Self(picture(CURSOR))
-    }
-
-    pub fn draw(
-        &self,
-        cr: &Context,
-        (x, y): (f64, f64),
-        height: f64,
-    ) -> Result<(), gtk::cairo::Error> {
-        let scale = height / f64::from(self.0.height());
-        cr.save()?;
-        cr.translate(x - TIP.0 * height, y - TIP.1 * height);
-        cr.scale(scale, scale);
-        cr.set_source_pixbuf(&self.0, 0.0, 0.0);
-        cr.paint()?;
-        cr.restore()
-    }
+/// The parts of the cursor, side by side.
+pub fn cursor() -> Option<Surface> {
+    picture(CURSOR).create_surface(1, None::<&gtk::gdk::Window>)
 }
 
 fn dense(picture: &Pixbuf) -> Option<Surface> {

@@ -18,6 +18,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
+/// Where the cursor looks while it types.
+const AT_ITS_TIP: (f64, f64) = (-0.9, -0.7);
 /// Between two steps of the wheel.
 const NOTCH: Duration = Duration::from_millis(16);
 const PRESS: Duration = Duration::from_millis(35);
@@ -224,7 +226,9 @@ pub async fn scroll(
     hand::glide(page, point, ModifierType::empty()).await?;
     let notch = web::notch_length(height);
     let steps = (dx.abs().max(dy.abs()) / notch).ceil().clamp(1.0, 60.0);
+    let toward = |by: f64| if by == 0.0 { 0.0 } else { by.signum() };
     for _ in 0..steps as u32 {
+        page.cursor.work((toward(dx), toward(dy)));
         input::wheel(&page.view, point, (dx / notch / steps, dy / notch / steps))?;
         glib::timeout_future(NOTCH).await;
     }
@@ -320,6 +324,7 @@ async fn has_focus(page: &Page) -> Result<bool> {
 
 async fn stroke(page: &Page, state: ModifierType, key: Key, hold: Duration) -> Result<()> {
     input::key(&page.view, key, true, state)?;
+    page.cursor.work(AT_ITS_TIP);
     glib::timeout_future(hold).await;
     input::key(&page.view, key, false, state)
 }
