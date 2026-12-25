@@ -177,7 +177,7 @@
 - Verification: cargo test: 43 unit, 3 end-to-end and all page tests pass, hidden and with BROWAI_TEST_WINDOW=1; clippy without warnings; every part used with real mouse and keyboard input in light and dark from 420x360 to 1100x720: sidebar, menus, help texts, address palette, search, all settings, bars, step list, requests, inspector, page check, empty tab, split view, tablet and phone format
 
 ## T-022 The address names the page that is shown
-- Status: todo
+- Status: doing
 - Type: fix
 - Branch: fix/T-022-shown-address
 - Depends: T-021
