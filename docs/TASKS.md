@@ -248,7 +248,7 @@
 - Allow: risky src/engine/raw.rs - the bindings do not wrap the engine's features; the two blocks state their safety argument
 
 ## T-030 What an ordinary browser has
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-030-ordinary-browser
 - Depends: T-029
