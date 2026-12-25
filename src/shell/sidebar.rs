@@ -241,7 +241,7 @@ impl Sidebar {
     fn show_address(&self, browser: &Browser, person: bool) {
         let address = browser
             .current()
-            .map(|page| page.address())
+            .map(|page| page.place())
             .unwrap_or_default();
         let is_page = address.starts_with("http");
         let shown = if is_page {

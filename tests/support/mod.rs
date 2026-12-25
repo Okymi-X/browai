@@ -34,6 +34,7 @@ fn respond(mut stream: TcpStream, port: u16) {
         .find(|line| line.to_lowercase().starts_with("accept-language:"));
     let html = "Content-Type: text/html";
     let page = |text: &str| text.replace("{{PORT}}", &port.to_string());
+    let late = format!("Location: http://localhost:{port}/late");
     let (status, header, body) = match target.split('?').next().unwrap_or("/") {
         "/" => ("200 OK", html, page(include_str!("../site/index.html"))),
         "/frame.html" => ("200 OK", html, page(include_str!("../site/frame.html"))),
@@ -51,6 +52,14 @@ fn respond(mut stream: TcpStream, port: u16) {
         "/slow" => {
             std::thread::sleep(Duration::from_millis(700));
             ("200 OK", "Content-Type: text/plain", "slow answer".into())
+        }
+        // Sends to another host, which takes its time.
+        "/hop" => ("302 Found", late.as_str(), String::new()),
+        "/late" => {
+            std::thread::sleep(Duration::from_millis(1500));
+            let page =
+                "<title>Late</title><script>document.title += ' and alive'</script>here at last";
+            ("200 OK", html, page.into())
         }
         "/language" => ("200 OK", html, language.cloned().unwrap_or_default()),
         // Asked for as a proxy.

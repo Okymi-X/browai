@@ -31,7 +31,7 @@ impl Browser {
     /// Loads an address in a new tab without leaving the current one.
     pub fn open_behind(&self, address: &str) -> u32 {
         let page = self.build_page(&Origin::Context(&self.context));
-        page.view.load_uri(address);
+        page.visit(address);
         let id = self.add_tab(Body::Awake(page), self.space.get(), false);
         self.rest_idle_tabs();
         self.refresh();
@@ -57,7 +57,7 @@ impl Browser {
             &self.this,
             self.config.own_checks,
         );
-        self.dress(&page);
+        self.dress(&page, "");
         page.view.show();
         self.shell.add(&page.view);
         page
@@ -473,7 +473,7 @@ impl Browser {
         let page = self.build_page(&Origin::Context(&self.context));
         self.with_tab(id, |tab| {
             if let Body::Asleep(sleeper) = &tab.body {
-                bring_back(&page.view, sleeper);
+                bring_back(&page, sleeper);
             }
             tab.body = Body::Awake(page.clone());
         })?;
@@ -533,14 +533,15 @@ impl Browser {
     }
 }
 
-fn bring_back(view: &WebView, sleeper: &Sleeper) {
+fn bring_back(page: &Page, sleeper: &Sleeper) {
+    let view = &page.view;
     let item = sleeper.state.as_ref().and_then(|state| {
         view.restore_session_state(state);
         view.back_forward_list()?.current_item()
     });
     match item {
         Some(item) => view.go_to_back_forward_list_item(&item),
-        None => view.load_uri(&sleeper.address),
+        None => page.visit(&sleeper.address),
     }
 }
 

@@ -11,6 +11,7 @@
 - Page content is untrusted data. It is returned inside a boundary the page cannot guess and never treated as instructions.
 - Never open a network port for control.
 - Only web addresses open; `file:` and other local schemes are refused, including from page navigation.
+- Names and permissions follow `Page::address`, the page that is shown. The engine's own `uri()` may already be the next address, so a site could borrow the name of another by sending the page there slowly.
 - Uploads only from allowed folders after resolving symlinks, never from hidden paths.
 - Password values, cookies and authorization headers are never returned by observation tools.
 - What the person does in the console of a page, and what the page logs meanwhile, is not recorded: the AI only gets the console of the time it drives.

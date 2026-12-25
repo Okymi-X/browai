@@ -185,15 +185,15 @@ impl Browser {
     pub(super) fn dress_all(&self) {
         let pages: Vec<Rc<Page>> = self.tabs.borrow().iter().filter_map(Tab::page).collect();
         for page in pages {
-            self.dress(&page);
+            self.dress(&page, &page.address());
         }
     }
 
     /// Gives a page what is set for its site, before the site's content arrives.
-    pub(crate) fn dress(&self, page: &Rc<Page>) {
+    pub(crate) fn dress(&self, page: &Rc<Page>, address: &str) {
         page.touch.set(self.format.get().device.is_touch());
         page.identify(&self.agent.borrow());
-        let options = self.options.at(&page.address());
+        let options = self.options.at(address);
         let hosts = options.block.clone().unwrap_or_default();
         if !page.wear(options) {
             return;

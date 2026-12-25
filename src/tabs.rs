@@ -65,7 +65,7 @@ impl From<&Page> for Sleeper {
     fn from(page: &Page) -> Self {
         Self {
             title: page.title(),
-            address: page.address(),
+            address: page.place(),
             icon: page.view.favicon(),
             state: page.view.session_state(),
         }
@@ -109,7 +109,7 @@ impl Tab {
         let page = self.page();
         let view = page.as_ref().map(|page| &page.view);
         let (title, address, icon) = match &self.body {
-            Body::Awake(page) => (page.title(), page.address(), page.view.favicon()),
+            Body::Awake(page) => (page.title(), page.place(), page.view.favicon()),
             Body::Asleep(rest) => (rest.title.clone(), rest.address.clone(), rest.icon.clone()),
         };
         TabInfo {

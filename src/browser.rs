@@ -321,7 +321,7 @@ impl Browser {
             "reload" => page.view.reload(),
             "hard_reload" => page.view.reload_bypass_cache(),
             "stop" => page.view.stop_loading(),
-            address => page.view.load_uri(&policy::destination(address)?),
+            address => page.visit(&policy::destination(address)?),
         }
         Ok(())
     }
@@ -345,7 +345,7 @@ impl Browser {
         {
             self.context
                 .allow_tls_certificate_for_host(certificate, host);
-            page.view.load_uri(address);
+            page.visit(address);
         }
         Ok(())
     }
