@@ -105,10 +105,10 @@ impl Page {
         config: &Config,
     ) -> Rc<Self> {
         let builder = WebView::builder().settings(&web::new_settings());
-        let (view, frames) = match origin {
+        let (view, frames) = match *origin {
             Origin::Context(context) => {
                 let (manager, frames) = Frames::install(config.profile_dir.is_some());
-                let builder = builder.web_context(*context).user_content_manager(&manager);
+                let builder = builder.web_context(context).user_content_manager(&manager);
                 (builder.build(), frames)
             }
             // The engine keeps using the opener's script channel for such a page.
