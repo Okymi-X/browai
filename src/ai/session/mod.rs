@@ -1,10 +1,11 @@
 //! The one way actions reach the browser: checks who is in control, runs the action,
 //! waits for the page to settle and reports what the page looks like afterwards.
 
+mod aiming;
 mod handing;
 mod telling;
 
-use crate::ai::actions::{self as a, Action, MouseButton, Place, Shelf, Show, TabAction};
+use crate::ai::actions::{self as a, Action, MouseButton, Shelf, Show, TabAction};
 use crate::ai::observe::{self, Reply};
 use crate::browser::Browser;
 use crate::control::human;
@@ -15,10 +16,10 @@ use crate::page::prompt::{Answer, Prompt};
 
 use crate::devtools;
 use crate::settings::policy;
-use crate::sight::perceive;
+use crate::sight::perceive::{self, Seeking};
 use crate::sight::timeline;
 use crate::sight::watch;
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, bail};
 use futures_channel::oneshot;
 use futures_util::future::{Either, select};
 use gtk::gdk::ModifierType;
@@ -265,7 +266,7 @@ impl Session {
             Action::Read(read) => self.read(page, read.offset).await,
             Action::Find(find) => self.find(page, &find.text).await,
             Action::Type(typing) => {
-                let into = optional(typing.place)?;
+                let into = self.optional(page, typing.place, Seeking::Field).await?;
                 let show = typing.show;
                 let typing = Typing {
                     text: typing.text,
@@ -282,10 +283,15 @@ impl Session {
                 }
                 acted(format!("pressed {}", press.keys), press.show)
             }
-            Action::Select(choice) => acted(
-                control::choose(browser, page, choice.number, &choice.options).await?,
-                choice.show,
-            ),
+            Action::Select(choice) => {
+                let At::Ref(number) = self.at(page, choice.place, Seeking::List).await? else {
+                    bail!("say which list by its name or ref");
+                };
+                acted(
+                    control::choose(browser, page, number, &choice.options).await?,
+                    choice.show,
+                )
+            }
             other => self.dispatch_pointer(page, other).await,
         }
     }
@@ -330,22 +336,28 @@ impl Session {
         let acted = |what: String, show| Ok(Done::Acted(what, show));
         match action {
             Action::Click(click) => {
-                let what = control::click(browser, page, at(click.place)?, how(&click)?).await?;
+                let how = how(&click)?;
+                let at = self.at(page, click.place, Seeking::Anything).await?;
+                let what = control::click(browser, page, at, how).await?;
                 acted(what, click.show)
             }
-            Action::Hover(hover) => acted(
-                control::hover(browser, page, at(hover.place)?).await?,
-                hover.show,
-            ),
+            Action::Hover(hover) => {
+                let at = self.at(page, hover.place, Seeking::Anything).await?;
+                acted(control::hover(browser, page, at).await?, hover.show)
+            }
             Action::Drag(drag) => {
-                let path = drag.path.into_iter().map(at).collect::<Result<Vec<_>>>()?;
+                let mut path = Vec::with_capacity(drag.path.len());
+                for place in drag.path {
+                    path.push(self.at(page, place, Seeking::Anything).await?);
+                }
                 acted(control::drag(browser, page, &path).await?, drag.show)
             }
             Action::Mouse(mouse) => {
                 let time = mouse
                     .seconds
                     .map(|s| Duration::from_secs_f64(s.clamp(0.0, 10.0)));
-                let (at, button) = (optional(mouse.place)?, which(mouse.button));
+                let at = self.optional(page, mouse.place, Seeking::Anything).await?;
+                let button = which(mouse.button);
                 acted(
                     control::mouse(browser, page, mouse.act, at, button, time).await?,
                     mouse.show,
@@ -358,10 +370,8 @@ impl Session {
                     page.size().1 * 0.85
                 });
                 let by = (scroll.right.unwrap_or(0.0), down);
-                acted(
-                    control::scroll(browser, page, optional(scroll.place)?, by).await?,
-                    scroll.show,
-                )
+                let at = self.optional(page, scroll.place, Seeking::Anything).await?;
+                acted(control::scroll(browser, page, at, by).await?, scroll.show)
             }
             other => self.dispatch_browser(page, other).await,
         }
@@ -646,19 +656,6 @@ impl Session {
         };
         Ok(Done::Acted(what, wait.show))
     }
-}
-
-fn optional(place: Place) -> Result<Option<At>> {
-    match (place.number, place.x, place.y) {
-        (Some(number), None, None) => Ok(Some(At::Ref(number))),
-        (None, Some(x), Some(y)) => Ok(Some(At::Image(x, y))),
-        (None, None, None) => Ok(None),
-        _ => bail!("give either ref, or both x and y"),
-    }
-}
-
-fn at(place: Place) -> Result<At> {
-    optional(place)?.ok_or_else(|| anyhow!("say where: ref, or x and y"))
 }
 
 fn which(button: MouseButton) -> Button {

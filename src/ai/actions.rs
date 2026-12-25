@@ -19,9 +19,12 @@ pub enum Show {
     Brief,
 }
 
-#[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct Place {
-    /// Number of an element from the last look, read or find. Preferred: it is scrolled into view when needed.
+    /// The words on it or its label, such as "Send". No look is needed before; it may still be about to appear.
+    #[serde(alias = "text")]
+    pub name: Option<String>,
+    /// Number of an element from the last look, read or find. It is scrolled into view when needed.
     #[serde(rename = "ref")]
     pub number: Option<u32>,
     /// Horizontal pixel in the latest image, for anything without a number. Use together with y.
@@ -180,9 +183,8 @@ pub struct Press {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct Select {
-    /// Number of the select element.
-    #[serde(rename = "ref")]
-    pub number: u32,
+    #[serde(flatten)]
+    pub place: Place,
     /// Labels or values to choose.
     pub options: Vec<String>,
     #[serde(default)]

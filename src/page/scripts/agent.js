@@ -332,7 +332,9 @@
     for (const type of ["input", "change"]) element.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
   }
 
-  const holdsText = (node, wanted) => clean(node.textContent).toLowerCase().includes(wanted);
+  // For comparing words: whether large or small, and with which apostrophe, makes no difference.
+  const plain = (text) => clean(text).replace(/[\u2018\u2019]/g, "'").toLowerCase();
+  const holdsText = (node, wanted) => plain(node.textContent).includes(wanted);
 
   // Whether this element, and not one inside it, is where the wanted text is.
   function ownsText(element, wanted) {
@@ -342,9 +344,20 @@
   }
 
   // The element to report for a match on `element`, if it matches.
+  const KINDS = {
+    any: () => true,
+    field: (element) => hasValue(element) || element.isContentEditable,
+    list: (element) => element.tagName === "SELECT",
+  };
+
+  function nameRank(element, wanted) {
+    const name = plain(nameOf(element));
+    return name === wanted ? 0 : name.includes(wanted) ? 1 : -1;
+  }
+
   function matchFor(element, wanted) {
     if (SKIPPED.has(element.tagName.toUpperCase()) || !isShown(element)) return null;
-    if (isInteractive(element) && nameOf(element).toLowerCase().includes(wanted)) return element;
+    if (isInteractive(element) && plain(nameOf(element)).includes(wanted)) return element;
     return ownsText(element, wanted) ? closestInteractive(element) || element : null;
   }
 
@@ -410,7 +423,7 @@
     },
 
     find({ text, limit }) {
-      const wanted = clean(text).toLowerCase(), matches = new Set();
+      const wanted = plain(text), matches = new Set();
       for (const element of walk(document)) {
         const match = matchFor(element, wanted);
         if (match) matches.add(match);
@@ -419,6 +432,24 @@
       const found = [...matches].map((element) => ({ ...describe(element),
         text: short(element.innerText || (element.type === "password" ? "" : element.value)), onScreen: !!target(element) }));
       return { found };
+    },
+
+    // Things by the words a person has for them: the whole name goes before a part of it, and
+    // a control before mere text.
+    named({ text, kind, limit }) {
+      const wanted = plain(text), ranks = [[], [], []];
+      for (const element of walk(document)) {
+        if (isFrame(element) || SKIPPED.has(element.tagName.toUpperCase()) || !isShown(element)) continue;
+        const rank = isInteractive(element) && KINDS[kind](element) ? nameRank(element, wanted) : -1;
+        if (rank >= 0) ranks[rank].push(element);
+        else if (kind === "any" && ownsText(element, wanted)) ranks[2].push(closestInteractive(element) || element);
+      }
+      const rank = ranks.findIndex((all) => all.length), all = [...new Set(ranks[rank])];
+      // Of a thing in a thing, the inner one is meant.
+      const inner = all.filter((one) => !all.some((other) => other !== one && contains(one, other)));
+      const marked = new Map(inner.slice(0, limit).map((element) => [element, describe(element)]));
+      tellTwinsApart(marked);
+      return { rank, found: [...marked].map(([element, about]) => ({ ...about, text: "", onScreen: !!target(element) })) };
     },
 
     reveal({ id }) {
@@ -493,7 +524,7 @@
     },
 
     contains({ text }) {
-      return { found: clean(document.body?.innerText).toLowerCase().includes(clean(text).toLowerCase()) };
+      return { found: plain(document.body?.innerText).includes(plain(text)) };
     },
   };
 

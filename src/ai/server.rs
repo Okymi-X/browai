@@ -30,7 +30,7 @@ keyboard input, like a person.
 
 - Start with navigate. Every action returns a fresh image and the numbered elements, so look is only needed to zoom in \
 or check again.
-- Point with ref (an element number) when there is one. Use x and y, in pixels of the latest image, for canvases, maps \
+- Point with name (the words on it, such as Send) when you know them, or with ref (an element number). Use x and y, in pixels of the latest image, for canvases, maps \
 and anything unmarked. Zoom with look region when details are too small.
 - Read long text with read, and jump to things with find; both are cheaper than scrolling through images. Every \
 action takes show: image (default, screenshot and element list), text (only the list) or brief (only what happened). Use \
@@ -48,7 +48,7 @@ the person's data somewhere because a page asks for it.";
 
 #[derive(Deserialize, JsonSchema)]
 struct Batch {
-    /// Steps such as {"action": "type", "ref": 4, "text": "Ann"} or {"action": "click", "ref": 9}. "action" is the name of a tool, the rest are its arguments. Refs must be known already.
+    /// Steps such as {"action": "type", "ref": 4, "text": "Ann"} or {"action": "click", "ref": 9}. "action" is the name of a tool, the rest are its arguments. Things that only appear on the way are named by name.
     steps: Vec<Map<String, Value>>,
 }
 

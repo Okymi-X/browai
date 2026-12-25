@@ -290,7 +290,7 @@
 - Allow: risky src/engine/web/linux/touch.rs - the engine asks GDK whether there is a touch screen and has no setting for it; each block states its safety argument
 
 ## T-035 What a day of use asked for
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-035-asked-for
 - Depends: T-034

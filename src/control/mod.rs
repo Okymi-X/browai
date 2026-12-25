@@ -176,8 +176,10 @@ pub async fn drag(browser: &Browser, page: &Page, path: &[At]) -> Result<String>
     let none = ModifierType::empty();
     hand::glide(page, start, none).await?;
     hand::press(page, Button::Left, none)?;
-    for point in points {
-        hand::glide(page, point, none).await?;
+    if let [end] = points[..] {
+        hand::glide(page, end, none).await?;
+    } else {
+        hand::draw(page, &points).await?;
     }
     glib::timeout_future(PRESS).await;
     hand::let_go(page, none)?;

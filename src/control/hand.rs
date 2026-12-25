@@ -16,6 +16,8 @@ const FRAME: Duration = Duration::from_millis(8);
 const SHORTEST: f64 = 0.16;
 const LONGEST: f64 = 0.52;
 const PER_PIXEL: f64 = 0.000_45;
+/// A line that is drawn takes its time by its length.
+const DRAWN_PER_PIXEL: f64 = 0.001_6;
 const TAP: Duration = Duration::from_millis(35);
 const SHOWN_TAP: Duration = Duration::from_millis(90);
 /// How long the news that it has the keyboard takes to reach a page.
@@ -53,6 +55,22 @@ pub async fn travel(
         let aside = is_free.then(|| bow(from, to, done));
         go(page, place, aside.unwrap_or_default(), modifiers)?;
         glib::timeout_future(FRAME).await;
+    }
+    Ok(())
+}
+
+/// Goes along a line without a stop at each of its points, as a hand that draws.
+pub async fn draw(page: &Page, line: &[(f64, f64)]) -> Result<()> {
+    let per_pixel = if page.cursor.is_followed() {
+        DRAWN_PER_PIXEL
+    } else {
+        DRAWN_PER_PIXEL / 4.0
+    };
+    for point in line {
+        let from = page.pointer.get().unwrap_or(*point);
+        let length = (point.0 - from.0).hypot(point.1 - from.1);
+        let time = Duration::from_secs_f64((length * per_pixel).min(LONGEST));
+        travel(page, *point, Some(time), ModifierType::empty()).await?;
     }
     Ok(())
 }

@@ -1,6 +1,7 @@
 //! Runs the browser against the fixture site. GTK needs the main thread, so this file
 //! has its own `main` instead of the test harness.
 
+mod asked;
 mod daily;
 mod signing;
 mod support;
@@ -139,11 +140,13 @@ fn main() {
         scratch,
     };
     // One group alone, while working on what it is about.
-    if std::env::var("BROWAI_TEST_ONLY").as_deref() == Ok("daily") {
-        glib::MainContext::default().block_on(daily::run(&fixture));
-        return;
+    let context = glib::MainContext::default();
+    match std::env::var("BROWAI_TEST_ONLY").as_deref() {
+        Ok("daily") => return context.block_on(daily::run(&fixture)),
+        Ok("asked") => return context.block_on(asked::run(&fixture)),
+        _ => {}
     }
-    glib::MainContext::default().block_on(async {
+    context.block_on(async {
         the_window_has_its_look();
         sees_elements_everywhere(&fixture).await;
         reads_and_finds(&fixture).await;
@@ -179,6 +182,7 @@ fn main() {
         sign_ins_are_never_shown(&fixture).await;
         signing::run(&fixture).await;
         daily::run(&fixture).await;
+        asked::run(&fixture).await;
         human_checks_are_left_to_people(&fixture).await;
         own_checks_can_be_operated(&fixture).await;
         allowed_checks_come_by_themselves(&fixture).await;
