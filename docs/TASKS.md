@@ -290,9 +290,9 @@
 - Allow: risky src/engine/web/linux/touch.rs - the engine asks GDK whether there is a touch screen and has no setting for it; each block states its safety argument
 
 ## T-035 What a day of use asked for
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-035-asked-for
 - Depends: T-034
 - Acceptance: things are used by their text without a look before; the whole page is captured; one call shows several devices next to each other; `browai ctl` drives a window that stays open from a terminal, without a network port; the desktop says when the AI needs the person; a picture or a film can take the place of the camera, on pages of this computer and on sites the person allows; the time for `evaluate` can be set
-- Verification: pending
+- Verification: `cargo test`: 69 unit tests, 2 of `browai ctl`, 3 over MCP, and all page tests, hidden and in a visible window on the desktop; `cargo clippy --all-targets` for Linux and Windows. By hand: names, whole page and screens side by side on Wikipedia and rust-lang.org; the notice with a stand-in for the notification service (shown, clicked, withdrawn at the end); on example.com the simulated camera only after the person's switch in the settings, and not on example.org. Not tried: these parts on Windows, which belongs to T-032
