@@ -2,8 +2,8 @@
 //! the whole browser, and it is put to use at the next start.
 
 use super::Browser;
-use crate::options::{PageOptions, Permission, Scope};
-use crate::policy;
+use crate::settings::options::{PageOptions, Permission, Scope};
+use crate::settings::policy;
 use gtk::glib;
 use gtk::prelude::*;
 use webkit2gtk::{WebContextExt, WebsiteDataManagerExt};

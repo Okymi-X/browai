@@ -2,9 +2,10 @@
 
 ## Engineering
 - All GTK and WebKit calls stay on the main thread.
-- `unsafe` is limited to `src/raw.rs` and `src/input.rs`, where the bindings have no safe equivalent.
+- A new source file goes into the folder of its topic in `src/`, never beside `main.rs`; docs/ARCHITECTURE.md is the map.
+- `unsafe` is limited to `src/engine/raw.rs` and `src/control/input.rs`, where the bindings have no safe equivalent.
 - Code that changes page state goes through the settle and dialog handling in one place; no tool sends input directly.
-- `src/agent.js` runs in an isolated world. Only `choose`, `setValue` and `dragDrop` change the page; everything else reads.
+- `src/page/scripts/agent.js` runs in an isolated world. Only `choose`, `setValue` and `dragDrop` change the page; everything else reads.
 - The window's controls are redrawn through `Browser::refresh`, never directly: the engine sends signals in the middle of tab operations.
 
 ## Security
@@ -17,7 +18,7 @@
 - Password values, cookies and authorization headers are never returned by observation tools.
 - What the person does in the console of a page, and what the page logs meanwhile, is not recorded: the AI only gets the console of the time it drives.
 - What the person visited while driving is marked and never shown to the AI. Their open tabs from earlier runs are kept for them; the AI only gets pinned tabs.
-- Do not add automation hiding, fingerprint spoofing or CAPTCHA solving. Human checks are recognised (`src/human.rs`), given time to pass by themselves, and refused as a place for AI input; the person passes the rest. A person's permission does not change that, because the check belongs to the site. The one exception is `--own-checks` for pages of this computer, to test one's own site.
+- Do not add automation hiding, fingerprint spoofing or CAPTCHA solving. Showing a page as on a named device sets its size, touch and user agent for testing, and nothing to hide that Browai is a program. Human checks are recognised (`src/control/human.rs`), given time to pass by themselves, and refused as a place for AI input; the person passes the rest. A person's permission does not change that, because the check belongs to the site. The one exception is `--own-checks` for pages of this computer, to test one's own site.
 - Only the person can allow that checks are brought to them at once (their settings or `--checks auto`). The AI can see this setting but not change it.
 - A private window leaves nothing behind, also not in the desktop's list of recent files.
 - Desktop notifications name the site only, never text of a page or of the AI.

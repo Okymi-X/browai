@@ -3,7 +3,7 @@
 
 use super::Browser;
 use crate::page::Page;
-use crate::prompt::Prompt;
+use crate::page::prompt::Prompt;
 use gtk::gio::{TlsCertificate, TlsCertificateFlags};
 use std::cell::RefCell;
 use std::collections::HashMap;

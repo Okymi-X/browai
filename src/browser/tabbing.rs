@@ -1,9 +1,9 @@
 //! Opening, showing, closing, grouping and resting tabs.
 
 use super::{Browser, FIRST_SPACE, no_tab};
-use crate::library::{SavedTab, SavedTabs};
+use crate::browser::library::{SavedTab, SavedTabs};
+use crate::browser::tabs::{Body, Closed, Sleeper, Space, Tab, TabInfo};
 use crate::page::{Origin, Page};
-use crate::tabs::{Body, Closed, Sleeper, Space, Tab, TabInfo};
 use anyhow::{Result, anyhow, bail};
 use gtk::glib;
 use gtk::prelude::*;
