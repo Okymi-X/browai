@@ -124,6 +124,9 @@ mod imp {
         pub trail: Trail,
         pub hand: input::Hand,
         pub inspector: OnceCell<WebInspector>,
+        pub neighbours: keys::Neighbours,
+        /// The person looks for words in it.
+        pub is_searched: Cell<bool>,
         /// Closed for good.
         pub is_over: Cell<bool>,
         /// The person's mouse and keys do not reach the page, as the AI drives it.
@@ -205,20 +208,20 @@ mod imp {
             over::changed();
         }
 
+        fn hierarchy_changed(&self, before: Option<&gtk::Widget>) {
+            self.parent_hierarchy_changed(before);
+            self.neighbours.meet(&self.obj());
+        }
+
+        /// The window has the keyboard, and the page is its part that is to have it.
+        fn focus_in_event(&self, event: &gdk::EventFocus) -> Propagation {
+            self.give_keyboard();
+            self.parent_focus_in_event(event)
+        }
+
         fn grab_focus(&self) {
             self.parent_grab_focus();
-            let view = self.obj();
-            if self.is_told.get() || self.is_alone.get() {
-                return;
-            }
-            view.with_core(|_, core| {
-                let moved = com!(
-                    core.controller
-                        .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
-                );
-                // Only a page that is in the window can have it.
-                drop(moved);
-            });
+            self.give_keyboard();
         }
 
         fn draw(&self, context: &cairo::Context) -> Propagation {
@@ -256,6 +259,22 @@ mod imp {
     }
 
     impl DrawingAreaImpl for WebView {}
+
+    impl WebView {
+        fn give_keyboard(&self) {
+            if self.is_told.get() || self.is_alone.get() {
+                return;
+            }
+            self.obj().with_core(|_, core| {
+                let moved = com!(
+                    core.controller
+                        .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+                );
+                // Only a page that is in the window can have it.
+                drop(moved);
+            });
+        }
+    }
 }
 
 const PROPERTIES: [&str; 8] = [

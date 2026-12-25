@@ -3,6 +3,7 @@
 use super::calls::tried;
 use super::view::WebView;
 use gtk::glib;
+use gtk::subclass::prelude::*;
 use webview2_com::FindStartCompletedHandler;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2_28, ICoreWebView2Environment15, ICoreWebView2Find,
@@ -27,6 +28,7 @@ impl FindController {
             self.search_finish();
             return;
         }
+        self.0.imp().is_searched.set(true);
         let minds_case = options & FindOptions::CASE_INSENSITIVE.bits() == 0;
         let term = HSTRING::from(text);
         self.0.with_core(move |view, core| {
@@ -56,6 +58,7 @@ impl FindController {
     }
 
     pub fn search_finish(&self) {
+        self.0.imp().is_searched.set(false);
         self.go(|find| com!(find.Stop()));
     }
 
