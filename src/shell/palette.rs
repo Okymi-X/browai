@@ -107,7 +107,7 @@ impl Palette {
 
     pub fn open(&self, browser: &Browser, in_new_tab: bool) {
         self.in_new_tab.set(in_new_tab);
-        let address = browser.current().map(|page| page.address());
+        let address = browser.current().map(|page| page.place());
         let text = address.filter(|_| !in_new_tab).unwrap_or_default();
         self.entry.set_text(&text);
         self.offer(browser);
@@ -145,7 +145,7 @@ impl Palette {
         let text = self.entry.text();
         let is_current = browser
             .current()
-            .is_some_and(|page| page.address() == text.as_str());
+            .is_some_and(|page| page.place() == text.as_str());
         let offers = if is_current && !text.is_empty() {
             Vec::new()
         } else {

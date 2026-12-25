@@ -20,14 +20,15 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webkit2gtk::{
-    AutoplayPolicy, DeviceInfoPermissionRequest, GeolocationPermissionRequest, LoadEvent,
-    NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType,
-    NotificationPermissionRequest, PermissionRequest, PermissionRequestExt, PolicyDecision,
-    PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt,
-    Settings, SettingsExt, SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt,
-    UserContentInjectedFrames, UserContentManagerExt, UserMediaPermissionRequest,
-    UserMediaPermissionRequestExt, UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt,
-    WebView, WebViewExt, WebsitePolicies,
+    AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, DeviceInfoPermissionRequest,
+    GeolocationPermissionRequest, LoadEvent, NavigationAction, NavigationPolicyDecision,
+    NavigationPolicyDecisionExt, NavigationType, NotificationPermissionRequest, PermissionRequest,
+    PermissionRequestExt, PolicyDecision, PolicyDecisionExt, PolicyDecisionType,
+    ResponsePolicyDecision, ResponsePolicyDecisionExt, Settings, SettingsExt, SnapshotOptions,
+    SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
+    UserContentManagerExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt,
+    UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt, WebView, WebViewExt,
+    WebsitePolicies,
 };
 
 const FIRST_LOOK: Duration = Duration::from_millis(80);
@@ -58,6 +59,8 @@ pub struct Page {
     pub owns_checks: bool,
     prompt: RefCell<Option<Rc<Prompt>>>,
     notes: RefCell<Vec<String>>,
+    /// Where the browser has sent this page, until something arrives.
+    goal: RefCell<String>,
 }
 
 /// What a new page is created from.
@@ -105,6 +108,7 @@ impl Page {
             owns_checks,
             prompt: RefCell::default(),
             notes: RefCell::default(),
+            goal: RefCell::default(),
         });
         page.connect_loading(browser);
         page.connect_policy(browser);
@@ -198,7 +202,30 @@ impl Page {
             .is_some_and(|prompt| prompt.freezes_page())
     }
 
+    /// Loads an address the person or the AI has given.
+    pub fn visit(&self, address: &str) {
+        self.goal.replace(address.to_owned());
+        self.view.load_uri(address);
+    }
+
+    /// The address of the page that is shown.
     pub fn address(&self) -> String {
+        shown_address(&self.view)
+    }
+
+    /// What lists and the address field say: where the browser has sent the page, and once
+    /// something has arrived, where it is.
+    pub fn place(&self) -> String {
+        let goal = self.goal.borrow().clone();
+        if goal.is_empty() {
+            self.address()
+        } else {
+            goal
+        }
+    }
+
+    /// The address the engine is working on. It may not have arrived yet.
+    pub fn coming_address(&self) -> String {
         self.view.uri().unwrap_or_default().into()
     }
 
@@ -250,22 +277,32 @@ impl Page {
         let (page, owner) = (Rc::downgrade(self), browser.clone());
         self.view.connect_load_changed(move |_, event| {
             let Some(page) = page.upgrade() else { return };
-            // Each time, because redirects and failed loads change the site.
-            if let Some(browser) = owner.upgrade() {
-                browser.dress(&page);
-            }
             match event {
                 LoadEvent::Started => {
                     page.network.page_started();
                     page.clear_prompt();
                 }
-                LoadEvent::Committed => page.timeline.opened(&page.address()),
+                LoadEvent::Committed => {
+                    let address = page.coming_address();
+                    page.goal.take();
+                    page.timeline.opened(&address);
+                    dress(&owner, &page, &address);
+                }
                 LoadEvent::Finished => {
+                    // What did not arrive leaves the page before it, with what that needs.
+                    dress(&owner, &page, &page.address());
                     page.network.page_finished();
                     page.timeline.loaded();
                     page.remember_visit(&owner);
                 }
                 _ => {}
+            }
+        });
+        let page = Rc::downgrade(self);
+        // Also after a jump within the page, which loads nothing.
+        self.view.connect_is_loading_notify(move |view| {
+            if let Some(page) = page.upgrade().filter(|_| !view.is_loading()) {
+                page.goal.take();
             }
         });
         let page = Rc::downgrade(self);
@@ -456,7 +493,13 @@ impl Page {
                 return false;
             };
             match kind {
-                PolicyDecisionType::Response => download_if_not_shown(decision),
+                PolicyDecisionType::Response => {
+                    let is_download = download_if_not_shown(decision);
+                    if let Some(address) = arrival(decision).filter(|_| !is_download) {
+                        dress(&owner, &page, &address);
+                    }
+                    is_download
+                }
                 _ => {
                     page.refuse_local_address(decision)
                         || page.open_behind(decision, &owner)
@@ -582,10 +625,32 @@ impl Page {
     }
 }
 
+/// The address of what a view shows, as its history has it. The engine's own answer may be
+/// the next address already, and a site that never arrives could lend out its name.
+pub fn shown_address(view: &WebView) -> String {
+    let list = view.back_forward_list();
+    let here = list.and_then(|list| list.current_item()?.uri());
+    here.unwrap_or_default().into()
+}
+
 fn navigation(decision: &PolicyDecision) -> Option<NavigationAction> {
     decision
         .downcast_ref::<NavigationPolicyDecision>()?
         .navigation_action()
+}
+
+/// The address a page is about to be shown for, after all redirects.
+fn arrival(decision: &PolicyDecision) -> Option<glib::GString> {
+    let response = decision.downcast_ref::<ResponsePolicyDecision>()?;
+    let is_page = response.is_main_frame_main_resource();
+    response.request().filter(|_| is_page)?.uri()
+}
+
+/// Puts on what is set for the site a page belongs to.
+fn dress(browser: &Weak<Browser>, page: &Rc<Page>, address: &str) {
+    if let Some(browser) = browser.upgrade() {
+        browser.dress(page, address);
+    }
 }
 
 fn download_if_not_shown(decision: &PolicyDecision) -> bool {

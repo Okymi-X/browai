@@ -27,7 +27,6 @@ use std::path::PathBuf;
 use std::pin::pin;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use webkit2gtk::WebViewExt;
 
 const PAGE_OF_TEXT: usize = 14_000;
 const MAX_WAIT: f64 = 30.0;
@@ -424,7 +423,7 @@ impl Session {
                 let address = tabs.to.as_deref().map(policy::destination).transpose()?;
                 let page = self.browser.new_tab();
                 if let Some(address) = address {
-                    page.view.load_uri(&address);
+                    page.visit(&address);
                 }
                 "opened a new tab".into()
             }

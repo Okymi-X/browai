@@ -123,6 +123,8 @@ fn main() {
         answers_prompts(&fixture).await;
         uploads_and_downloads(&fixture).await;
         opens_and_refuses_addresses(&fixture).await;
+        a_page_cannot_borrow_a_name(&fixture).await;
+        a_site_is_prepared_before_it_arrives(&fixture).await;
         sessions_report_and_debug(&fixture).await;
         formats_change_size_and_input(&fixture).await;
         clicks_land_at_every_zoom(&fixture).await;
@@ -676,6 +678,71 @@ async fn opens_and_refuses_addresses(fixture: &Fixture) {
     fixture.browser.page().settle().await;
     assert!(number(&fixture.look().await, "Press me").is_some());
     println!("ok opens_and_refuses_addresses");
+}
+
+/// While a page is on its way, everything goes by the one that is still shown. Otherwise a
+/// site could pass for another by sending the page there slowly.
+async fn a_page_cannot_borrow_a_name(fixture: &Fixture) {
+    let (browser, site) = (&fixture.browser, &fixture.site);
+    let run = |script: &'static str| async move {
+        let session = Session::new(browser.clone());
+        let action = json!({"action": "evaluate", "script": script, "show": "none"});
+        act(&session, action).await.unwrap();
+    };
+    fixture.open("/second.html").await;
+    let page = browser.page();
+    let first = format!("{site}/second.html");
+    hop(&page);
+    comes_true(|| page.coming_address().contains("localhost")).await;
+    assert_eq!(
+        (page.address(), page.place()),
+        (first.clone(), first.clone())
+    );
+    comes_true(|| page.address().ends_with("/late")).await;
+
+    browser.navigate(&page, &first).unwrap();
+    assert_eq!(page.place(), first, "what the person typed shows at once");
+    assert!(page.address().ends_with("/late"), "but it is not there yet");
+    page.settle().await;
+    let part = format!("{first}#part");
+    browser.navigate(&page, &part).unwrap();
+    comes_true(|| page.address() == part).await;
+    run("history.pushState(0, '', '/pushed')").await;
+    comes_true(|| page.place() == format!("{site}/pushed")).await;
+    run("history.replaceState(0, '', '/replaced')").await;
+    comes_true(|| page.place() == format!("{site}/replaced")).await;
+    browser.navigate(&page, "http://127.0.0.1:9/").unwrap();
+    page.settle().await;
+    assert_eq!(page.place(), "http://127.0.0.1:9/", "nothing answers there");
+    println!("ok a_page_cannot_borrow_a_name");
+}
+
+/// Follows a redirect to a page of another host that takes its time.
+fn hop(page: &Page) {
+    let nothing = None::<&gtk::gio::Cancellable>;
+    let script = "location.href = '/hop'";
+    page.view
+        .evaluate_javascript(script, None, None, nothing, |_| ());
+}
+
+/// Its settings are also on when a redirect leads there, which nobody knows beforehand.
+async fn a_site_is_prepared_before_it_arrives(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let set = |action: Value| act(&session, action);
+    for (scripts, title) in [(true, "Late and alive"), (false, "Late")] {
+        fixture.open("/second.html").await;
+        let page = fixture.browser.page();
+        hop(&page);
+        comes_true(|| page.address().ends_with("/late")).await;
+        page.settle().await;
+        assert_eq!(page.title(), title);
+        let change = json!({"action": "settings", "for": "site", "javascript": !scripts});
+        set(change).await.unwrap();
+    }
+    set(json!({"action": "settings", "for": "site", "reset": true}))
+        .await
+        .unwrap();
+    println!("ok a_site_is_prepared_before_it_arrives");
 }
 
 async fn act(session: &Session, action: Value) -> Result<String, String> {

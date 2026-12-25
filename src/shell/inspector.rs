@@ -6,6 +6,7 @@ use super::grip::{Grip, Pull};
 use super::widgets::{self, call, floating, icon_button, row, short_label};
 use super::{DARK, LIGHT};
 use crate::browser::Browser;
+use crate::page::shown_address;
 use crate::raw;
 use anyhow::{Context as _, Result, anyhow};
 use gtk::gio;
@@ -332,7 +333,7 @@ impl Open {
 
     fn enter_window(&self) {
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
-        let address = self.page.upgrade().and_then(|page| page.uri());
+        let address = self.page.upgrade().map(|page| shown_address(&page));
         let address = address.unwrap_or_default();
         window.set_title(&format!("Inspector - {address}"));
         window.set_icon_name(Some("browai"));

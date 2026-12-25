@@ -51,6 +51,8 @@
 - 2026-12-25 T-021: A desktop that tiles windows cuts off content with a larger minimum size: the window's content lies as layers in an overlay without a main child, only its size request (LEAST) counts
 - 2026-12-25 T-021: GTK3 looks for help texts from the lowest layer of a gtk::Overlay up: buttons that lie over something need widgets::floating (an own EventBox), and an overlay must not have an empty main child
 - 2026-12-25 T-021: Keyboard focus can enter a gtk::Revealer only after child-revealed; set_focus_visible draws nothing by itself, the focused widget has to be redrawn
+- 2026-12-25 T-022: WebKit's uri() of a view is the next address as soon as a redirect names it, while the old page still runs: use Page::address (from the history) for every rule and name, Page::place for lists
+- 2026-12-25 T-022: For a link to another site the engine names the new address only when the page is shown, too late for its settings: they go on at the response decision of the main frame
 
 ## Commands
 - Build: `cargo build --release`
