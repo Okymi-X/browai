@@ -237,3 +237,35 @@
 - Depends: T-027
 - Acceptance: type without a target, while nothing on the page has the focus, says that the text went to the page itself; with a focused field, also in a frame, the reply stays as it is
 - Verification: page test (typing after the focus is taken away, and into fields as before), cargo test, clippy with -D warnings; live: a focused search field keeps the short reply
+
+## T-029 Calls and newer media
+- Status: todo
+- Type: feat
+- Branch: pending
+- Depends: T-028
+- Acceptance: with an engine that has it, two pages connect with RTCPeerConnection and exchange pictures and data; with a proxy set, calls are off, because they would go around it; the camera, the microphone and the screen are allowed by the person only; AV1 video plays with its plugin; requestIdleCallback exists; older engines behave as before
+- Verification: pending
+
+## T-030 What an ordinary browser has
+- Status: todo
+- Type: feat
+- Branch: pending
+- Depends: T-029
+- Acceptance: Browai can be the default browser and a link from another program opens in the window that is already there; spelling is checked while the person writes; closing the window asks when a page holds unsaved text; a swipe on a touch device scrolls the page
+- Verification: pending
+
+## T-031 Saved sign-ins and passkeys
+- Status: todo
+- Type: feat
+- Branch: pending
+- Depends: T-030
+- Acceptance: the person can save a sign-in in the keyring of the system, fill it and forget it; the AI can sign in with it when the person allows, without the password reaching it; passkeys can be made and used, for the right site only, and only the person confirms them; a private window saves nothing
+- Verification: pending
+
+## T-032 Windows and macOS
+- Status: todo
+- Type: feat
+- Branch: pending
+- Depends: T-031
+- Acceptance: Browai runs on Windows with its window and on macOS, installed by documented steps that were tried where a machine for it exists; what was not tried is named
+- Verification: pending
