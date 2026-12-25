@@ -7,7 +7,6 @@ pub mod prompt;
 use crate::browser::Browser;
 use crate::browser::signing::Signing;
 use crate::control::input::{self, Button};
-use crate::engine::raw::{self, Filter};
 use crate::settings::config::Config;
 use crate::settings::options::{Autoplay, PageOptions};
 use crate::settings::policy;
@@ -17,13 +16,13 @@ use network::Network;
 use prompt::Prompt;
 
 use crate::engine::web::{
-    AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, LoadEvent, NavigationAction,
-    NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, PermissionRequest,
-    PermissionRequestExt, PointerLockPermissionRequest, PolicyDecision, PolicyDecisionExt,
-    PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, Settings, SettingsExt,
-    SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
+    self, AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, Filter, LoadEvent,
+    NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType,
+    PermissionRequest, PermissionRequestExt, PolicyDecision, PolicyDecisionExt, PolicyDecisionType,
+    ResponsePolicyDecision, ResponsePolicyDecisionExt, SettingsExt, SnapshotOptions,
+    SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
     UserContentManagerExt, UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt, WebView,
-    WebViewExt, WebsitePolicies,
+    WebViewExt, WebsitePolicies, Wish,
 };
 use crate::sight::timeline::Timeline;
 use crate::sight::vision::View;
@@ -105,7 +104,7 @@ impl Page {
         browser: &Weak<Browser>,
         config: &Config,
     ) -> Rc<Self> {
-        let builder = WebView::builder().settings(&settings());
+        let builder = WebView::builder().settings(&web::new_settings());
         let (view, frames) = match origin {
             Origin::Context(context) => {
                 let (manager, frames) = Frames::install(config.profile_dir.is_some());
@@ -216,7 +215,7 @@ impl Page {
 
     pub fn block(&self, filter: Option<&Filter>) {
         if let Some(manager) = self.view.user_content_manager() {
-            raw::set_filter(&manager, filter);
+            web::set_filter(&manager, filter);
         }
     }
 
@@ -463,7 +462,7 @@ impl Page {
             self.ask(prompt, browser);
             return true;
         }
-        let was_dropped = error.matches(crate::engine::web::NetworkError::Cancelled)
+        let was_dropped = error.matches(web::NetworkError::Cancelled)
             || error.matches(gio::IOErrorEnum::Cancelled);
         // Loading of the page before it also ends like this, when the next one is asked for.
         let address = policy::without_sign_in(address);
@@ -476,10 +475,10 @@ impl Page {
         }
         // Whoever asked for the page tries again and tells about it.
         if !is_missed
-            && !error.matches(crate::engine::web::NetworkError::Cancelled)
+            && !error.matches(web::NetworkError::Cancelled)
             // A video or sound opened directly loads in the engine's own player.
-            && !error.matches(crate::engine::web::PluginError::WillHandleLoad)
-            && !error.matches(crate::engine::web::PolicyError::FrameLoadInterruptedByPolicyChange)
+            && !error.matches(web::PluginError::WillHandleLoad)
+            && !error.matches(web::PolicyError::FrameLoadInterruptedByPolicyChange)
         {
             self.note(format!("loading {address} failed: {}", error.message()));
         }
@@ -563,11 +562,10 @@ impl Page {
                 .connect_notify_local(Some(property), move |_, _| refresh(&owner));
         }
         let owner = browser.clone();
-        self.view.connect_focus_in_event(move |view, _| {
+        web::on_focus(&self.view, move |view| {
             if let Some(browser) = owner.upgrade() {
                 browser.view_focused(view);
             }
-            glib::Propagation::Proceed
         });
         for (full, connect) in [
             (
@@ -759,7 +757,7 @@ impl Page {
     /// Whether to allow what a site asks for, if that needs no question.
     fn decide(&self, request: &PermissionRequest, browser: &Browser) -> Option<bool> {
         let is_person = browser.person_in_control();
-        if request.is::<PointerLockPermissionRequest>() {
+        if matches!(web::wish(request), Wish::Pointer) {
             // Games hold the pointer. It is the person's, so the AI cannot give it away.
             if is_person {
                 browser.set_status("Escape gives you the mouse pointer back");
@@ -862,22 +860,4 @@ fn load_with_policies(decision: &PolicyDecision, browser: &Weak<Browser>) -> boo
 
 fn destination(decision: &PolicyDecision) -> Option<glib::GString> {
     navigation(decision)?.request()?.uri()
-}
-
-fn settings() -> Settings {
-    let settings = Settings::new();
-    settings.set_enable_webrtc(false);
-    // Pages kept for the back button cost memory and would answer with stale content.
-    settings.set_enable_page_cache(false);
-    settings.set_enable_write_console_messages_to_stdout(true);
-    settings.set_enable_developer_extras(true);
-    settings.set_enable_smooth_scrolling(false);
-    settings.set_enable_media_stream(true);
-    settings.set_javascript_can_access_clipboard(true);
-    // Sites use `navigator.storage` without asking first, as every other browser has it.
-    raw::switch_on(
-        &settings,
-        &["StorageAPI", "StorageAPIEstimate", "RequestIdleCallback"],
-    );
-    settings
 }

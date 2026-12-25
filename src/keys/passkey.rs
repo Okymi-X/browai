@@ -2,6 +2,7 @@
 //! and used here. The secret half never leaves the browser process and the keyring.
 
 use super::random;
+use crate::engine::web;
 use anyhow::{Context, Result, bail};
 use base64::Engine as _;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD as BASE64;
@@ -101,7 +102,7 @@ pub fn site_of(host: &str, wanted: Option<&str>) -> Result<String> {
     let is_above = host
         .strip_suffix(&wanted)
         .is_some_and(|rest| rest.ends_with('.'));
-    if wanted == host || (is_above && !soup::tld_domain_is_public_suffix(&wanted)) {
+    if wanted == host || (is_above && !web::is_public_suffix(&wanted)) {
         Ok(wanted)
     } else {
         bail!("{host} may not use passkeys of {wanted}")

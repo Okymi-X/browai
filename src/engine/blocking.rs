@@ -1,11 +1,10 @@
 //! Hosts that pages may not load anything from, turned into rules the engine applies
 //! before a request is sent.
 
-use crate::engine::raw::Filter;
+use crate::engine::web::Filter;
 use crate::settings::options::ADS;
 use anyhow::{Context as _, Result};
 use gtk::glib;
-use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -54,7 +53,7 @@ impl Blocker {
             return Ok(filter);
         }
         let mut hasher = DefaultHasher::new();
-        let rules = rules(hosts).to_string();
+        let rules = rules(hosts);
         rules.hash(&mut hasher);
         let name = format!("{:016x}", hasher.finish());
         let filter = Filter::compile(&self.folder, &name, &rules).await;
@@ -75,14 +74,18 @@ impl Drop for Blocker {
     }
 }
 
-fn rules(hosts: &[String]) -> Value {
-    let rule = |host: &str, is_ad: bool| {
-        let address = format!("^https?://([^/]*\\.)?{}[/:]", host.replace('.', "\\."));
-        let mut trigger = json!({ "url-filter": address });
-        if is_ad {
-            trigger["load-type"] = json!(["third-party"]);
-        }
-        json!({ "trigger": trigger, "action": { "type": "block" } })
+/// What a page may not load anything from.
+#[derive(Debug, Hash, PartialEq)]
+pub struct Rule {
+    pub host: String,
+    /// Going there oneself, or being there, is no reason to block it.
+    pub only_for_others: bool,
+}
+
+fn rules(hosts: &[String]) -> Vec<Rule> {
+    let rule = |host: &str, only_for_others| Rule {
+        host: host.to_owned(),
+        only_for_others,
     };
     let mut rules = Vec::new();
     for host in hosts {
@@ -92,12 +95,7 @@ fn rules(hosts: &[String]) -> Value {
             rules.push(rule(host, false));
         }
     }
-    // Going to such a host oneself always works.
-    rules.push(json!({
-        "trigger": { "url-filter": ".*", "resource-type": ["document"], "load-context": ["top-frame"] },
-        "action": { "type": "ignore-previous-rules" },
-    }));
-    Value::Array(rules)
+    rules
 }
 
 #[cfg(test)]
@@ -107,13 +105,7 @@ mod tests {
     #[test]
     fn named_hosts_are_blocked_everywhere_and_ads_on_other_sites() {
         let rules = rules(&["cdn.a.test".into(), ADS.into()]);
-        assert_eq!(
-            rules[0]["trigger"],
-            json!({ "url-filter": r"^https?://([^/]*\.)?cdn\.a\.test[/:]" })
-        );
-        assert!(rules.as_array().unwrap().len() > 60);
-        assert_eq!(rules[1]["trigger"]["load-type"][0], "third-party");
-        let last = rules.as_array().unwrap().last().unwrap();
-        assert_eq!(last["action"]["type"], "ignore-previous-rules");
+        assert!(rules[0].host == "cdn.a.test" && !rules[0].only_for_others);
+        assert!(rules.len() > 60 && rules[1..].iter().all(|rule| rule.only_for_others));
     }
 }

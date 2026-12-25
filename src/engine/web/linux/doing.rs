@@ -1,0 +1,75 @@
+//! What the browser does with a page as a whole.
+
+use anyhow::{Result, anyhow};
+use futures_channel::oneshot;
+use gtk::gio;
+use gtk::glib::{self, Propagation};
+use gtk::prelude::*;
+use std::path::Path;
+use std::rc::Rc;
+use webkit2gtk::{PrintOperation, PrintOperationExt, SaveMode, WebView, WebViewExt};
+
+/// Runs a script in the page, in a function that may wait. The answer is JSON, or nothing
+/// when that has no word for it.
+pub async fn run_script(view: &WebView, script: &str) -> Result<Option<String>, String> {
+    let value = view
+        .call_async_javascript_function_future(script, None, None, None)
+        .await
+        .map_err(|error| error.message().to_owned())?;
+    Ok(javascriptcore::ValueExt::to_json(&value, 0).map(Into::into))
+}
+
+/// Saves the page with everything in it as one file.
+pub async fn save_page(view: &WebView, path: &Path) -> Result<()> {
+    let file = gio::File::for_path(path);
+    view.save_to_file_future(&file, SaveMode::Mhtml).await?;
+    Ok(())
+}
+
+pub async fn print_to(view: &WebView, path: &Path) -> Result<()> {
+    let settings = gtk::PrintSettings::new();
+    settings.set_printer("Print to File");
+    settings.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
+    settings.set(
+        gtk::PRINT_SETTINGS_OUTPUT_URI,
+        Some(&glib::filename_to_uri(path, None)?),
+    );
+    let print = PrintOperation::new(view);
+    print.set_print_settings(&settings);
+    let (sender, receiver) = oneshot::channel();
+    let sender = Rc::new(std::cell::Cell::new(Some(sender)));
+    let report = move |result: Result<(), String>| {
+        if let Some(sender) = sender.take() {
+            // Nobody waits any more when the action was stopped.
+            let _ = sender.send(result);
+        }
+    };
+    let failed = report.clone();
+    print.connect_failed(move |_, error| failed(Err(error.message().to_owned())));
+    print.connect_finished(move |_| report(Ok(())));
+    print.print();
+    receiver
+        .await?
+        .map_err(|error| anyhow!("printing failed: {error}"))
+}
+
+/// Tells when the keyboard comes to a page.
+pub fn on_focus(view: &WebView, told: impl Fn(&WebView) + 'static) {
+    view.connect_focus_in_event(move |view, _| {
+        told(view);
+        Propagation::Proceed
+    });
+}
+
+/// Whether the person's mouse and keys may reach the page. Here every event passes the
+/// browser first, which decides about each.
+pub fn let_person_in(_: &WebView, _: bool) {}
+
+/// Says that a part of the window can lie over pages. Here the window is one surface, and
+/// every part of it lies where it is put.
+pub fn lie_over_pages(_: &impl IsA<gtk::Widget>) {}
+
+/// Whether anyone can have a site below this name, as with "co.uk".
+pub fn is_public_suffix(host: &str) -> bool {
+    soup::tld_domain_is_public_suffix(host)
+}

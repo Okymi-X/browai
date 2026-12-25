@@ -3,15 +3,10 @@
 //! Each frame script asks for its next command and waits for the reply, so commands
 //! reach cross-origin frames without the page being able to notice.
 
-use crate::engine::raw::Reply;
-use crate::engine::web::{
-    UserContentInjectedFrames, UserContentManager, UserContentManagerExt, UserScript,
-    UserScriptInjectionTime,
-};
+use crate::engine::web::{Reply, UserContentManager, open_channel};
 use anyhow::{Result, anyhow, bail};
 use futures_channel::oneshot;
-use gtk::glib::{self, prelude::*};
-use javascriptcore::{Value as JsValue, ValueExt};
+use gtk::glib;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -20,9 +15,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-const CHANNEL: &str = "browai";
-const WORLD: &str = "browai";
-const SIGNAL: &str = "script-message-with-reply-received::browai";
 const SCRIPT: &str = concat!(
     include_str!("scripts/news.js"),
     include_str!("scripts/audit.js"),
@@ -113,33 +105,12 @@ impl Frames {
     /// Installs the script and the channel; returns what a new web view needs.
     /// With `passkeys`, pages can ask for them.
     pub fn install(passkeys: bool) -> (UserContentManager, Rc<Self>) {
-        let manager = UserContentManager::new();
         let frames = Rc::new(Self::default());
-        manager.register_script_message_handler_with_reply(CHANNEL, Some(WORLD));
         let receiver = frames.clone();
-        manager.connect_local(SIGNAL, false, move |values| {
-            if let (Some(text), Some(reply)) = (message_text(&values[1]), Reply::take(&values[2])) {
-                receiver.receive(&text, reply);
-            }
-            Some(true.to_value())
+        let for_page = passkeys.then_some(PASSKEYS);
+        let manager = open_channel(SCRIPT, for_page, move |text, reply| {
+            receiver.receive(text, reply);
         });
-        manager.add_script(&UserScript::for_world(
-            SCRIPT,
-            UserContentInjectedFrames::AllFrames,
-            UserScriptInjectionTime::Start,
-            WORLD,
-            &[],
-            &[],
-        ));
-        if passkeys {
-            manager.add_script(&UserScript::new(
-                PASSKEYS,
-                UserContentInjectedFrames::TopFrame,
-                UserScriptInjectionTime::Start,
-                &[],
-                &[],
-            ));
-        }
         (manager, frames)
     }
 
@@ -311,9 +282,4 @@ impl Frames {
         reply.send(&json!({ "id": id, "command": command, "args": args }).to_string());
         Ok(receiver)
     }
-}
-
-fn message_text(value: &glib::Value) -> Option<String> {
-    let message = value.get::<JsValue>().ok()?;
-    message.is_string().then(|| message.to_str().to_string())
 }

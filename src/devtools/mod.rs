@@ -8,15 +8,12 @@ use crate::ai::observe;
 use crate::browser::Browser;
 use crate::control;
 use crate::engine::memory;
-use crate::engine::web::{
-    PrintOperation, PrintOperationExt, SaveMode, URIResponseExt, WebResourceExt, WebViewExt,
-};
+use crate::engine::web::{self, URIResponseExt, WebResourceExt};
 use crate::page::Page;
 use crate::settings::policy;
 use anyhow::{Context as _, Result, anyhow, bail};
-use futures_channel::oneshot;
 use futures_util::future::{Either, select};
-use gtk::{gio, glib};
+use gtk::glib;
 use std::fmt::Write as _;
 use std::pin::pin;
 use std::rc::Rc;
@@ -93,22 +90,17 @@ pub async fn save(browser: &Browser, page: &Page, format: SaveAs) -> Result<Stri
             &path,
             observe::image(page, control::whole_view(page), &[]).await?,
         )?,
-        SaveAs::Mhtml => {
-            let file = gio::File::for_path(&path);
-            page.view
-                .save_to_file_future(&file, SaveMode::Mhtml)
-                .await?;
-        }
-        SaveAs::Pdf => print_to(page, &path).await?,
+        SaveAs::Mhtml => web::save_page(&page.view, &path).await?,
+        SaveAs::Pdf => glib::future_with_timeout(SCRIPT_LIMIT, web::print_to(&page.view, &path))
+            .await
+            .map_err(|_| anyhow!("printing did not finish in time"))??,
     }
     Ok(format!("saved {}", path.display()))
 }
 
 /// Runs a script in the page. `None` means it opened a dialog and waits for the answer.
 pub async fn evaluate(page: &Page, script: &str) -> Result<Option<String>> {
-    let run = page
-        .view
-        .call_async_javascript_function_future(script, None, None, None);
+    let run = pin!(web::run_script(&page.view, script));
     let started = Instant::now();
     let interrupted = async {
         while !page.is_frozen() && started.elapsed() < SCRIPT_LIMIT {
@@ -117,10 +109,8 @@ pub async fn evaluate(page: &Page, script: &str) -> Result<Option<String>> {
     };
     match select(run, pin!(interrupted)).await {
         Either::Left((result, _)) => {
-            let value =
-                result.map_err(|error| anyhow!("the script failed: {}", error.message()))?;
-            let text = javascriptcore::ValueExt::to_json(&value, 0)
-                .map_or_else(|| "undefined".into(), |json| shorten(&json, MAX_RESULT));
+            let value = result.map_err(|error| anyhow!("the script failed: {error}"))?;
+            let text = value.map_or_else(|| "undefined".into(), |json| shorten(&json, MAX_RESULT));
             Ok(Some(text))
         }
         Either::Right(_) if page.is_frozen() => Ok(None),
@@ -184,34 +174,6 @@ fn memory_report() -> Vec<String> {
     std::iter::once(format!("{:.0} MB in total", megabytes(total)))
         .chain(lines)
         .collect()
-}
-
-async fn print_to(page: &Page, path: &std::path::Path) -> Result<()> {
-    let settings = gtk::PrintSettings::new();
-    settings.set_printer("Print to File");
-    settings.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
-    settings.set(
-        gtk::PRINT_SETTINGS_OUTPUT_URI,
-        Some(&glib::filename_to_uri(path, None)?),
-    );
-    let print = PrintOperation::new(&page.view);
-    print.set_print_settings(&settings);
-    let (sender, receiver) = oneshot::channel();
-    let sender = Rc::new(std::cell::Cell::new(Some(sender)));
-    let report = move |result: Result<(), String>| {
-        if let Some(sender) = sender.take() {
-            // Nobody waits any more when the action was stopped.
-            let _ = sender.send(result);
-        }
-    };
-    let failed = report.clone();
-    print.connect_failed(move |_, error| failed(Err(error.message().to_owned())));
-    print.connect_finished(move |_| report(Ok(())));
-    print.print();
-    glib::future_with_timeout(SCRIPT_LIMIT, receiver)
-        .await
-        .map_err(|_| anyhow!("printing did not finish in time"))??
-        .map_err(|error| anyhow!("printing failed: {error}"))
 }
 
 pub fn shorten(text: &str, limit: usize) -> String {
