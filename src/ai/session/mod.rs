@@ -4,6 +4,7 @@
 mod aiming;
 mod handing;
 mod telling;
+mod viewing;
 
 use crate::ai::actions::{self as a, Action, MouseButton, Shelf, Show, TabAction};
 use crate::ai::observe::{self, Reply};
@@ -434,27 +435,6 @@ impl Session {
                 None => Done::Acted("the script opened a dialog".into(), Show::Brief),
             },
         )
-    }
-
-    async fn look(&self, page: &Page, look: a::Look) -> Result<Done> {
-        let marks = look.marks.unwrap_or(true);
-        if let Some(region) = look.region {
-            return Ok(Done::Told(
-                observe::region(&self.browser, page, region, marks).await?,
-            ));
-        }
-        let loaded = page.settle().await;
-        let mut reply = observe::page(
-            &self.browser,
-            page,
-            if marks { Show::Image } else { Show::Text },
-            loaded,
-        )
-        .await?;
-        if !marks && !page.is_frozen() {
-            reply.images = vec![observe::image(page, control::whole_view(page), &[]).await?];
-        }
-        Ok(Done::Told(reply))
     }
 
     async fn read(&self, page: &Page, offset: usize) -> Result<Done> {

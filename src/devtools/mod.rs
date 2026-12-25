@@ -2,6 +2,7 @@
 
 pub mod audit;
 pub mod console;
+pub mod resizing;
 
 use crate::ai::actions::{Inspect, SaveAs, Topic};
 use crate::ai::observe;
@@ -11,6 +12,7 @@ use crate::engine::memory;
 use crate::engine::web::{self, URIResponseExt, WebResourceExt};
 use crate::page::Page;
 use crate::settings::policy;
+use crate::sight::overview::Long;
 use anyhow::{Context as _, Result, anyhow, bail};
 use futures_util::future::{Either, select};
 use gtk::glib;
@@ -74,7 +76,7 @@ pub async fn inspect(browser: &Browser, page: &Rc<Page>, inspect: &Inspect) -> R
     Ok(shorten(&text, MAX_RESULT))
 }
 
-pub async fn save(browser: &Browser, page: &Page, format: SaveAs) -> Result<String> {
+pub async fn save(browser: &Browser, page: &Rc<Page>, format: SaveAs) -> Result<String> {
     let folder = &browser.config.downloads;
     std::fs::create_dir_all(folder)
         .with_context(|| format!("cannot create {}", folder.display()))?;
@@ -82,11 +84,12 @@ pub async fn save(browser: &Browser, page: &Page, format: SaveAs) -> Result<Stri
     let extension = match format {
         SaveAs::Pdf => "pdf",
         SaveAs::Mhtml => "mhtml",
-        SaveAs::Jpeg => "jpg",
+        SaveAs::Jpeg | SaveAs::View => "jpg",
     };
     let path = policy::save_path(folder, &format!("{title}.{extension}"));
     match format {
-        SaveAs::Jpeg => std::fs::write(
+        SaveAs::Jpeg => std::fs::write(&path, Long::capture(page).await?.at_once()?)?,
+        SaveAs::View => std::fs::write(
             &path,
             observe::image(page, control::whole_view(page), &[]).await?,
         )?,

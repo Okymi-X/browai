@@ -3,12 +3,116 @@
 use super::{Fixture, act};
 use browai::ai::session::Session;
 use browai::control;
+use gtk::gdk_pixbuf::Pixbuf;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 pub async fn run(fixture: &Fixture) {
     things_are_used_by_their_name(fixture).await;
     a_name_is_waited_for_and_never_guessed(fixture).await;
+    a_page_is_seen_from_top_to_bottom(fixture).await;
+    a_page_is_seen_on_several_screens(fixture).await;
+}
+
+const RED: [u8; 3] = [200, 0, 0];
+const GREEN: [u8; 3] = [0, 130, 0];
+const BLUE: [u8; 3] = [0, 0, 200];
+
+/// The answer to an action and its pictures.
+async fn seen(session: &Session, action: Value) -> (String, Vec<Pixbuf>) {
+    let action = serde_json::from_value(action).unwrap();
+    let reply = session.perform(action, false).await.unwrap();
+    let pictures = reply.images.into_iter().map(|jpeg| {
+        let picture = Pixbuf::from_read(std::io::Cursor::new(jpeg));
+        picture.unwrap()
+    });
+    (reply.text, pictures.collect())
+}
+
+/// Whether a picture has nearly this color at a place.
+fn is_colored(picture: &Pixbuf, (x, y): (i32, i32), color: [u8; 3]) -> bool {
+    let start = y * picture.rowstride() + x * picture.n_channels();
+    let bytes = picture.read_pixel_bytes();
+    let found = &bytes[start as usize..][..3];
+    let is_near = found.iter().zip(color).all(|(a, b)| a.abs_diff(b) < 24);
+    if !is_near {
+        eprintln!("{found:?} instead of {color:?} at {x},{y}");
+    }
+    is_near
+}
+
+async fn a_page_is_seen_from_top_to_bottom(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/long.html").await;
+    let page = fixture.browser.page();
+    let down = json!({"action": "scroll", "down": 500.0});
+    act(&session, brief(down)).await.unwrap();
+    let scrolled = fixture.look().await.scroll.y;
+    let clickable = page.seen.get();
+
+    let (text, pictures) = seen(&session, json!({"action": "look", "whole": true})).await;
+    assert!(text.contains("x4000"), "{text}");
+    assert!(pictures.len() > 1, "{text}");
+    let (first, last) = (&pictures[0], &pictures[pictures.len() - 1]);
+    let middle = first.width() / 2;
+    assert!(is_colored(first, (middle, 20), RED));
+    assert!(is_colored(last, (middle, last.height() - 20), GREEN));
+    assert_eq!(fixture.look().await.scroll.y, scrolled, "back where it was");
+    assert_eq!(
+        page.seen.get(),
+        clickable,
+        "clicks still mean the last look"
+    );
+
+    let saved = act(&session, json!({"action": "save", "format": "jpeg"}));
+    let saved = saved.await.unwrap();
+    let path = saved.trim().strip_prefix("saved ").unwrap();
+    let saved = Pixbuf::from_file(path).unwrap();
+    let scale = saved.width() / page.size().0 as i32;
+    assert_eq!(saved.height(), 4000 * scale);
+    let middle = saved.width() / 2;
+    assert!(is_colored(&saved, (middle, 100 * scale), RED));
+    // This part only gets its color once it has been in sight.
+    assert!(is_colored(&saved, (middle, 2000 * scale), BLUE));
+    assert!(is_colored(&saved, (middle, 3900 * scale), GREEN));
+    println!("ok a_page_is_seen_from_top_to_bottom");
+}
+
+async fn a_page_is_seen_on_several_screens(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/long.html").await;
+    let page = fixture.browser.page();
+    let before = page.own_size();
+    let mark = json!({"action": "evaluate", "script": "window.isTheSame = true"});
+    act(&session, mark).await.unwrap();
+
+    let on = json!({"action": "look", "on": ["phone", "tablet", "1280x800"]});
+    let (text, pictures) = seen(&session, on).await;
+    assert!(text.contains("phone, tablet, 1280x800"), "{text}");
+    let [row] = &pictures[..] else {
+        panic!("one picture, not {}", pictures.len());
+    };
+    let widths = [390, 820, 1280];
+    let gap = 16;
+    let scale = f64::from(row.width() - 4 * gap) / f64::from(widths.iter().sum::<i32>());
+    let mut left = gap;
+    for (width, color) in widths.into_iter().zip([RED, GREEN, BLUE]) {
+        let shown = (f64::from(width) * scale) as i32;
+        let down = 36 + (400.0 * scale) as i32;
+        assert!(is_colored(row, (left + shown / 2, down), color), "{width}");
+        left += shown + gap;
+    }
+    assert_eq!(page.own_size(), before, "as it was");
+    let still = json!({"action": "evaluate", "script": "return window.isTheSame"});
+    assert!(act(&session, still).await.unwrap().contains("true"));
+
+    let both = json!({"action": "look", "on": ["phone"], "whole": true});
+    let told = act(&session, both).await.unwrap_err();
+    assert!(told.contains("one of"), "{told}");
+    let unknown = json!({"action": "look", "on": ["fridge"]});
+    let told = act(&session, unknown).await.unwrap_err();
+    assert!(told.contains("fridge"), "{told}");
+    println!("ok a_page_is_seen_on_several_screens");
 }
 
 fn brief(mut action: Value) -> Value {

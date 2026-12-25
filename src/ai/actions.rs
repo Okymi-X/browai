@@ -48,6 +48,12 @@ pub struct Look {
     pub region: Option<[f64; 4]>,
     /// Set to false for a clean screenshot without numbers.
     pub marks: Option<bool>,
+    /// The whole page from top to bottom, in several pictures.
+    #[serde(default)]
+    pub whole: bool,
+    /// The page as it is now on up to four screens next to each other, such as ["phone", "tablet", "desktop"]. Names of devices and sizes such as 1920x1080 work too.
+    #[serde(default)]
+    pub on: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -348,8 +354,10 @@ pub enum SaveAs {
     Pdf,
     /// The whole page with its images in one file.
     Mhtml,
-    /// The visible part as an image.
+    /// The whole page as an image.
     Jpeg,
+    /// The visible part as an image.
+    View,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

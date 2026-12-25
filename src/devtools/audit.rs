@@ -2,27 +2,22 @@
 //! of a phone, of a tablet and of the window. The page is not loaded again for it.
 
 use crate::browser::Browser;
+use crate::devtools::resizing::{Resized, arrive_at};
 use crate::format::PageSize;
 use crate::page::Page;
-use crate::page::frames::{Frame, Token};
+use crate::page::frames::Token;
 use crate::settings::policy;
 use crate::sight::refs::Refs;
-use anyhow::{Context as _, Result, bail};
-use gtk::glib;
+use anyhow::{Result, bail};
 use serde::Deserialize;
 use serde_json::json;
 use std::fmt::Write as _;
 use std::rc::Rc;
-use std::time::Duration;
 
 /// The width most phones have, and that of the usual tablet, in the pixels pages count in.
 const NARROW: [i32; 2] = [360, 820];
 /// Closer than this, two widths show the same.
 const APART: i32 = 100;
-const POLL: Duration = Duration::from_millis(60);
-const POLLS: usize = 20;
-/// For what pages do themselves when their width changes.
-const PAUSE: Duration = Duration::from_millis(250);
 /// Faults of one kind that are listed for the AI.
 const LISTED: usize = 12;
 
@@ -110,15 +105,6 @@ pub struct Audit {
     pub foreign: usize,
 }
 
-/// Gives the page back the size it had, also when the check is cut off.
-struct Resized<'a>(&'a Browser, Option<PageSize>);
-
-impl Drop for Resized<'_> {
-    fn drop(&mut self) {
-        self.0.shell.set_page_size(self.1);
-    }
-}
-
 /// Checks the page at every width that has room. Errors and requests count from `since`.
 pub async fn check(browser: &Browser, page: &Rc<Page>, since: u64) -> Result<Audit> {
     if page.address().is_empty() {
@@ -136,16 +122,16 @@ pub async fn check(browser: &Browser, page: &Rc<Page>, since: u64) -> Result<Aud
         audit.add_event(Kind::Request, problem, address);
     }
     let full = browser.widest();
-    let sized = Resized(browser, browser.shell.page_size());
-    for width in widths(sized.1.map(|size| size.width), full) {
+    let resized = Resized::new(browser);
+    for width in widths(resized.before.map(|size| size.width), full) {
         let height = None;
         let size = PageSize { width, height };
-        browser.shell.set_page_size(Some(size));
+        resized.show(Some(size));
         audit.measure(page, width).await?;
     }
-    browser.shell.set_page_size(None);
+    resized.show(None);
     audit.measure(page, full).await?;
-    drop(sized);
+    drop(resized);
     let order = |fault: &Rc<Fault>| {
         Kind::ALL
             .iter()
@@ -348,24 +334,6 @@ impl Audit {
 }
 
 /// Waits until the page itself has the new width, and for what it does then.
-async fn arrive_at(page: &Page, width: i32) -> Result<Frame> {
-    let wanted = f64::from(width);
-    let mut now = 0.0;
-    for _ in 0..POLLS {
-        glib::timeout_future(POLL).await;
-        let main = page.frames.main().context("the page is gone")?;
-
-        // A page that is busy with its new width answers the next time.
-        let answer: Result<f64> = page.frames.call(&main.token, "width", json!({})).await;
-        now = answer.unwrap_or(now);
-        if (now - wanted).abs() < 2.0 {
-            glib::timeout_future(PAUSE).await;
-            return page.frames.main().context("the page is gone");
-        }
-    }
-    bail!("the page did not take the width of {wanted:.0} px but has {now:.0}")
-}
-
 fn listed(widths: &[i32]) -> String {
     let names: Vec<_> = widths.iter().map(i32::to_string).collect();
     match names.split_last() {

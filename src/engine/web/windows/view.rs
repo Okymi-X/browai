@@ -60,11 +60,10 @@ pub enum MediaCaptureState {
     Active,
 }
 
-pub struct SnapshotRegion;
-
-impl SnapshotRegion {
-    #[allow(non_upper_case_globals)]
-    pub const Visible: Self = Self;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapshotRegion {
+    Visible,
+    FullDocument,
 }
 
 pub struct SnapshotOptions;
@@ -671,17 +670,26 @@ impl WebView {
         loading::leave(self);
     }
 
-    /// A picture of what is in sight, with a point for every point of the screen.
+    /// A picture of what is in sight or of all of the page, with a point for every point of
+    /// the screen.
     pub async fn snapshot_future(
         &self,
-        _: SnapshotRegion,
+        region: SnapshotRegion,
         _: SnapshotOptions,
     ) -> Result<Surface, glib::Error> {
         let failed = |why: &str| glib::Error::new(gtk::gio::IOErrorEnum::Failed, why);
         let core = self
             .core()
             .ok_or_else(|| failed("the page is not there yet"))?;
-        let how = json!({"format": "png", "optimizeForSpeed": true});
+        let mut how = json!({"format": "png", "optimizeForSpeed": true});
+        if region == SnapshotRegion::FullDocument {
+            let layout = core.protocol.ask("Page.getLayoutMetrics", &json!({})).await;
+            let layout = layout.map_err(|error| failed(&error))?;
+            let all = &layout["contentSize"];
+            how["captureBeyondViewport"] = true.into();
+            how["clip"] =
+                json!({"x": 0, "y": 0, "width": all["width"], "height": all["height"], "scale": 1});
+        }
         let answer = core.protocol.ask("Page.captureScreenshot", &how).await;
         let answer = answer.map_err(|error| failed(&error))?;
         let picture = BASE64.decode(answer["data"].as_str().unwrap_or_default());

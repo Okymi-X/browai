@@ -460,6 +460,13 @@
         byValue: element.tagName === "INPUT" && PICKED_BY_VALUE.has(element.type), ...describe(element) };
     },
 
+    // Goes to a height of the page, or only tells where it is.
+    scrollTo({ top }) {
+      const root = document.scrollingElement || document.documentElement;
+      if (top >= 0) root.scrollTo({ top, behavior: "instant" });
+      return { top: root.scrollTop, height: root.scrollHeight, view: root.clientHeight };
+    },
+
     revealFrame({ index }) {
       const frame = [...walk(document)].find((element) => isFrame(element) && frameIndex(element) === index);
       if (!frame) throw new Error("gone");

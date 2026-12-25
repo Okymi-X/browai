@@ -183,7 +183,7 @@ const TOOLS: [Entry; 24] = [
     },
     Entry {
         name: "look",
-        about: "Take a screenshot with numbered elements. Zoom into a region for small details.",
+        about: "Take a screenshot with numbered elements. Zoom into a region for small details, see the whole page, or the page on a phone, a tablet and a desktop next to each other.",
         reads: true,
         schema: schema_for_input::<a::Look>,
     },
@@ -291,7 +291,7 @@ const TOOLS: [Entry; 24] = [
     },
     Entry {
         name: "save",
-        about: "Save the page as PDF, MHTML or JPEG in the download folder.",
+        about: "Save the whole page as PDF, MHTML or JPEG, or what is in sight, in the download folder.",
         reads: false,
         schema: schema_for_input::<a::Save>,
     },

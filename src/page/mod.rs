@@ -429,9 +429,16 @@ impl Page {
     }
 
     pub async fn capture(&self) -> anyhow::Result<ImageSurface> {
-        let snapshot = self
-            .view
-            .snapshot_future(SnapshotRegion::Visible, SnapshotOptions::NONE);
+        self.snapshot(SnapshotRegion::Visible).await
+    }
+
+    /// Like `capture`, with what is above and below the part in sight.
+    pub async fn capture_whole(&self) -> anyhow::Result<ImageSurface> {
+        self.snapshot(SnapshotRegion::FullDocument).await
+    }
+
+    async fn snapshot(&self, region: SnapshotRegion) -> anyhow::Result<ImageSurface> {
+        let snapshot = self.view.snapshot_future(region, SnapshotOptions::NONE);
         let surface = glib::future_with_timeout(Duration::from_secs(10), snapshot)
             .await
             .map_err(|_| anyhow::anyhow!("the page did not draw in time"))??;
