@@ -245,6 +245,10 @@ fn sent(view: &WebView, protocol: &Protocol, open: &Open, session: &Session, eve
         failed: Hooks::default(),
         finished: Hooks::default(),
     }));
+    if session.is_empty() && event["type"] == "Document" {
+        let frame = event["frameId"].as_str().unwrap_or_default();
+        view.imp().loading.meet_frame(frame);
+    }
     let is_page = session.is_empty()
         && event["type"] == "Document"
         && event["loaderId"] == event["requestId"]

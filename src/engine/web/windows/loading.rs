@@ -10,19 +10,26 @@ use super::protocol::Protocol;
 use super::traffic::{NetworkError, PolicyError};
 use super::view::{Core, LoadEvent, WebView, aside};
 use super::{asking, doing, download, failing, history, icon, keys, menu, permission, traffic};
+use futures_channel::oneshot;
 use gtk::gio::TlsCertificateFlags;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use serde_json::json;
 use std::cell::{Cell, RefCell};
+use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
+use windows::Win32::Foundation::ERROR_INVALID_STATE;
 use windows::core::{Interface, Result};
 
 const NOWHERE: &str = "about:blank";
 
 /// Where a page is on its way.
+/// How long the browser waits for one that was here before it, and how often it looks.
+const PATIENCE: Duration = Duration::from_secs(15);
+const PAUSE: Duration = Duration::from_millis(100);
+
 #[derive(Default)]
 pub struct State {
     /// The name the engine has for the main frame.
@@ -43,10 +50,16 @@ pub struct State {
 }
 
 impl State {
+    /// A document of this frame is loaded. The first one of all belongs to the page itself.
+    pub fn meet_frame(&self, frame: &str) {
+        let mut main = self.main.borrow_mut();
+        if main.is_empty() {
+            frame.clone_into(&mut main);
+        }
+    }
+
     pub fn is_main(&self, frame: Option<&str>) -> bool {
-        let main = self.main.borrow();
-        // Until the engine has said which one it is, there is only one.
-        main.is_empty() || Some(main.as_str()) == frame
+        Some(self.main.borrow().as_str()) == frame
     }
 
     /// The person stays on the page.
@@ -66,24 +79,51 @@ impl State {
 
 /// Has the engine make a page, which is there some time later.
 pub fn begin(view: &WebView, context: &WebContext) {
-    let (page, context_of_page) = (view.downgrade(), context.clone());
+    let (page, owner) = (view.downgrade(), context.clone());
     context.with_engine(move |engine| {
-        let owner = context_of_page.clone();
-        let made = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
-            move |code, controller| {
-                let made = code.and_then(|()| {
-                    let controller = controller.ok_or_else(windows::core::Error::empty)?;
-                    match page.upgrade() {
-                        Some(view) => set_up(&view, &owner, controller),
-                        None => com!(controller.Close()),
+        let (engine, started) = (engine.clone(), Instant::now());
+        glib::spawn_future_local(async move {
+            loop {
+                match made(&engine, &owner).await {
+                    // Another start of the browser with other arguments is not over yet.
+                    Err(error)
+                        if error.code() == ERROR_INVALID_STATE.to_hresult()
+                            && started.elapsed() < PATIENCE =>
+                    {
+                        glib::timeout_future(PAUSE).await;
                     }
-                });
-                tried(made, "make a page");
-                Ok(())
-            },
-        ));
-        tried(ask_for(engine, &context_of_page, &made), "make a page");
+                    Err(error) => return tried(Err(error), "make a page"),
+                    Ok(controller) => {
+                        let ready = match page.upgrade() {
+                            Some(view) => set_up(&view, &owner, controller),
+                            None => com!(controller.Close()),
+                        };
+                        return tried(ready, "make a page");
+                    }
+                }
+            }
+        });
     });
+}
+
+async fn made(
+    engine: &ICoreWebView2Environment,
+    context: &WebContext,
+) -> Result<ICoreWebView2Controller> {
+    let (sender, receiver) = oneshot::channel();
+    let sender = Cell::new(Some(sender));
+    let told =
+        CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |code, controller| {
+            let made = code.and_then(|()| controller.ok_or_else(windows::core::Error::empty));
+            if let Some(sender) = sender.take() {
+                // Nobody stops waiting for it.
+                let _ = sender.send(made);
+            }
+            Ok(())
+        }));
+    ask_for(engine, context, &told)?;
+    let answer = receiver.await;
+    answer.unwrap_or_else(|_| Err(windows::core::Error::empty()))
 }
 
 fn ask_for(
