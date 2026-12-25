@@ -256,7 +256,7 @@
 - Verification: cargo test (new: closing the window asks, names of dictionaries; swipes came with T-029), clippy with -D warnings; seen in a window on a virtual screen: a link handed over in 40 ms, `file:` refused, made default by the button, mistakes marked with suggestions, Stay and closing twice
 
 ## T-031 Saved sign-ins and passkeys
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-031-keys
 - Depends: T-030
