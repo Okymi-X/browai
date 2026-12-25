@@ -18,12 +18,14 @@ Who is in control, and everything the tabs share.
 - `src/browser/library.rs`: history, bookmarks and saved tabs, as JSON files in the profile folder.
 - `src/browser/downloads.rs`: files saved by websites.
 - `src/browser/links.rs`: links of other programs, taken over the message bus of the desktop by the window that is open, and being the default browser. `src/browser/leaving.rs`: closing the window after every page was asked.
+- `src/browser/signing.rs`: when a sign-in is kept, whom it is given to, and what the AI may do with it; passkeys from the request of the page to the answer of the person.
 
 ### `src/page/`
 One live page: its frames, requests and questions. `scripts/` runs inside pages.
 - `src/page/frames.rs`, `src/page/scripts/agent.js`: a perception script in an isolated world in every frame, and the private channel to it.
 - `src/page/mod.rs`, `src/page/prompt.rs`, `src/page/network.rs`: one live page, what it asks, what it requests, when it has settled.
 - `src/page/scripts/news.js`, `src/sight/timeline.rs`: what changes in each frame, and the story of a page: actions, requests and changes with their likely cause.
+- `src/page/scripts/signin.js`: finds and fills sign-in forms, in the isolated world. `src/page/scripts/passkey.js`: `navigator.credentials` for pages, which the engine does not have; it runs in the world of the page, so nothing it says is trusted.
 
 ### `src/sight/`
 What the AI sees, now and over time.
@@ -47,6 +49,10 @@ Setting up WebKit, and its calls without safe bindings.
 ### `src/format/`
 What pages are shown on.
 - `src/format/devices.rs`: the phones, foldables and tablets with their sizes and identification; `src/format/mod.rs`: which one pages are shown on, how it is held, and how large that is in the window. `Shell::fit` alone sets the zoom of a page. `src/shell/cards/chooser.rs`: the card to choose.
+
+### `src/keys/`
+What is kept in the keyring of the system.
+- `src/keys/vault.rs`: sign-ins and passkeys per profile. `src/keys/passkey.rs`: which site a key belongs to, making and signing (P-256). `src/keys/pin.rs`: the PIN that shows a site it is the person.
 
 ### `src/settings/`
 What can be chosen and what is allowed.

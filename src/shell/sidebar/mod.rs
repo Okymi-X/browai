@@ -29,6 +29,7 @@ const RIGHT_BUTTON: u32 = 3;
 const MIDDLE_BUTTON: u32 = 2;
 /// A page uses the camera, the microphone or the screen.
 const RECORDS: &str = "media-record-symbolic";
+const ENTER: &str = "Enter the saved sign-in";
 const STOP: &str = "Stop using the camera, the microphone and the screen";
 
 pub struct Sidebar {
@@ -40,6 +41,8 @@ pub struct Sidebar {
     reload: gtk::Button,
     pub address: gtk::Button,
     place: gtk::Label,
+    /// Enters a sign-in that is kept for the site.
+    key: gtk::Button,
     star: gtk::Button,
     pins: gtk::Box,
     pub space: Rc<SpaceName>,
@@ -95,6 +98,7 @@ impl Sidebar {
             reload: icon_button("view-refresh-symbolic", "Reload"),
             address,
             place,
+            key: icon_button("dialog-password-symbolic", ENTER),
             star: icon_button("non-starred-symbolic", "Bookmark this page"),
             pins: gtk::Box::new(gtk::Orientation::Vertical, 6),
             space: SpaceName::new(),
@@ -128,6 +132,8 @@ impl Sidebar {
         let address = row(0, "address");
         address.pack_start(&self.address, true, true, 0);
         address.pack_end(&self.star, false, false, 0);
+        address.pack_end(&self.key, false, false, 0);
+        self.key.set_no_show_all(true);
 
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
         list.pack_start(&self.tabs, false, false, 0);
@@ -196,6 +202,12 @@ impl Sidebar {
             browser.shell.ask_address(browser, false)
         });
         on(&self.star, Browser::toggle_bookmark);
+        let owner = browser.clone();
+        self.key.connect_clicked(move |key| {
+            if let Some(browser) = owner.upgrade() {
+                enter_sign_in(&browser, key);
+            }
+        });
         on(&self.new_tab, |browser| {
             browser.shell.ask_address(browser, true)
         });
@@ -296,6 +308,8 @@ impl Sidebar {
     }
 
     fn show_address(&self, browser: &Browser, person: bool) {
+        self.key
+            .set_visible(person && !browser.kept_names().is_empty());
         let address = browser
             .current()
             .map(|page| page.place())
@@ -530,8 +544,6 @@ fn add_item(menu: &gtk::Menu, browser: &Browser, name: &str, act: impl Fn(&Brows
     menu.append(&item);
 }
 
-/// Opens the menu at the pointer after a click with the right button, otherwise under the
-/// part it belongs to.
 /// The button that stands for a format.
 fn button_of(format: Format) -> Option<Kind> {
     let kind = format.kind()?;
@@ -542,6 +554,8 @@ fn button_of(format: Format) -> Option<Kind> {
     })
 }
 
+/// Opens the menu at the pointer after a click with the right button, otherwise under the
+/// part it belongs to.
 fn show_menu(menu: &gtk::Menu, browser: &Browser, at: &impl IsA<gtk::Widget>) {
     let owner = browser.weak();
     menu.connect_hide(move |_| {
@@ -611,4 +625,21 @@ fn space_menu(browser: &Browser, at: &gtk::Button) {
         });
     }
     show_menu(&menu, browser, at);
+}
+
+/// Enters the one that is kept, or lets the person choose among several.
+fn enter_sign_in(browser: &Browser, key: &gtk::Button) {
+    let names = browser.kept_names();
+    if let [only] = names.as_slice() {
+        browser.enter_for_person(only);
+        return;
+    }
+    let menu = gtk::Menu::new();
+    for name in names {
+        let shown = name.clone();
+        add_item(&menu, browser, &shown, move |browser| {
+            browser.enter_for_person(&name);
+        });
+    }
+    show_menu(&menu, browser, key);
 }

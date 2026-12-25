@@ -2,11 +2,14 @@
 //! first line is the browser's own and says who asks; what the page says stands below it.
 
 use crate::browser::Browser;
+use crate::browser::signing::{Guard, PasskeyAsk};
 use crate::page::Page;
 use crate::page::prompt::{Answer, Prompt, option_labels};
 use crate::settings::options::Permission;
 use crate::settings::policy::is_this_computer;
-use crate::shell::widgets::{hinted, host, keep_keyboard, paragraph, row, set_class};
+use crate::shell::widgets::{
+    clear, hinted, host, keep_keyboard, paragraph, row, set_class, short_label,
+};
 use gtk::gdk::EventMask;
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
@@ -43,6 +46,9 @@ pub struct Question {
     line: Field,
     name: Field,
     password: Field,
+    pin: Field,
+    /// The accounts to choose from, when there are several.
+    accounts: gtk::Box,
     buttons: gtk::Box,
     no: gtk::Button,
     yes: gtk::Button,
@@ -77,6 +83,8 @@ struct Words {
     yes: &'static str,
     /// The careful answer is the one in front.
     is_risky: bool,
+    /// The page chose the moment.
+    is_sudden: bool,
 }
 
 impl Field {
@@ -105,6 +113,8 @@ impl Question {
             line: Field::new("Your answer"),
             name: Field::new("Name"),
             password: Field::new("Password"),
+            pin: Field::new("PIN for passkeys"),
+            accounts: gtk::Box::new(gtk::Orientation::Vertical, 6),
             buttons: row(8, "answers"),
             no: gtk::Button::new(),
             yes: gtk::Button::new(),
@@ -121,9 +131,10 @@ impl Question {
         for text in [&self.title, &self.says, &self.hint] {
             text.set_halign(gtk::Align::Fill);
         }
-        self.password.entry.set_visibility(false);
-        let purpose = gtk::InputPurpose::Password;
-        self.password.entry.set_input_purpose(purpose);
+        for field in [&self.password, &self.pin] {
+            field.entry.set_visibility(false);
+            field.entry.set_input_purpose(gtk::InputPurpose::Password);
+        }
         self.scroller
             .set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         self.scroller.add(&self.says);
@@ -141,6 +152,8 @@ impl Question {
             self.line.holder.upcast_ref(),
             self.name.holder.upcast_ref(),
             self.password.holder.upcast_ref(),
+            self.accounts.upcast_ref(),
+            self.pin.holder.upcast_ref(),
             self.buttons.upcast_ref(),
             self.never.upcast_ref(),
         ] {
@@ -177,13 +190,13 @@ impl Question {
             question.answer(browser, true)
         });
         on(&self.never, Self::refuse_for_good);
-        for field in [&self.line, &self.name, &self.password] {
+        for field in self.fields() {
             let question = Rc::downgrade(self);
             field.entry.connect_activate(move |entry| {
                 let Some(question) = question.upgrade() else {
                     return;
                 };
-                if *entry == question.name.entry {
+                if *entry == question.name.entry && question.password.holder.is_visible() {
                     question.password.entry.grab_focus();
                 } else {
                     question.yes.clicked();
@@ -241,7 +254,7 @@ impl Question {
             return;
         }
         self.turn.set(self.turn.get() + 1);
-        for field in [&self.line, &self.name, &self.password] {
+        for field in self.fields() {
             field.entry.set_text("");
         }
         let asked = page.zip(prompt).map(|(page, prompt)| Asked {
@@ -266,9 +279,12 @@ impl Question {
         let hint = if asked.is_for_person {
             words.hint
         } else {
-            format!("{}\nThe AI answers this.", words.hint)
-                .trim()
-                .into()
+            let who = if prompt.is_for_the_person() {
+                "Only you can allow this. Take over to answer."
+            } else {
+                "The AI answers this."
+            };
+            format!("{}\n{who}", words.hint).trim().into()
         };
         for (label, text) in [
             (&self.title, &words.title),
@@ -285,7 +301,17 @@ impl Question {
         self.line.holder.set_visible(person && default.is_some());
         self.line.entry.set_text(&default.unwrap_or_default());
         let signs_in = person && matches!(prompt, Prompt::SignIn(_));
-        self.name.holder.set_visible(signs_in);
+        self.name
+            .holder
+            .set_visible(signs_in || (person && matches!(prompt, Prompt::Keep(_))));
+        if let Prompt::Keep(entered) = prompt {
+            self.name.entry.set_text(&entered.name);
+        }
+        let passkey = match prompt {
+            Prompt::Passkey(ask) if person => Some(&**ask),
+            _ => None,
+        };
+        self.ask_for_passkey(passkey);
         self.password.holder.set_visible(signs_in);
         if let Prompt::SignIn(request) = prompt
             && request.is_retry()
@@ -301,12 +327,16 @@ impl Question {
         }
         set_class(&self.no, "main", words.is_risky);
         set_class(&self.yes, "main", !words.is_risky);
+        let can_refuse = !kinds(prompt).is_empty() || matches!(prompt, Prompt::Keep(_));
         self.never
-            .set_visible(person && !kinds(prompt).is_empty() && site != NOWHERE);
-        self.wait_for_eyes(words.is_risky);
+            .set_visible(person && can_refuse && site != NOWHERE);
+        self.wait_for_eyes(words.is_risky || words.is_sudden);
 
         // Behind a question that only wants to know something, the page goes on.
-        let is_beside = matches!(prompt, Prompt::Permission { .. });
+        let is_beside = matches!(
+            prompt,
+            Prompt::Permission { .. } | Prompt::Keep(_) | Prompt::Passkey(_)
+        );
         set_class(&self.widget, "behind", !is_beside);
         let align = if is_beside {
             gtk::Align::Start
@@ -321,11 +351,43 @@ impl Question {
         });
     }
 
+    fn fields(&self) -> [&Field; 4] {
+        [&self.line, &self.name, &self.password, &self.pin]
+    }
+
+    /// Lets the person choose the account and prove that it is them.
+    fn ask_for_passkey(&self, ask: Option<&PasskeyAsk>) {
+        clear(&self.accounts);
+        let is_guarded = ask.is_some_and(|ask| !matches!(ask.guard, Guard::Nothing));
+        self.pin
+            .holder
+            .set_visible(is_guarded && ask.is_some_and(can_go_on));
+        let keys = ask.filter(|ask| ask.new_name().is_none() && ask.keys.len() > 1);
+        let mut first: Option<gtk::RadioButton> = None;
+        for key in keys.iter().flat_map(|ask| &ask.keys) {
+            let button = gtk::RadioButton::new();
+            button.add(&short_label(&key.name));
+            button.join_group(first.as_ref());
+            button.set_widget_name(&key.id);
+            self.accounts.add(&button);
+            first.get_or_insert(button);
+        }
+        self.accounts.show_all();
+        self.accounts.set_visible(keys.is_some());
+    }
+
+    fn chosen_account(&self) -> Option<String> {
+        let buttons = self.accounts.children().into_iter();
+        let mut buttons = buttons.filter_map(|child| child.downcast::<gtk::RadioButton>().ok());
+        let chosen = buttons.find(|button| button.is_active())?;
+        Some(chosen.widget_name().into())
+    }
+
     /// A page can choose the moment of a question, so that a click meant for the page would
     /// land on the button that allows something.
-    fn wait_for_eyes(self: &Rc<Self>, is_risky: bool) {
-        self.yes.set_sensitive(!is_risky);
-        if !is_risky {
+    fn wait_for_eyes(self: &Rc<Self>, is_sudden: bool) {
+        self.yes.set_sensitive(!is_sudden);
+        if !is_sudden {
             return;
         }
         let (question, turn) = (Rc::downgrade(self), self.turn.get());
@@ -344,7 +406,7 @@ impl Question {
     pub fn focus(&self) {
         let has_name = !self.name.text().is_empty();
         let first = if has_name { &self.password } else { &self.name };
-        let mut fields = [&self.line, first].into_iter();
+        let mut fields = [&self.line, first, &self.pin].into_iter();
         match fields.find(|field| field.holder.is_visible()) {
             Some(field) => field.entry.grab_focus(),
             None if self.no.style_context().has_class("main") => self.no.grab_focus(),
@@ -403,12 +465,22 @@ impl Question {
                     return;
                 }
             }
+            Prompt::Keep(_) if accept => answer.user = Some(self.name.text()),
+            Prompt::Passkey(_) if accept => {
+                answer.password = Some(self.pin.text());
+                answer.option = self.chosen_account();
+            }
             prompt if accept && default_line(prompt).is_some() => {
                 answer.text = Some(self.line.text());
             }
             _ => {}
         }
-        browser.answer_for_person(&page, &asked.prompt, &answer);
+        if let Some(problem) = browser.answer_for_person(&page, &asked.prompt, &answer) {
+            self.hint.set_text(&problem);
+            self.hint.show();
+            self.pin.entry.set_text("");
+            self.focus();
+        }
     }
 
     /// The person picks files where they always do.
@@ -437,7 +509,10 @@ impl Question {
         if let Some(asked) = asked
             && let Some(page) = asked.page.upgrade()
         {
-            browser.refuse_for_site(&page.address(), kinds(&asked.prompt));
+            match &*asked.prompt {
+                Prompt::Keep(entered) => browser.never_keep(entered),
+                prompt => browser.refuse_for_site(&page.address(), kinds(prompt)),
+            }
             self.answer(browser, false);
         }
     }
@@ -509,6 +584,64 @@ fn words(prompt: &Prompt, site: &str) -> Words {
             says: some_of(&option_labels(menu)),
             ..card(format!("{site} shows a list"), "Close", "")
         },
+        Prompt::Keep(entered) => Words {
+            hint: "It is kept in the keyring of this computer.".into(),
+            ..card(
+                if entered.is_known {
+                    format!("Save the new password for {site}?")
+                } else {
+                    format!("Save this sign-in for {site}?")
+                },
+                "Not now",
+                "Save",
+            )
+        },
+        Prompt::Passkey(ask) => Words {
+            is_sudden: true,
+            ..passkey_words(ask, site)
+        },
+    }
+}
+
+/// There is something to answer yes to.
+fn can_go_on(ask: &PasskeyAsk) -> bool {
+    ask.new_name().is_some() || !ask.keys.is_empty()
+}
+
+fn passkey_words(ask: &PasskeyAsk, site: &str) -> Words {
+    let new_pin = if matches!(ask.guard, Guard::New) {
+        "\nThis site wants to be sure that it is you: choose a PIN with at least 6 characters. All your passkeys here share it."
+    } else {
+        ""
+    };
+    if let Some(name) = ask.new_name() {
+        return Words {
+            title: format!("Make a passkey for {site}?"),
+            says: name,
+            hint: format!(
+                "You then sign in there without a password. It is kept in the keyring of this computer.{new_pin}"
+            ),
+            no: "Cancel",
+            yes: "Make passkey",
+            ..Words::default()
+        };
+    }
+    let (says, hint, yes) = match ask.keys.as_slice() {
+        [] => (
+            String::new(),
+            "There is none for this site here.".to_owned(),
+            "",
+        ),
+        [only] => (only.name.clone(), new_pin.trim().to_owned(), "Sign in"),
+        _ => (String::new(), new_pin.trim().to_owned(), "Sign in"),
+    };
+    Words {
+        title: format!("Sign in to {site} with a passkey?"),
+        says,
+        hint,
+        no: if yes.is_empty() { "Close" } else { "Cancel" },
+        yes,
+        ..Words::default()
     }
 }
 

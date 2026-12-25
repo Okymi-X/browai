@@ -21,8 +21,10 @@ impl Browser {
     /// Changes what is given and leaves the rest.
     pub async fn configure(&self, change: Settings) -> Result<()> {
         change.page.check()?;
-        if change.page.calls.is_some() {
-            bail!("only the person can switch calls on, in the settings of the site; hand off");
+        if change.page.is_for_the_person() {
+            bail!(
+                "only the person can allow calls and sign-ins, in the settings of the site; hand off"
+            );
         }
         let exact = change.size.as_deref().filter(|size| *size != "auto");
         let exact = exact.map(crate::settings::config::parse_size).transpose()?;

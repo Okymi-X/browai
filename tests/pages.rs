@@ -1,6 +1,7 @@
 //! Runs the browser against the fixture site. GTK needs the main thread, so this file
 //! has its own `main` instead of the test harness.
 
+mod signing;
 mod support;
 
 use browai::ai::session::Session;
@@ -79,12 +80,13 @@ fn number(survey: &Survey, name: &str) -> Option<u32> {
 }
 
 fn main() {
+    let scratch = Scratch::new("pages");
+    signing::use_own_keyring(&scratch.join(""));
     let port = support::serve();
     // The same scenarios run in the visible window, for example under Xvfb.
     let hidden = std::env::var_os("BROWAI_TEST_WINDOW").is_none();
     browai::engine::prepare(hidden);
     gtk::init().expect("a display is needed");
-    let scratch = Scratch::new("pages");
     let uploads = scratch.join("uploads");
     std::fs::create_dir_all(&uploads).unwrap();
     std::fs::write(uploads.join("note.txt"), "hello upload").unwrap();
@@ -149,6 +151,7 @@ fn main() {
         the_page_asked_for_arrives(&fixture).await;
         busy_pages_are_understood(&fixture).await;
         sign_ins_are_never_shown(&fixture).await;
+        signing::run(&fixture).await;
         human_checks_are_left_to_people(&fixture).await;
         own_checks_can_be_operated(&fixture).await;
         allowed_checks_come_by_themselves(&fixture).await;

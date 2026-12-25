@@ -1,6 +1,7 @@
 //! The settings of the person: a sheet over the window with one section at a time. The AI
 //! has its own tool for what it may set and cannot open this.
 
+use super::kept;
 use crate::browser::{Browser, links};
 use crate::engine;
 use crate::settings::options::{ADS, Autoplay, DeveloperBar, PageOptions, Permission, Scope};
@@ -276,6 +277,10 @@ impl Settings {
             loading.upcast(),
             self.refusing(scope, &options).upcast(),
         ];
+        if is_site {
+            parts.push(self.signing_in(browser, &options).upcast());
+            parts.push(kept::list(browser, true).upcast());
+        }
         if is_site && can_call(browser) {
             parts.push(self.calling(&options).upcast());
         }
@@ -302,6 +307,41 @@ impl Settings {
             parts.push(forget.upcast());
         }
         parts
+    }
+
+    /// What is kept for the site, and whether the AI may use it.
+    fn signing_in(self: &Rc<Self>, browser: &Browser, options: &PageOptions) -> gtk::Box {
+        let (group, names) = (group(), browser.kept_names());
+        let owner = Rc::downgrade(self);
+        let choose = move |change: PageOptions| {
+            if let Some(settings) = owner.upgrade()
+                && let Some(browser) = settings.browser.borrow().upgrade()
+            {
+                browser.choose(Scope::Site, change);
+            }
+        };
+        let change = choose.clone();
+        let offer = switch(options.keep_sign_ins.unwrap_or(true), move |is_on| {
+            change(PageOptions {
+                keep_sign_ins: Some(is_on),
+                ..PageOptions::default()
+            });
+        });
+        group.add(&field("Offer to save sign-ins", "", &offer));
+        if !names.is_empty() {
+            let may = switch(options.ai_signs_in.unwrap_or_default(), move |is_on| {
+                choose(PageOptions {
+                    ai_signs_in: Some(is_on),
+                    ..PageOptions::default()
+                });
+            });
+            group.add(&field(
+                "The AI may sign in here",
+                "With what is saved below, without seeing the password.",
+                &may,
+            ));
+        }
+        group
     }
 
     fn calling(self: &Rc<Self>, options: &PageOptions) -> gtk::Box {
@@ -619,7 +659,14 @@ fn privacy(browser: &Browser) -> Vec<gtk::Widget> {
         "You will have to sign in again on every site.",
         &data,
     ));
-    vec![browsing.upcast(), traces.upcast()]
+    let kept = explanation("Saved sign-ins and passkeys");
+    let list = kept::list(browser, false);
+    vec![
+        browsing.upcast(),
+        traces.upcast(),
+        kept.upcast(),
+        list.upcast(),
+    ]
 }
 
 fn ai(browser: &Browser) -> Vec<gtk::Widget> {

@@ -92,6 +92,8 @@ impl Session {
                 Either::Right(_) => return,
             }
         };
+        let mut finished = finished;
+        self.browser.blank_out(&mut finished.reply.text);
         // The caller may have left in the meantime; then nobody needs the answer.
         let _ = done.send(finished);
     }
@@ -339,7 +341,17 @@ impl Session {
             Action::Library(ask) => Ok(Done::Told(self.library(page, &ask).into())),
             Action::Watch(ask) => Ok(Done::Told(watch::watch(&self.browser, page, &ask).await?)),
             Action::Wait(wait) => Self::wait(page, wait).await,
+            Action::SignIn(ask) => {
+                let what = self.browser.sign_in_for_ai(page, ask.account.as_deref());
+                Ok(Done::Acted(what.await?, ask.show))
+            }
             Action::Evaluate(script) => {
+                if page.signing.holds_password.get() {
+                    bail!(
+                        "a saved password was entered in this page, so no script of yours runs here until it is loaded again"
+                    );
+                }
+                page.signing.scripted.set(true);
                 page.timeline.ran_script();
                 Ok(match devtools::evaluate(page, &script.script).await? {
                     Some(value) => Done::Told(value.into()),
@@ -440,7 +452,7 @@ impl Session {
             .is_some_and(|prompt| prompt.is_for_the_person());
         if answer.accept && is_theirs {
             bail!(
-                "only the person can allow a site to see or hear them; hand off, or answer accept=false"
+                "only the person can allow a site to see or hear them, or vouch for them with a passkey; hand off, or answer accept=false"
             );
         }
         let roots = &self.browser.config.upload_roots;

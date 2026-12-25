@@ -6,6 +6,7 @@ pub mod control;
 pub mod devtools;
 pub mod engine;
 pub mod format;
+pub mod keys;
 pub mod page;
 pub mod settings;
 pub mod shell;

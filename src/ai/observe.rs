@@ -86,6 +86,11 @@ pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> R
         }
     }
     describe(&mut text, &survey);
+    let asks = |role: &str| role == "password input" || role == "email input";
+    let is_asked = survey.elements.iter().any(|e| asks(&e.about.role));
+    if is_asked && browser.ai_may_sign_in(page) && !browser.kept_names().is_empty() {
+        text.push_str("The person saved a sign-in for this site and lets you use it: sign_in\n");
+    }
     Ok(Reply { text, images })
 }
 

@@ -8,6 +8,7 @@ pub mod library;
 pub mod links;
 pub(crate) mod notify;
 mod preferring;
+pub mod signing;
 mod tabbing;
 pub mod tabs;
 mod trusting;
@@ -18,6 +19,7 @@ use crate::devtools::console::Console;
 use crate::engine;
 use crate::engine::blocking::Blocker;
 use crate::format::Format;
+use crate::keys::vault::Vault;
 use crate::page::Page;
 use crate::page::prompt::{Answer, Prompt};
 use crate::settings::config::Config;
@@ -92,6 +94,11 @@ pub struct Browser {
     _profile: Option<File>,
     /// Certificates that were refused.
     doubts: Doubts,
+    pub(crate) vault: Vault,
+    /// Wrong PINs in a row.
+    wrong_pins: Cell<u32>,
+    /// Passwords that were entered for the AI, which is not to see them.
+    hidden: RefCell<Vec<String>>,
     /// Things to tell the AI that no page is responsible for.
     notices: RefCell<Vec<String>>,
     this: Weak<Self>,
@@ -150,6 +157,9 @@ impl Browser {
             leaving: RefCell::default(),
             can_spell: Cell::default(),
             doubts: Doubts::default(),
+            vault: Vault::open(config.profile_dir.as_deref()),
+            wrong_pins: Cell::default(),
+            hidden: RefCell::default(),
             _profile: profile,
             notices: RefCell::new(notices),
             this: this.clone(),
@@ -174,6 +184,7 @@ impl Browser {
             for page in self.tabs.borrow().iter().filter_map(Tab::page) {
                 page.timeline.restart();
                 page.take_notes();
+                page.withdraw(|prompt| matches!(prompt, Prompt::Keep(_)));
             }
         }
         for page in self.tabs.borrow().iter().filter_map(Tab::page) {
@@ -328,13 +339,23 @@ impl Browser {
     }
 
     /// The person's answer to a question they have seen. By now the page may ask another.
-    pub(crate) fn answer_for_person(&self, page: &Page, asked: &Rc<Prompt>, answer: &Answer) {
-        if page.prompt().is_some_and(|now| Rc::ptr_eq(&now, asked)) {
-            self.person_acts();
-            self.tell(self.answer(page, answer));
-            page.view.grab_focus();
-            self.refresh();
+    /// Returns what was wrong with the answer, if the question stays.
+    pub(crate) fn answer_for_person(
+        &self,
+        page: &Page,
+        asked: &Rc<Prompt>,
+        answer: &Answer,
+    ) -> Option<String> {
+        if !page.prompt().is_some_and(|now| Rc::ptr_eq(&now, asked)) {
+            return None;
         }
+        self.person_acts();
+        let problem = self.answer(page, answer).err();
+        if problem.is_none() {
+            page.view.grab_focus();
+        }
+        self.refresh();
+        problem.map(|problem| problem.to_string())
     }
 
     pub fn navigate(&self, page: &Page, to: &str) -> Result<()> {
@@ -359,6 +380,7 @@ impl Browser {
         let prompt = page
             .prompt()
             .ok_or_else(|| anyhow!("nothing is waiting for an answer"))?;
+        self.settle_keys(page, &prompt, answer)?;
         prompt.resolve(answer)?;
         page.next_prompt();
         if prompt.is_about_leaving() && !answer.accept {

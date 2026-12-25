@@ -229,6 +229,14 @@ impl Browser {
         pages.find(|page| page.view.upcast_ref::<gtk::Widget>() == view)
     }
 
+    /// The page that a view shows, as long as its tab is open.
+    pub(super) fn page_of(&self, view: &WebView) -> Option<Rc<Page>> {
+        let tabs = self.tabs.borrow();
+        tabs.iter()
+            .filter_map(Tab::page)
+            .find(|page| page.view == *view)
+    }
+
     fn tab_of(&self, view: &WebView) -> Option<u32> {
         let tabs = self.tabs.borrow();
         tabs.iter()

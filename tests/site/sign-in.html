@@ -1,0 +1,25 @@
+<!doctype html>
+<title>Sign in</title>
+<!-- ?steps asks for the name first, ?stay answers without leaving and can show the password. -->
+<form id="form" method="post" action="/second.html">
+  <label>Mail <input id="name" type="email" autocomplete="username"></label>
+  <label id="more">Secret <input id="secret" type="password"></label>
+  <button>Send</button>
+</form>
+<button id="show" type="button">Show</button>
+<p id="log"></p>
+<script>
+  const at = (id) => document.getElementById(id), kind = location.search.slice(1);
+  const say = (text) => { at("log").textContent += text + "\n"; };
+  if (kind === "steps") at("more").hidden = true;
+  at("show").onclick = () => { at("secret").type = "text"; };
+  at("form").onsubmit = (event) => {
+    if (kind === "steps" && at("more").hidden) {
+      event.preventDefault();
+      setTimeout(() => { at("more").hidden = false; }, 300);
+    } else if (kind === "stay") {
+      event.preventDefault();
+      say(`${at("name").value} sent ${at("secret").value.length} characters`);
+    }
+  };
+</script>
