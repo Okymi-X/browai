@@ -22,7 +22,10 @@ struct Answer {
 
 impl Client {
     fn start(scratch: &Scratch, arguments: &[&str]) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_browai"))
+        // Another one is given where the tests run on another computer than they are built on.
+        let program = std::env::var_os("BROWAI_TEST_PROGRAM");
+        let program = program.unwrap_or_else(|| env!("CARGO_BIN_EXE_browai").into());
+        let mut child = Command::new(program)
             .args(["--hidden"])
             .env("XDG_DATA_HOME", scratch.join("data"))
             // The keyring of whoever runs this is left alone.
