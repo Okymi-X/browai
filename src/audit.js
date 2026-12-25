@@ -209,42 +209,68 @@ const browaiAudit = ({ walk, clean, short, isShown, isNative, roleOf, nameOf, id
     return faults;
   }
 
+  // An element in words, such as: button "Save".
+  function describe(element) {
+    const text = short(isNative(element) ? nameOf(element) : element.alt || element.innerText);
+    const plain = element.tagName === "IMG" ? "picture" : element.tagName.toLowerCase();
+    const kind = isNative(element) && element.tagName !== "IMG" ? roleOf(element) : plain;
+    return text ? `${kind} "${text}"` : kind;
+  }
+
+  // The findings so far. `add` returns the new one, or null when its kind is full.
+  function collection() {
+    const findings = [];
+    const add = (kind, element, detail) => {
+      if (findings.filter((known) => known.kind === kind).length === MOST) return null;
+      const where = element ? { id: idOf(element), what: describe(element), place: placeOf(element) }
+        : { id: null, what: "", place: "" };
+      const finding = { kind, detail, count: 1, ...where };
+      findings.push(finding);
+      return finding;
+    };
+    return { findings, add };
+  }
+
+  // Faint text of one colour on one ground is one finding with a count.
+  function contrastCounter(add) {
+    const groups = new Map();
+    let unknown = 0;
+    return {
+      unknown: () => unknown,
+      count(element) {
+        const weak = weakContrast(element);
+        if (!weak) return;
+        if (weak.unknown) unknown++;
+        else if (groups.has(weak.group)) groups.get(weak.group).count++;
+        else groups.set(weak.group, add("contrast", element, weak.detail) || { count: 0 });
+      },
+    };
+  }
+
+  function audit({ isTop }) {
+    const { findings, add } = collection(), contrasts = contrastCounter(add);
+    const shown = [...walk(document.body || document.documentElement)].filter((element) => isShown(element));
+    for (const element of shown) {
+      const source = brokenPicture(element), missing = missingName(element);
+      if (source) add("image", element, source);
+      if (missing) add("name", element, missing);
+      contrasts.count(element);
+    }
+    const controls = shown.filter((element) => isNative(element) && !isDisabled(element));
+    for (const { element, detail } of smallTargets(controls)) add("target", element, detail);
+    if (isTop) {
+      for (const { element, detail } of overflow()) add("overflow", element, detail);
+      for (const fault of pageFaults()) add("page", null, fault);
+    }
+    return { findings, unknown: contrasts.unknown() };
+  }
+
   return {
     errorCount: () => errors.length,
     commands: {
-            width: () => innerWidth,
+      width: () => innerWidth,
       errors: ({ since }) => errors.filter((error) => error.time >= since),
-
-      audit({ isTop }) {
-        const findings = [], groups = new Map(), controls = [];
-        const add = (kind, element, detail) => {
-          if (findings.filter((known) => known.kind === kind).length === MOST) return null;
-          const text = short(element && (isNative(element) ? nameOf(element) : element.alt || element.innerText));
-          const what = element && [element.tagName === "IMG" ? "picture" : isNative(element) ? roleOf(element)
-            : element.tagName.toLowerCase(), text && `"${text}"`].filter(Boolean).join(" ");
-          const finding = { kind, detail, count: 1, id: element ? idOf(element) : null, what: what || "",
-            place: element ? placeOf(element) : "" };
-          findings.push(finding);
-          return finding;
-        };
-        let unknown = 0;
-        for (const element of walk(document.body || document.documentElement)) {
-          if (!isShown(element)) continue;
-          const source = brokenPicture(element), missing = missingName(element), weak = weakContrast(element);
-          if (source) add("image", element, source);
-          if (missing) add("name", element, missing);
-          if (isNative(element) && !isDisabled(element)) controls.push(element);
-          if (weak?.unknown) unknown++;
-          else if (weak && groups.has(weak.group)) groups.get(weak.group).count++;
-          else if (weak) groups.set(weak.group, add("contrast", element, weak.detail) || { count: 0 });
-        }
-        for (const { element, detail } of smallTargets(controls)) add("target", element, detail);
-        if (isTop) {
-          for (const { element, detail } of overflow()) add("overflow", element, detail);
-          for (const fault of pageFaults()) add("page", null, fault);
-        }
-        return { findings, unknown };
-      },
+      audit,
     },
   };
 };

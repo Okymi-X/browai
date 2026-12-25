@@ -165,6 +165,8 @@
 - Depends: T-019
 - Acceptance: the person can open the web inspector, see page size, load time, failed requests and script errors in a developer bar, choose a width, and reload without the cache; a check of the page finds errors, broken images, missing names, low contrast, small targets and sideways overflow on phone, tablet and desktop, for the person in the window and for the AI as a tool; what the person does stays hidden from the AI
 - Verification: cargo test: 42 unit, 3 end-to-end and all page tests pass, hidden and with BROWAI_TEST_WINDOW=1; clippy without warnings; bar, list, page check, handles, copy button and inspector used with real mouse and keyboard input in light and dark at 760x560 to 1300x760, also in a split view and while the AI drives
+- Allow: risky src/raw.rs - gtk-rs marks closing a window for good as unsafe; the block states why it is sound here
+- Allow: srp src/audit.js - the counted function is the wrapper of the whole frame script module; the functions inside stay small
 
 ## T-021 Design pass over the whole window
 - Status: todo
