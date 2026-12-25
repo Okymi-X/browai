@@ -21,7 +21,7 @@ use gtk::prelude::*;
 use naming::{Goal, SpaceName};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use webkit2gtk::{WebView, WebViewExt};
+use crate::engine::web::{WebView, WebViewExt};
 
 pub const WIDTH: i32 = 244;
 const PINS_PER_ROW: usize = 4;

@@ -28,6 +28,7 @@
 - 2026-12-25 T-029: WebRTC is off by default and per site: WebKitGTK gives pages every host address (LAN, VPN, IPv6) without mDNS. Engine support is read from the feature list (PeerConnection).
 - 2026-12-25 T-030: Links of other programs go over D-Bus (org.freedesktop.Application on browai.profile-NAME); a window with an AI connected refuses them, so the AI never sees what the person opens.
 - 2026-12-25 T-031: Passwords and passkeys live in the keyring of the system, bound to the exact origin; the AI signs in only where the person allowed it and never sees the password
+- 2026-12-25 T-032: Windows gets a program of its own: GTK window as on Linux, WebView2 (part of Windows) under the names of the engine in src/engine/web; WSL was dropped because the user wants an .exe
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.

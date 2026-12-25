@@ -40,7 +40,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 use tabs::{Closed, Space, Tab};
 use trusting::Doubts;
-use webkit2gtk::{WebContext, WebViewExt};
+use crate::engine::web::{WebContext, WebViewExt};
 
 const PROFILE_IN_USE: &str = "another Browai window uses the profile, so this one is private: it has no saved sign-ins and forgets everything when it closes";
 const HINT: Duration = Duration::from_secs(8);

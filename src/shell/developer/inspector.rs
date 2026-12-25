@@ -15,7 +15,7 @@ use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use webkit2gtk::{WebInspector, WebInspectorExt, WebView, WebViewBase, WebViewExt};
+use crate::engine::web::{WebInspector, WebInspectorExt, WebView, WebViewBase, WebViewExt};
 
 const SIZE: (i32, i32) = (1080, 680);
 const EDGE: u32 = 8;

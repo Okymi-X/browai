@@ -10,7 +10,7 @@ use futures_util::future::join_all;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
-use webkit2gtk::WebViewExt;
+use crate::engine::web::WebViewExt;
 
 const MAX_MARKS: usize = 150;
 const MAX_FOUND: usize = 20;

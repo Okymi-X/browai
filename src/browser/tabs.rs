@@ -5,7 +5,7 @@ use crate::page::Page;
 use gtk::cairo::Surface;
 use std::rc::Rc;
 use std::time::Instant;
-use webkit2gtk::{MediaCaptureState, WebView, WebViewExt, WebViewSessionState};
+use crate::engine::web::{MediaCaptureState, WebView, WebViewExt, WebViewSessionState};
 
 pub struct Tab {
     pub id: u32,

@@ -7,7 +7,7 @@ use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
-use webkit2gtk::WebViewExt;
+use crate::engine::web::WebViewExt;
 
 pub const THICKNESS: i32 = 14;
 const LINE: (i32, i32) = (4, 44);

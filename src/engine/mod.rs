@@ -3,6 +3,7 @@
 pub mod blocking;
 pub mod memory;
 pub(crate) mod raw;
+pub mod web;
 
 use crate::settings::config::Config;
 use anyhow::{Context as _, Result};
@@ -11,7 +12,7 @@ use gtk::prelude::*;
 use std::fs::{File, TryLockError};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
-use webkit2gtk::{
+use crate::engine::web::{
     CacheModel, CookieManagerExt, CookiePersistentStorage, MemoryPressureSettings,
     NetworkProxyMode, NetworkProxySettings, WebContext, WebContextExt, WebsiteDataManager,
     WebsiteDataManagerExt,

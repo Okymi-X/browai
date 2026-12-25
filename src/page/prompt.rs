@@ -8,7 +8,7 @@ use gtk::gio::{TlsCertificate, TlsCertificateFlags};
 use gtk::glib::prelude::*;
 use std::path::PathBuf;
 use std::rc::Rc;
-use webkit2gtk::{
+use crate::engine::web::{
     AuthenticationRequest, AuthenticationRequestExt, Credential, CredentialPersistence,
     DeviceInfoPermissionRequest, FileChooserRequest, FileChooserRequestExt,
     GeolocationPermissionRequest, MediaKeySystemPermissionRequest, NotificationPermissionRequest,

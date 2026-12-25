@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 use std::pin::pin;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use webkit2gtk::{
+use crate::engine::web::{
     PrintOperation, PrintOperationExt, SaveMode, URIResponseExt, WebResourceExt, WebViewExt,
 };
 

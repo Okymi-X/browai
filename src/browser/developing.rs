@@ -10,7 +10,7 @@ use crate::sight::perceive;
 use anyhow::{Context as _, Result};
 use gtk::glib;
 use std::rc::Rc;
-use webkit2gtk::{WebInspectorExt, WebViewExt};
+use crate::engine::web::{WebInspectorExt, WebViewExt};
 
 impl Browser {
     /// Whether the developer bar belongs below the page in front.

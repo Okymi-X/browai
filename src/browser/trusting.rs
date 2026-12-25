@@ -7,7 +7,7 @@ use crate::page::prompt::Prompt;
 use gtk::gio::{TlsCertificate, TlsCertificateFlags};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use webkit2gtk::WebContextExt;
+use crate::engine::web::WebContextExt;
 
 /// By host and port.
 #[derive(Default)]

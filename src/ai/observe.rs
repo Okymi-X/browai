@@ -12,7 +12,7 @@ use anyhow::{Result, bail};
 use gtk::glib;
 use std::fmt::Write as _;
 use std::time::Duration;
-use webkit2gtk::WebViewExt;
+use crate::engine::web::WebViewExt;
 
 const MAX_ENLARGE: f64 = 3.0;
 const STILL_NEW: Duration = Duration::from_secs(20);

@@ -29,7 +29,7 @@ use sidebar::Sidebar;
 use sidebar::drawer::Drawer;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use webkit2gtk::{PrintOperation, PrintOperationExt, WebView, WebViewExt};
+use crate::engine::web::{PrintOperation, PrintOperationExt, WebView, WebViewExt};
 use widgets::brand::Welcome;
 use widgets::{color, row, set_class};
 use window::grip::{self, Grip, Pull};

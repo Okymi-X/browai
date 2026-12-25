@@ -17,7 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
-use webkit2gtk::{
+use crate::engine::web::{
     AuthenticationRequest, AuthenticationRequestExt, FileChooserRequest, FileChooserRequestExt,
     ScriptDialog, ScriptDialogType,
 };

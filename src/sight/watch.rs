@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::json;
 use std::fmt::Write as _;
 use std::time::Duration;
-use webkit2gtk::WebViewExt;
+use crate::engine::web::WebViewExt;
 
 const PAUSE: Duration = Duration::from_millis(120);
 const LONGEST: f64 = 30.0;

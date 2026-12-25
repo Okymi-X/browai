@@ -9,7 +9,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use std::rc::Rc;
 use std::time::Instant;
-use webkit2gtk::{BackForwardListExt, MediaCaptureState, WebView, WebViewExt};
+use crate::engine::web::{BackForwardListExt, MediaCaptureState, WebView, WebViewExt};
 
 const REOPENABLE: usize = 20;
 const MAX_NAME: usize = 40;

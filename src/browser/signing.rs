@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use webkit2gtk::WebViewExt;
+use crate::engine::web::WebViewExt;
 
 const LOOK_AGAIN: Duration = Duration::from_millis(400);
 /// A sign-in that is still being asked for after this did not work.

@@ -264,10 +264,18 @@
 - Verification: clippy clean, 55 unit tests, all page tests with a keyring in a file (saving, other host refused, private window keeps nothing, the AI signs in without seeing the password, passkey signatures checked by the page itself); cards, key button and settings looked at in a window
 - Allow: risky tests/signing/mod.rs - the test sets three variables before any thread starts, so that the keyring of the person is never touched; the block states its safety argument
 
-## T-032 Windows and macOS
+## T-032 Browai.exe for Windows
 - Status: doing
 - Type: feat
 - Branch: feat/T-032-browai-exe
 - Depends: T-031
-- Acceptance: Browai runs on Windows with its window and on macOS, installed by documented steps that were tried where a machine for it exists; what was not tried is named
+- Acceptance: a Windows program of its own, without WSL and without anything of Edge to be seen: the window, cards, cursor, settings and sign-ins of Browai over the web engine that is part of Windows; the AI drives it over stdio with the same tools; the page tests that apply pass in a Windows machine; built on Linux by one documented command; Linux stays as it is
+- Verification: pending
+
+## T-033 Browai for macOS
+- Status: todo
+- Type: feat
+- Branch: feat/T-033-macos
+- Depends: T-032
+- Acceptance: Browai runs on macOS over the engine of the system, through the same single place that names the engine; what could not be tried without a Mac is named
 - Verification: pending

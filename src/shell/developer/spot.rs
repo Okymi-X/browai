@@ -8,7 +8,7 @@ use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
-use webkit2gtk::WebView;
+use crate::engine::web::WebView;
 
 const SHOWN: Duration = Duration::from_millis(2500);
 /// Room between the element and its frame.

@@ -6,7 +6,7 @@ use crate::settings::options::{PageOptions, Permission, Scope};
 use crate::settings::policy;
 use gtk::glib;
 use gtk::prelude::*;
-use webkit2gtk::{WebContextExt, WebsiteDataManagerExt};
+use crate::engine::web::{WebContextExt, WebsiteDataManagerExt};
 
 /// Two are enough to go back and forth, and each one costs memory.
 const AWAKE: usize = 2;

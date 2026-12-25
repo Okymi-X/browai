@@ -5,7 +5,7 @@ use anyhow::{Context as _, Result, bail};
 use gtk::gdk::{self, EventType, ModifierType, ffi};
 use gtk::glib::{self, translate::*};
 use gtk::prelude::*;
-use webkit2gtk::WebView;
+use crate::engine::web::WebView;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Button {

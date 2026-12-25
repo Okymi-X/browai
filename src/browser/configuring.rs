@@ -12,7 +12,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use std::fmt::Write as _;
 use std::rc::Rc;
-use webkit2gtk::{WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes};
+use crate::engine::web::{WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes};
 
 const ZOOM_STEP: f64 = 1.1;
 

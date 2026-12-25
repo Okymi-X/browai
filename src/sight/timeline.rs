@@ -13,7 +13,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
-use webkit2gtk::{URIResponseExt, WebResourceExt, WebViewExt};
+use crate::engine::web::{URIResponseExt, WebResourceExt, WebViewExt};
 
 const KEPT: usize = 120;
 /// How long after an action, an answer or a load a change still counts as caused by it.

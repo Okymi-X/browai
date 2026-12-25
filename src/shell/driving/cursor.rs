@@ -13,7 +13,7 @@ use std::cell::{Cell, RefCell};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use webkit2gtk::WebView;
+use crate::engine::web::WebView;
 
 /// Height of the pointer from the logo, with its white edge.
 const POINTER: f64 = 46.0;

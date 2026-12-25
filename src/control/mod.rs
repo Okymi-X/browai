@@ -16,7 +16,7 @@ use input::{Button, Key};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
-use webkit2gtk::WebViewExt;
+use crate::engine::web::WebViewExt;
 
 /// Between two steps of the wheel.
 const NOTCH: Duration = Duration::from_millis(16);

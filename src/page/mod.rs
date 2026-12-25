@@ -27,7 +27,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
-use webkit2gtk::{
+use crate::engine::web::{
     AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, LoadEvent, NavigationAction,
     NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, PermissionRequest,
     PermissionRequestExt, PointerLockPermissionRequest, PolicyDecision, PolicyDecisionExt,
@@ -463,7 +463,7 @@ impl Page {
             self.ask(prompt, browser);
             return true;
         }
-        let was_dropped = error.matches(webkit2gtk::NetworkError::Cancelled)
+        let was_dropped = error.matches(crate::engine::web::NetworkError::Cancelled)
             || error.matches(gio::IOErrorEnum::Cancelled);
         // Loading of the page before it also ends like this, when the next one is asked for.
         let address = policy::without_sign_in(address);
@@ -476,10 +476,10 @@ impl Page {
         }
         // Whoever asked for the page tries again and tells about it.
         if !is_missed
-            && !error.matches(webkit2gtk::NetworkError::Cancelled)
+            && !error.matches(crate::engine::web::NetworkError::Cancelled)
             // A video or sound opened directly loads in the engine's own player.
-            && !error.matches(webkit2gtk::PluginError::WillHandleLoad)
-            && !error.matches(webkit2gtk::PolicyError::FrameLoadInterruptedByPolicyChange)
+            && !error.matches(crate::engine::web::PluginError::WillHandleLoad)
+            && !error.matches(crate::engine::web::PolicyError::FrameLoadInterruptedByPolicyChange)
         {
             self.note(format!("loading {address} failed: {}", error.message()));
         }

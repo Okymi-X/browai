@@ -6,7 +6,7 @@ use crate::shell::Shell;
 use crate::shell::cards::question::Question;
 
 use gtk::prelude::*;
-use webkit2gtk::WebView;
+use crate::engine::web::WebView;
 
 const ANY_BUTTON: u32 = 0;
 

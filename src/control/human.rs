@@ -9,7 +9,7 @@ use gtk::glib;
 use serde::Deserialize;
 use serde_json::json;
 use std::time::{Duration, Instant};
-use webkit2gtk::WebViewExt;
+use crate::engine::web::WebViewExt;
 
 const POLL: Duration = Duration::from_millis(250);
 /// How long a page that checks the browser by itself gets.
