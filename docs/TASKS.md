@@ -219,3 +219,11 @@
 - Depends: T-025
 - Acceptance: with the Galaxy Z Fold7 unfolded (750 px) in a window with 826 px for the page, the check runs at 360, 750 and 826 px
 - Verification: the code went to main before its branch was opened, the record through the gate; unit test of the chosen widths; cargo test, clippy with -D warnings; the finished program driven as the AI with the unfolded Fold7 checks at 360, 750 and 826 px
+
+## T-027 Faults found on live sites
+- Status: todo
+- Type: fix
+- Branch: pending
+- Depends: T-026
+- Acceptance: a full-page check of Cloudflare is recognised from the first moment and given its time to pass by itself; a check that covers the page counts as in front of it; every kind of reply names an open check; navigate says so when the page before took the place of the new one, after trying once more; slow servers get more time; the tools are tried on live sites and what fails there is fixed
+- Verification: pending
