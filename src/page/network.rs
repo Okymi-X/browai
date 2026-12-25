@@ -1,11 +1,11 @@
 //! What a tab has requested, for debugging and for knowing when a page has settled.
 
+use crate::engine::web::{URIRequestExt, URIResponseExt, WebResource, WebResourceExt};
 use crate::settings::policy;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use crate::engine::web::{URIRequestExt, URIResponseExt, WebResource, WebResourceExt};
 
 const KEPT: usize = 150;
 const KEPT_FAILURES: usize = 100;

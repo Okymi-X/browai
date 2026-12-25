@@ -1,5 +1,6 @@
 //! Combines what the frame scripts see into one view of the page.
 
+use crate::engine::web::WebViewExt;
 use crate::page::Page;
 use crate::page::frames::{Frame, Token};
 use crate::sight::refs::Refs;
@@ -10,7 +11,6 @@ use futures_util::future::join_all;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
-use crate::engine::web::WebViewExt;
 
 const MAX_MARKS: usize = 150;
 const MAX_FOUND: usize = 20;

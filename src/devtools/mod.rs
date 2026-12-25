@@ -8,6 +8,9 @@ use crate::ai::observe;
 use crate::browser::Browser;
 use crate::control;
 use crate::engine::memory;
+use crate::engine::web::{
+    PrintOperation, PrintOperationExt, SaveMode, URIResponseExt, WebResourceExt, WebViewExt,
+};
 use crate::page::Page;
 use crate::settings::policy;
 use anyhow::{Context as _, Result, anyhow, bail};
@@ -18,9 +21,6 @@ use std::fmt::Write as _;
 use std::pin::pin;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use crate::engine::web::{
-    PrintOperation, PrintOperationExt, SaveMode, URIResponseExt, WebResourceExt, WebViewExt,
-};
 
 const MAX_RESULT: usize = 20_000;
 const SCRIPT_LIMIT: Duration = Duration::from_secs(30);

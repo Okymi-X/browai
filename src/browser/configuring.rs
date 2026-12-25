@@ -3,6 +3,9 @@
 use super::Browser;
 use crate::ai::actions::{Pace, Settings};
 use crate::browser::tabs::Tab;
+use crate::engine::web::{
+    WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
+};
 use crate::format::devices::{Device, Kind};
 use crate::format::{Format, PageSize};
 use crate::page::Page;
@@ -12,7 +15,6 @@ use gtk::glib;
 use gtk::prelude::*;
 use std::fmt::Write as _;
 use std::rc::Rc;
-use crate::engine::web::{WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes};
 
 const ZOOM_STEP: f64 = 1.1;
 

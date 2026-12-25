@@ -18,6 +18,7 @@ use crate::control::hand;
 use crate::devtools::console::Console;
 use crate::engine;
 use crate::engine::blocking::Blocker;
+use crate::engine::web::{WebContext, WebViewExt};
 use crate::format::Format;
 use crate::keys::vault::Vault;
 use crate::page::Page;
@@ -40,7 +41,6 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 use tabs::{Closed, Space, Tab};
 use trusting::Doubts;
-use crate::engine::web::{WebContext, WebViewExt};
 
 const PROFILE_IN_USE: &str = "another Browai window uses the profile, so this one is private: it has no saved sign-ins and forgets everything when it closes";
 const HINT: Duration = Duration::from_secs(8);

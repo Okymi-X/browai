@@ -1,5 +1,6 @@
 //! A frame around a part of the page that a fault is about, for the eyes of the person.
 
+use crate::engine::web::WebView;
 use crate::shell::widgets::color;
 use crate::sight::vision::Rect;
 use gtk::cairo;
@@ -8,7 +9,6 @@ use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
-use crate::engine::web::WebView;
 
 const SHOWN: Duration = Duration::from_millis(2500);
 /// Room between the element and its frame.

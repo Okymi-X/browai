@@ -3,6 +3,10 @@
 
 use crate::browser::Browser;
 use crate::browser::signing::{Guard, PasskeyAsk};
+use crate::engine::web::{
+    AuthenticationRequest, AuthenticationRequestExt, FileChooserRequest, FileChooserRequestExt,
+    ScriptDialog, ScriptDialogType,
+};
 use crate::page::Page;
 use crate::page::prompt::{Answer, Prompt, option_labels};
 use crate::settings::options::Permission;
@@ -17,10 +21,6 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
-use crate::engine::web::{
-    AuthenticationRequest, AuthenticationRequestExt, FileChooserRequest, FileChooserRequestExt,
-    ScriptDialog, ScriptDialogType,
-};
 
 const WIDTH: i32 = 420;
 /// The least that stays free beside the card, and the most above it.

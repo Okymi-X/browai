@@ -1,7 +1,7 @@
 # Memory
 
 ## Current state
-- main has T-001..T-028. Audit on live sites done: 25 of 26 protected sites open without help. Missing by engine: video calls (WebRTC), DRM video, passkeys, AV1, WebGPU, file pickers for editing local files. Next idea: none planned.
+- main has T-001..T-031. T-032 (Browai.exe): engine named in one place (src/engine/web), protocol and private channel for WebView2 written and tried in Windows 11. Next: src/engine/web/windows with view, loading, prompts, downloads, capture, settings under the names of webkit2gtk; then input, keyring, cards above the page, packing. T-033 is macOS.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
@@ -29,6 +29,7 @@
 - 2026-12-25 T-030: Links of other programs go over D-Bus (org.freedesktop.Application on browai.profile-NAME); a window with an AI connected refuses them, so the AI never sees what the person opens.
 - 2026-12-25 T-031: Passwords and passkeys live in the keyring of the system, bound to the exact origin; the AI signs in only where the person allowed it and never sees the password
 - 2026-12-25 T-032: Windows gets a program of its own: GTK window as on Linux, WebView2 (part of Windows) under the names of the engine in src/engine/web; WSL was dropped because the user wants an .exe
+- 2026-12-25 T-032: Tried in Windows 11: GTK 3.24 cross-compiled on Linux with the MSYS2 ucrt64 libraries, WebView2 in a native child window, cards above it as native child windows or see-through popups, scripts in an isolated world and trusted input through the inspector protocol inside the program
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -74,6 +75,7 @@
 - 2026-12-25 T-029: A synthetic touch event must not set emulating_pointer: the engine takes swipes for mouse drags, does not scroll, and WebKitGTK 2.54.6 drops the first tap's click.
 - 2026-12-25 T-030: Enchant finds no dictionaries without the hunspell package, and WebKit wants names with a country (fr_FR): dictionaries() in preferring.rs completes short ones.
 - 2026-12-25 T-031: Page tests with sound, video or fast clicks fail on main as well when every core is busy (a virtual machine is enough); repeat them on a calm computer before looking for a cause
+- 2026-12-25 T-032: WebView2 140: Target.setAutoAttach with waitForDebuggerOnStart leaves frames of other sites blank for good, as commands to them get no answer; attach without waiting and use runImmediately
 
 ## Commands
 - Build: `cargo build --release`

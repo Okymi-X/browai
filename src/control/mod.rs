@@ -6,6 +6,7 @@ pub mod input;
 
 use crate::ai::actions::MouseAct;
 use crate::browser::Browser;
+use crate::engine::web::WebViewExt;
 use crate::page::Page;
 use crate::sight::perceive::{self, Target};
 use crate::sight::vision::{Rect, View};
@@ -16,7 +17,6 @@ use input::{Button, Key};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
-use crate::engine::web::WebViewExt;
 
 /// Between two steps of the wheel.
 const NOTCH: Duration = Duration::from_millis(16);

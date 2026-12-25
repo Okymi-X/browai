@@ -2,6 +2,7 @@
 //! and page loads are recorded here, requests come from the network log, and changes from
 //! the frame scripts.
 
+use crate::engine::web::{URIResponseExt, WebResourceExt, WebViewExt};
 use crate::page::Page;
 use crate::page::frames::Token;
 use crate::sight::perceive;
@@ -13,7 +14,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
-use crate::engine::web::{URIResponseExt, WebResourceExt, WebViewExt};
 
 const KEPT: usize = 120;
 /// How long after an action, an answer or a load a change still counts as caused by it.

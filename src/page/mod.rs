@@ -16,6 +16,15 @@ use frames::{Frames, News};
 use network::Network;
 use prompt::Prompt;
 
+use crate::engine::web::{
+    AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, LoadEvent, NavigationAction,
+    NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, PermissionRequest,
+    PermissionRequestExt, PointerLockPermissionRequest, PolicyDecision, PolicyDecisionExt,
+    PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, Settings, SettingsExt,
+    SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
+    UserContentManagerExt, UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt, WebView,
+    WebViewExt, WebsitePolicies,
+};
 use crate::sight::timeline::Timeline;
 use crate::sight::vision::View;
 use gtk::cairo::ImageSurface;
@@ -27,15 +36,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
-use crate::engine::web::{
-    AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, LoadEvent, NavigationAction,
-    NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, PermissionRequest,
-    PermissionRequestExt, PointerLockPermissionRequest, PolicyDecision, PolicyDecisionExt,
-    PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, Settings, SettingsExt,
-    SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
-    UserContentManagerExt, UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt, WebView,
-    WebViewExt, WebsitePolicies,
-};
 
 const FIRST_LOOK: Duration = Duration::from_millis(80);
 /// A page that crashes twice within this time is left alone.

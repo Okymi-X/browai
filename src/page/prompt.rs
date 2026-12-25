@@ -2,12 +2,6 @@
 
 use crate::browser::signing::{Entered, PasskeyAsk};
 use crate::engine::raw;
-use crate::settings::options::Permission;
-use anyhow::{Result, bail};
-use gtk::gio::{TlsCertificate, TlsCertificateFlags};
-use gtk::glib::prelude::*;
-use std::path::PathBuf;
-use std::rc::Rc;
 use crate::engine::web::{
     AuthenticationRequest, AuthenticationRequestExt, Credential, CredentialPersistence,
     DeviceInfoPermissionRequest, FileChooserRequest, FileChooserRequestExt,
@@ -16,6 +10,12 @@ use crate::engine::web::{
     ScriptDialogType, UserMediaPermissionRequest, UserMediaPermissionRequestExt,
     WebsiteDataAccessPermissionRequest, WebsiteDataAccessPermissionRequestExt,
 };
+use crate::settings::options::Permission;
+use anyhow::{Result, bail};
+use gtk::gio::{TlsCertificate, TlsCertificateFlags};
+use gtk::glib::prelude::*;
+use std::path::PathBuf;
+use std::rc::Rc;
 
 pub enum Prompt {
     Dialog(ScriptDialog),

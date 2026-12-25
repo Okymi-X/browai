@@ -3,6 +3,7 @@
 
 use crate::browser::Browser;
 use crate::engine::raw;
+use crate::engine::web::{WebInspector, WebInspectorExt, WebView, WebViewBase, WebViewExt};
 use crate::page::shown_address;
 use crate::shell::DARK;
 use crate::shell::LIGHT;
@@ -15,7 +16,6 @@ use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use crate::engine::web::{WebInspector, WebInspectorExt, WebView, WebViewBase, WebViewExt};
 
 const SIZE: (i32, i32) = (1080, 680);
 const EDGE: u32 = 8;

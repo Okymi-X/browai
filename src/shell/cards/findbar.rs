@@ -1,11 +1,11 @@
 //! Finding text on the page, for the person.
 
 use crate::browser::Browser;
+use crate::engine::web::{FindController, FindControllerExt, FindOptions, WebViewExt};
 use crate::shell::widgets::{floating, hinted, icon_button, row};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::rc::{Rc, Weak};
-use crate::engine::web::{FindController, FindControllerExt, FindOptions, WebViewExt};
 
 const MANY: u32 = 1000;
 

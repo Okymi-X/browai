@@ -5,6 +5,7 @@ mod naming;
 
 use crate::browser::Browser;
 use crate::browser::tabs::{Space, TabInfo};
+use crate::engine::web::{WebView, WebViewExt};
 use crate::format::Format;
 use crate::format::devices::Kind;
 use crate::settings::policy::is_this_computer;
@@ -21,7 +22,6 @@ use gtk::prelude::*;
 use naming::{Goal, SpaceName};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use crate::engine::web::{WebView, WebViewExt};
 
 pub const WIDTH: i32 = 244;
 const PINS_PER_ROW: usize = 4;

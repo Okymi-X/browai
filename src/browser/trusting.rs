@@ -2,12 +2,12 @@
 //! that loading was cancelled, so what to ask about is kept here.
 
 use super::Browser;
+use crate::engine::web::WebContextExt;
 use crate::page::Page;
 use crate::page::prompt::Prompt;
 use gtk::gio::{TlsCertificate, TlsCertificateFlags};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use crate::engine::web::WebContextExt;
 
 /// By host and port.
 #[derive(Default)]

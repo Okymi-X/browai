@@ -9,6 +9,7 @@ mod widgets;
 mod window;
 
 use crate::browser::Browser;
+use crate::engine::web::{PrintOperation, PrintOperationExt, WebView, WebViewExt};
 use crate::format::PageSize;
 use crate::page::Page;
 use cards::chooser::Chooser;
@@ -29,7 +30,6 @@ use sidebar::Sidebar;
 use sidebar::drawer::Drawer;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use crate::engine::web::{PrintOperation, PrintOperationExt, WebView, WebViewExt};
 use widgets::brand::Welcome;
 use widgets::{color, row, set_class};
 use window::grip::{self, Grip, Pull};

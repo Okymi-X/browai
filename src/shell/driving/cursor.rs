@@ -2,6 +2,7 @@
 //! what it is about to use, when it presses and what it is doing. It is part of the
 //! window, not of the page, so neither the page nor the AI's captures contain it.
 
+use crate::engine::web::WebView;
 use crate::shell::widgets::brand::Pointer;
 use crate::shell::widgets::color;
 use crate::sight::vision::Rect;
@@ -13,7 +14,6 @@ use std::cell::{Cell, RefCell};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use crate::engine::web::WebView;
 
 /// Height of the pointer from the logo, with its white edge.
 const POINTER: f64 = 46.0;

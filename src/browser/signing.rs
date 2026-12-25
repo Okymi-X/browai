@@ -3,6 +3,7 @@
 
 use super::Browser;
 use crate::control;
+use crate::engine::web::WebViewExt;
 use crate::keys::passkey::{self, Verify, Wish};
 use crate::keys::vault::Kept;
 use crate::keys::{Pin, passkey::Passkey};
@@ -19,7 +20,6 @@ use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use crate::engine::web::WebViewExt;
 
 const LOOK_AGAIN: Duration = Duration::from_millis(400);
 /// A sign-in that is still being asked for after this did not work.

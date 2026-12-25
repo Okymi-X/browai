@@ -4,6 +4,10 @@
 //! reach cross-origin frames without the page being able to notice.
 
 use crate::engine::raw::Reply;
+use crate::engine::web::{
+    UserContentInjectedFrames, UserContentManager, UserContentManagerExt, UserScript,
+    UserScriptInjectionTime,
+};
 use anyhow::{Result, anyhow, bail};
 use futures_channel::oneshot;
 use gtk::glib::{self, prelude::*};
@@ -15,10 +19,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use crate::engine::web::{
-    UserContentInjectedFrames, UserContentManager, UserContentManagerExt, UserScript,
-    UserScriptInjectionTime,
-};
 
 const CHANNEL: &str = "browai";
 const WORLD: &str = "browai";

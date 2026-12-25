@@ -3,13 +3,13 @@
 use super::{Browser, FIRST_SPACE, no_tab};
 use crate::browser::library::{SavedTab, SavedTabs};
 use crate::browser::tabs::{Body, Closed, Sleeper, Space, Tab, TabInfo};
+use crate::engine::web::{BackForwardListExt, MediaCaptureState, WebView, WebViewExt};
 use crate::page::{Origin, Page};
 use anyhow::{Result, anyhow, bail};
 use gtk::glib;
 use gtk::prelude::*;
 use std::rc::Rc;
 use std::time::Instant;
-use crate::engine::web::{BackForwardListExt, MediaCaptureState, WebView, WebViewExt};
 
 const REOPENABLE: usize = 20;
 const MAX_NAME: usize = 40;

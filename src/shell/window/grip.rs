@@ -1,13 +1,13 @@
 //! Handles that are pulled to change the size of what stands beside them.
 
 use crate::browser::Browser;
+use crate::engine::web::WebViewExt;
 use crate::shell::widgets::mark_pointed;
 use gtk::gdk::{self, EventMask};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
-use crate::engine::web::WebViewExt;
 
 pub const THICKNESS: i32 = 14;
 const LINE: (i32, i32) = (4, 44);
