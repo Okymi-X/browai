@@ -143,8 +143,17 @@ impl WebInspector {
         let tools = self.imp().tools.get_or_init(|| place_for_tools(self));
         tools.show();
         let _ = self.imp().opened.all().iter().any(|told| told(self));
-        let inspector = self.downgrade();
+        let (inspector, is_new) = (self.downgrade(), Cell::new(true));
         glib::timeout_add_local(WATCH, move || {
+            // When its window went, the page got the keyboard, and with it came the browser.
+            if let Some(inspector) = inspector.upgrade().filter(|_| is_new.take()) {
+                let _ = inspector
+                    .imp()
+                    .wanted
+                    .all()
+                    .iter()
+                    .any(|told| told(&inspector));
+            }
             // SAFETY: only asks.
             if unsafe { IsWindow(Some(window)) }.as_bool() {
                 if let (Some(inspector), Some(edge)) = (inspector.upgrade(), edge_of(window)) {
