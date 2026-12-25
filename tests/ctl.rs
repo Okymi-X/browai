@@ -1,5 +1,6 @@
 //! Drives a window that stays open from the command line, as `browai ctl`.
 
+mod program;
 mod support;
 
 use std::io::Write;
@@ -39,14 +40,10 @@ impl Terminal {
     }
 
     fn command(&self, words: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_browai"));
+        let mut command = program::browai(&self.scratch);
         command
             .args(["ctl", "--profile", &self.profile])
             .args(words)
-            .env("XDG_DATA_HOME", self.scratch.join("data"))
-            .env("SECRET_BACKEND", "file")
-            .env("SECRET_FILE_TEST_PATH", self.scratch.join("test.keyring"))
-            .env("SECRET_FILE_TEST_PASSWORD", "test")
             .stdin(Stdio::null());
         command
     }

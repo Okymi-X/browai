@@ -7,11 +7,13 @@ use crate::shell::driving::life::bow;
 use anyhow::{Result, bail};
 use gtk::gdk::ModifierType;
 use gtk::glib;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Nobody watches: just enough steps for a page to notice a movement.
 const FAST: Duration = Duration::from_millis(80);
 const FRAME: Duration = Duration::from_millis(8);
+/// The largest part of a way that is gone in one move.
+const LONGEST_MOVE: f64 = 0.2;
 /// Somebody watches: longer ways take longer, up to a limit.
 const SHORTEST: f64 = 0.16;
 const LONGEST: f64 = 0.52;
@@ -44,10 +46,15 @@ pub async fn travel(
 ) -> Result<()> {
     let (width, height) = page.size();
     let from = page.pointer.get().unwrap_or((width / 2.0, height / 2.0));
-    let time = time.unwrap_or_else(|| pace(page, from, to));
-    let steps = (time.as_millis() / FRAME.as_millis()).max(1) as u32;
-    for step in 1..=steps {
-        let done = eased(f64::from(step) / f64::from(steps));
+    let time = time.unwrap_or_else(|| pace(page, from, to)).max(FRAME);
+    let frame = (FRAME.as_secs_f64() / time.as_secs_f64()).min(1.0);
+    let (started, mut way) = (Instant::now(), 0.0);
+    // By the clock, as not every system wakes up in time. One that is busy still goes there in
+    // several moves, which is how sites know a drag.
+    while way < 1.0 {
+        let due = started.elapsed().as_secs_f64() / time.as_secs_f64() + frame;
+        way = due.min(way + frame.max(LONGEST_MOVE)).min(1.0);
+        let done = eased(way);
         let along = |from: f64, to: f64| from + (to - from) * done;
         let place = (along(from.0, to.0), along(from.1, to.1));
         // What is dragged stays on the straight way, and so does its cursor.

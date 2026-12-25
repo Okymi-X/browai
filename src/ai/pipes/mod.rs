@@ -8,4 +8,4 @@ pub use linux::{client_is_connected, find_terminal, take};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{client_is_connected, find_terminal, take};
+pub use windows::{client_is_connected, find_terminal, keep, take};

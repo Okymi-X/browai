@@ -37,9 +37,8 @@ pub fn web_context(config: &Config) -> Result<WebContext> {
     };
     // As on Linux: whoever scrolls sees at once where that led, and a page that did not open
     // is not asked for again behind the back of whoever goes on.
-    let mut arguments = format!(
-        "--disable-features={LEFT_OUT} --disable-smooth-scrolling --disable-auto-reload"
-    );
+    let mut arguments =
+        format!("--disable-features={LEFT_OUT} --disable-smooth-scrolling --disable-auto-reload");
     if let Some(proxy) = &config.proxy {
         // Calls would go around it and show the address it hides.
         arguments.push_str(&format!(

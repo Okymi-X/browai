@@ -146,8 +146,16 @@ fn take_nothing(widget: &gtk::Widget) {
 /// Everything of a widget that is more there than not.
 fn shape_of(widget: &gtk::Widget, (width, height): (i32, i32)) -> Option<Region> {
     let picture = ImageSurface::create(cairo::Format::ARgb32, width, height).ok()?;
-    widget.draw(&cairo::Context::new(&picture).ok()?);
+    draw(widget, &cairo::Context::new(&picture).ok()?);
     picture.create_region()
+}
+
+/// GTK draws nothing of a widget whose place is only about to be given.
+fn draw(widget: &gtk::Widget, context: &cairo::Context) {
+    if let Some(top) = widget.toplevel().and_downcast::<gtk::Container>() {
+        top.check_resize();
+    }
+    widget.draw(context);
 }
 
 /// The ground under a page, seen where the page leaves something free.
@@ -173,7 +181,7 @@ pub fn float_over_pages(widget: &impl IsA<gtk::Widget>) {
         let _ = context.paint();
         context.set_operator(cairo::Operator::Over);
         if let Some(widget) = shown.upgrade() {
-            widget.draw(context);
+            draw(&widget, context);
         }
         Propagation::Stop
     });

@@ -1,6 +1,7 @@
 //! A named pipe. Its name cannot be guessed; it is written into the person's own folder,
 //! which others cannot read, and the pipe refuses other computers.
 
+use crate::ai::pipes;
 use anyhow::{Context as _, Result};
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -21,6 +22,7 @@ pub fn make_private(folder: &Path) -> Result<()> {
 
 /// Leaves the program running when the terminal it was started from is closed.
 pub fn set_free(command: &mut Command) {
+    pipes::keep();
     command.creation_flags(DETACHED_PROCESS.0 | CREATE_NEW_PROCESS_GROUP.0);
 }
 

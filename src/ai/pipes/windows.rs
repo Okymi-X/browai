@@ -4,9 +4,9 @@ use crate::engine::web;
 use anyhow::Result;
 use futures_channel::mpsc;
 use std::fs::File;
-use std::io::{stdin, stdout};
+use std::io::{stderr, stdin, stdout};
 use std::os::windows::io::{AsHandle, AsRawHandle};
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
 use windows::Win32::Storage::FileSystem::{FILE_TYPE_PIPE, GetFileType};
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
@@ -16,6 +16,21 @@ pub fn find_terminal() {
         // SAFETY: takes a number and nothing else. Without a terminal there is nobody to
         // read anything, which is no reason to stop.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+}
+
+/// What is started from now on gets none of the pipes of this program. A window that has one
+/// would keep whoever reads from it waiting for as long as it is open.
+pub fn keep() {
+    for pipe in [
+        stdin().as_raw_handle(),
+        stdout().as_raw_handle(),
+        stderr().as_raw_handle(),
+    ] {
+        // SAFETY: the handles are those of this program, which nobody closes. One that is
+        // missing or no pipe is refused, and then there is nothing to keep.
+        let _ =
+            unsafe { SetHandleInformation(HANDLE(pipe), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) };
     }
 }
 
