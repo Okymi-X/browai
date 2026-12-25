@@ -1452,7 +1452,9 @@ async fn the_page_asked_for_arrives(fixture: &Fixture) {
     let went = timeline
         .lines()
         .filter(|line| line.contains("went to") && line.ends_with("/restless"));
-    assert_eq!(went.count(), 2, "{timeline}");
+    // The engine of Windows does not let the page have its way in the first place.
+    let times = if cfg!(windows) { 1 } else { 2 };
+    assert_eq!(went.count(), times, "{timeline}");
     println!("ok the_page_asked_for_arrives");
 }
 
