@@ -8,20 +8,21 @@ use std::path::{Path, PathBuf};
 pub const HELP: &str = "\
 browai - a web browser for AI, controlled over MCP on stdin/stdout
 
-Usage: browai [options]
+Usage: browai [options] [address]
+
+With an address, such as localhost:47318, that page opens at once.
 
   --profile <name>     Keep sign-ins and site data under this name (default: default)
   --private            Keep nothing on disk; everything is forgotten on exit
-    --hidden             No window, except while the AI needs the person to do something
+  --hidden             No window, except while the AI needs the person to do something
   --size <WxH>         Window or page size (default: 1440x900, hidden: 1280x800)
-    --device <kind>      Show pages as on a desktop, tablet or phone (default: desktop)
+  --device <kind>      Show pages as on a desktop, tablet or phone (default: desktop)
   --files <dir>        Folder the AI may upload from; repeatable (default: current folder)
   --downloads <dir>    Where downloads go (default: ~/Downloads/browai)
   --live-tabs <n>      Tabs kept in memory; older idle ones sleep (default: 2)
-    --proxy <address>    Send all traffic through this proxy, such as socks5://host:1080
-    --checks <auto|ask>  auto brings human checks to you at once; you pass them, the AI goes on (default: ask)
+  --proxy <address>    Send all traffic through this proxy, such as socks5://host:1080
+  --checks <auto|ask>  auto brings human checks to you at once; you pass them, the AI goes on (default: ask)
   --own-checks         Let the AI operate human checks on pages of this computer, to test your own site
-  --open <address>     Open this address at once instead of waiting for the first tool call
   -h, --help           Show this help
   -V, --version        Show the version
 
@@ -105,6 +106,10 @@ pub fn parse(args: impl IntoIterator<Item = OsString>, places: &Places) -> Resul
             Short('h') | Long("help") => return Ok(Command::Help),
             Short('V') | Long("version") => return Ok(Command::Version),
             Long(name) => name.to_owned(),
+            Value(address) if options.open.is_none() => {
+                options.open = Some(address.string()?);
+                continue;
+            }
             other => return Err(other.unexpected().into()),
         };
         if !options.switch(&name) && !options.set(&name, &mut parser)? {
@@ -244,6 +249,15 @@ mod tests {
         assert!(!config.hidden);
         assert_eq!(config.upload_roots, [PathBuf::from("/work")]);
         assert_eq!(config.downloads, Path::new("/home/a/Downloads/browai"));
+    }
+
+    #[test]
+    fn an_address_opens_with_or_without_the_option() {
+        for given in [&["localhost:47318"][..], &["--open", "localhost:47318"]] {
+            let open = run(given).unwrap().open;
+            assert_eq!(open.as_deref(), Some("localhost:47318"));
+        }
+        assert!(run(&["one.test", "two.test"]).is_err());
     }
 
     #[test]

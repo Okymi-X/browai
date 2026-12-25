@@ -66,6 +66,7 @@ impl Browser {
         format.sideways = change.sideways.unwrap_or(format.sideways);
         let new_device = self.set_format(format);
         if change.size.is_some() {
+            self.width.set(None);
             self.shell.set_page_size(exact.or(format.size()));
         }
         if let (Some(dark), Some(desktop)) = (change.dark, gtk::Settings::default()) {
@@ -164,6 +165,7 @@ impl Browser {
         if before == format {
             return false;
         }
+        self.width.set(None);
         self.shell.set_page_size(format.size());
         // Positions in the last image no longer fit the page.
         if let Some(page) = self.current() {

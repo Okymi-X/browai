@@ -1,0 +1,265 @@
+/* Follows the engine's own style sheet of the web inspector and gives it the look of the
+   window; docs/DESIGN.md has the rules. The --browai colours are those of shell.css.
+   Ink marks what is chosen. Colour is left to code and to problems, where it has a meaning;
+   violet never appears, because it means the AI. */
+:root {
+  --chosen: color-mix(in srgb, var(--browai-ink) 12%, transparent);
+  --pointed: color-mix(in srgb, var(--browai-ink) 6%, transparent);
+  --pressed: color-mix(in srgb, var(--browai-ink) 18%, transparent);
+  --mono: ui-monospace, monospace;
+
+  --tab-bar-height: 38px;
+  --navigation-bar-height: 32px;
+  --details-section-header-height: 26px;
+  --details-section-header-vertical-padding: 5px;
+
+  --text-color: var(--browai-ink);
+  --text-color-active: var(--browai-ink);
+  --text-color-transparent: color-mix(in srgb, var(--browai-ink) 45%, transparent);
+  --text-color-secondary: var(--browai-quiet);
+  --text-color-tertiary: var(--browai-quiet);
+  --text-color-quaternary: var(--browai-line);
+  --text-color-gray-dark: var(--browai-ink);
+  --text-color-gray-medium: var(--browai-quiet);
+  --console-secondary-text-color: var(--browai-quiet);
+  --link-text-color: var(--browai-quiet);
+  --background-color: var(--browai-raised);
+  --background-color-content: var(--browai-raised);
+  --background-color-intermediate: var(--browai-raised);
+  --background-color-secondary: color-mix(in srgb, var(--browai-ink) 4%, var(--browai-raised));
+  --background-color-tertiary: color-mix(in srgb, var(--browai-ink) 8%, var(--browai-raised));
+  --background-color-alternate: var(--pointed);
+  --background-color-selected: var(--chosen);
+  --background-color-pressed: var(--pressed);
+  --panel-background-color: var(--browai-raised);
+  --panel-background-color-light: var(--browai-raised);
+  --separator-color: var(--browai-line);
+  --border-color: color-mix(in srgb, var(--browai-ink) 12%, var(--browai-raised));
+  --border-color-secondary: color-mix(in srgb, var(--browai-ink) 8%, var(--browai-raised));
+  --button-background-color: var(--background-color-tertiary);
+  --button-background-color-hover: color-mix(in srgb, var(--browai-ink) 14%, var(--browai-raised));
+  --button-background-color-pressed: color-mix(in srgb, var(--browai-ink) 20%, var(--browai-raised));
+  --button-background-color-inactive: var(--background-color-secondary);
+  --color-button: var(--browai-ink);
+  --even-zebra-stripe-row-background-color: var(--browai-raised);
+  --odd-zebra-stripe-row-background-color: var(--browai-raised);
+  --transparent-stripe-background-gradient: none;
+  --overlay-background: color-mix(in srgb, var(--browai-raised) 92%, transparent);
+  --timeline-even-background-color: var(--background-color-secondary);
+
+  --selected-foreground-color: var(--browai-ink);
+  --selected-secondary-text-color: var(--browai-quiet);
+  --selected-secondary-text-color-active: var(--browai-quiet);
+  --selected-background-color: color-mix(in srgb, var(--browai-ink) 14%, var(--browai-raised));
+  --selected-background-color-active: color-mix(in srgb, var(--browai-ink) 20%, var(--browai-raised));
+  --selected-background-color-unfocused: color-mix(in srgb, var(--browai-ink) 9%, var(--browai-raised));
+  --selected-background-color-hover: var(--pointed);
+  --selected-background-color-highlight: var(--chosen);
+  --selected-text-background-color: color-mix(in srgb, var(--browai-ink) 20%, var(--browai-raised));
+
+  --glyph-color: var(--browai-quiet);
+  --glyph-color-pressed: var(--browai-ink);
+  --glyph-color-disabled: color-mix(in srgb, var(--browai-ink) 30%, transparent);
+  --glyph-color-active: var(--browai-ink);
+  --glyph-color-active-pressed: var(--browai-ink);
+  --glyph-color-inactive: var(--browai-line);
+  --breakpoint-color: #c2323f;
+  --breakpoint-color-disabled: color-mix(in srgb, #c2323f 40%, var(--browai-raised));
+
+  --code-name: #0b5c8f;
+  --code-detail: #8a4a07;
+  --syntax-highlight-boolean-color: var(--code-name);
+  --syntax-highlight-string-color: #1c6b3b;
+  --syntax-highlight-number-color: #a3283a;
+  --syntax-highlight-bigint-color: #a3283a;
+  --syntax-highlight-regexp-color: var(--code-detail);
+  --syntax-highlight-symbol-color: var(--code-detail);
+  --syntax-highlight-link-color: var(--code-name);
+  --syntax-highlight-comment-color: var(--browai-quiet);
+  --error-text-color: #b3261e;
+  --error-background-color: #f5c6c2;
+  --error-background-color-secondary: #fdeeec;
+  --warning-color: #fdf4dc;
+  --warning-background-color: #f3dfae;
+  --warning-background-color-secondary: #fdf6e3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --breakpoint-color: #f2808a;
+    --breakpoint-color-disabled: color-mix(in srgb, #f2808a 40%, var(--browai-raised));
+    --code-name: #83c5ee;
+    --code-detail: #ecb878;
+    --syntax-highlight-string-color: #92d3a4;
+    --syntax-highlight-number-color: #f5a3ad;
+    --syntax-highlight-bigint-color: #f5a3ad;
+    --error-text-color: #ff9d94;
+    --error-background-color: #6b3035;
+    --error-background-color-secondary: #45303a;
+    --warning-color: #48402f;
+    --warning-background-color: #61512c;
+    --warning-background-color-secondary: #403c36;
+  }
+}
+
+/* The page of the inspector is the surface of its window, with one card on it. */
+body { font: 12px/normal -webkit-system-font, sans-serif; background: var(--browai-surface); color: var(--browai-ink); }
+#main { background: var(--browai-raised); border-radius: 12px; overflow: hidden; }
+#docked-resizer { display: none; }
+
+/* What there is to choose from, as in the settings: words, and the chosen one is raised. */
+body:not(.mac-platform) .tab-bar, body.window-inactive .tab-bar { background: none;
+  --tab-bar-background: none; --tab-item-background: none; --tab-item-dark-border-color: transparent;
+  --tab-item-medium-border-color: transparent; --tab-item-light-border-color: transparent; }
+.tab-bar > .border { display: none; }
+/* The corner belongs to the buttons that move and close the inspector. */
+.tab-bar { right: 72px; }
+.tab-bar > .tabs { align-items: center; }
+/* The gaps are part of the items, because the inspector adds up their widths. */
+.tab-bar > .tabs > .item, .tab-bar > .tabs > .item:not(.disabled).selected {
+  height: 34px; padding: 0 9px; border: 2px solid transparent !important; background: transparent !important; background-clip: padding-box !important; border-radius: 10px; font-size: 13px; }
+.tab-bar > .tabs > .item.pinned { width: 34px; padding: 0; }
+.tab-bar > .tabs > .item:not(.pinned) > .icon { display: none; }
+.tab-bar > .tabs > .item > .name { margin: 0; justify-content: center; width: 100%; color: var(--browai-quiet); }
+.tab-bar > .tabs > .item > .name > .content { text-align: center; }
+.tab-bar > .tabs > .item:not(.selected, .disabled):hover { background-color: var(--pointed) !important; }
+.tab-bar > .tabs > .item:not(.disabled):not(.selected):hover > .name { color: var(--browai-ink); }
+.tab-bar > .tabs > .item:not(.disabled).selected { background-color: var(--browai-raised) !important; }
+.tab-bar > .tabs > .item:not(.disabled).selected > .name { color: var(--browai-ink); font-weight: 600; }
+/* The window has its own controls, and the inspector never goes into the page. */
+.tab-bar .item:is(.dock-close, .undock, .dock-left, .dock-right, .dock-bottom), .tab-bar > .navigation-bar .item.divider { display: none; }
+
+/* Rows of tools */
+.navigation-bar { border-bottom-color: var(--border-color); }
+.navigation-bar .item.button.image-only { border-radius: 7px; }
+.navigation-bar .item.button.image-only:not(.disabled):hover { background-color: var(--pointed); }
+.navigation-bar .item.button:not(.disabled):is(.activate.activated, .radio.selected) { background-color: var(--chosen); border-radius: 7px; }
+.navigation-bar .item.button.text-only, .navigation-bar .item.radio.button.text-only, .scope-bar > li {
+  display: flex; align-items: center; height: 24px; padding: 0 9px; margin: 0 1px; border: none; border-radius: 7px; font-size: 12px; line-height: normal; }
+.navigation-bar .item.button.text-only { color: var(--browai-quiet); }
+.navigation-bar .item.button.text-only:not(.disabled):hover, .scope-bar > li:not(.selected):hover { color: var(--browai-ink); background-color: var(--pointed); }
+.navigation-bar .item.button.text-only:is(.activated, .selected), .scope-bar > li.selected { color: var(--browai-ink); font-weight: 600; background-color: var(--chosen); }
+.navigation-bar .item.radio.button.text-only::before, .scope-bar > li::after { display: none; }
+.scope-bar { display: flex; align-items: center; }
+.scope-bar > li { --scope-bar-text-color-default: var(--browai-quiet); }
+.hierarchical-path-component { font-size: 12px; }
+
+/* Fields and buttons */
+:is(input:is([type="text"], [type="search"], [type="number"], [type="url"]), .search-bar > input) { border-radius: 7px; font-size: 12px; }
+:is(.filter-bar, .search-bar, .find-banner, .navigation-bar) input[type="search"] { appearance: none; height: 24px; padding: 0 9px; border: none; border-radius: 7px; color: var(--browai-ink); background-color: var(--background-color-tertiary); }
+.navigation-bar > .item.find-banner.console > :is(input[type="search"], button), .find-banner > button { height: 24px; border: none; background-color: var(--background-color-tertiary); color: var(--browai-ink); }
+.navigation-bar > .item.find-banner.console > input[type="search"]:focus, .navigation-bar > .item.find-banner.console > input[type="search"]:focus ~ button { background-color: var(--background-color-tertiary); }
+:is(.settings-view, .content-view, .popover) :is(select, input[type="number"]) { appearance: none; box-sizing: border-box; height: 26px; padding: 0 8px; border: none; border-radius: 7px; font: 12px -webkit-system-font, sans-serif !important; color: var(--browai-ink); background-color: var(--background-color-tertiary); }
+::placeholder { color: var(--browai-quiet); }
+button:not(.go-to-arrow, .disclosure-button, [class*="toggle"]), select:not(.hierarchical-path-component > select, .scope-bar select) { border-radius: 7px; }
+input:is([type="checkbox"], [type="radio"], [type="range"]) { accent-color: var(--browai-ink); }
+:is(input, textarea, select, button, .item, li, .CodeMirror):focus-visible { outline: 2px solid var(--browai-ink); outline-offset: -2px; }
+.navigation-bar .item.button.image-only:focus > .glyph, .navigation-bar .item.button:not(.image-only):focus, .navigation-bar .item:focus, .scope-bar > li:focus { outline: none; }
+.navigation-bar .item:focus-visible, .scope-bar > li:focus-visible { outline: 2px solid var(--browai-ink); outline-offset: -2px; }
+
+/* Code */
+.cm-s-default, .syntax-highlighted, .spreadsheet-css-declaration, .spreadsheet-style-declaration-editor, .tree-outline.dom,
+.sidebar > .panel.details.css-style > .content > .computed :is(.property, .details-section > .content),
+:is(.console-user-command, .console-user-command-result, .console-message-enclosed, .console-message .timestamp, .completion-suggestions-container > .item),
+.sidebar > .panel.changes-panel .css-rule { font-family: var(--mono); font-size: 12px; font-variant-ligatures: none; }
+.CodeMirror, .CodeMirror * { font-variant-ligatures: none; }
+.cm-s-default .cm-link, .syntax-highlighted a { color: var(--syntax-highlight-string-color) !important; }
+.cm-s-default .cm-m-xml.cm-meta { color: var(--browai-quiet); }
+.cm-s-default .cm-m-xml.cm-attribute, .syntax-highlighted .html-attribute-name { color: var(--code-detail); }
+.cm-s-default :is(.cm-tag, .cm-bracket, .cm-atom, .cm-variable.cm-callee, .cm-keyword, .cm-m-javascript.cm-builtin),
+.cm-s-default .cm-m-css:is(.cm-atom, .cm-meta, .cm-variable-2, .cm-variable-3, .cm-property),
+.syntax-highlighted :is(.css-keyword, .css-atom, .css-at-rule, .javascript-keyword, .html-tag, .html-tag-name) { color: var(--code-name); }
+.syntax-highlighted :is(.html-doctype, .html-processing-instruction) { color: var(--browai-quiet); }
+.CodeMirror .CodeMirror-gutters { background-color: var(--browai-raised); border-color: var(--border-color); }
+.CodeMirror .CodeMirror-linenumber { font-size: 10px; color: var(--browai-quiet); }
+
+.object-preview .name { color: var(--code-name); }
+
+/* The kinds of things are told by their letter. */
+:is(.icon, .navigation-bar > .item.console-snippets > img) { filter: grayscale(1); }
+
+/* Lists and the tree of the page. A chosen line keeps the colours of its code. */
+.tree-outline.dom { --selected-foreground-color: var(--browai-ink); }
+.tree-outline.dom { --sublist-border-width-start: 1px; --sublist-margin-start: 6px; --sublist-padding-start: 9px; }
+.tree-outline.dom li:is(.hovered, .selected) + ol.children.expanded { border-left-color: var(--browai-line); }
+.tree-outline.dom li { padding-top: 1px; padding-bottom: 1px; }
+.tree-outline.dom li .selection-area { height: 17px; }
+.tree-outline.dom li.hovered:not(.selected) .selection-area { opacity: 0.4 !important; }
+body:not(.window-inactive, .window-docked-inactive) .tree-outline.dom:focus-within li.selected { color: var(--browai-ink); }
+body:not(.window-inactive, .window-docked-inactive) .tree-outline.dom:focus-within li.parent.selected::before { background-image: url(Images/DisclosureTriangles.svg#closed-normal); }
+body:not(.window-inactive, .window-docked-inactive) .tree-outline.dom:focus-within li.parent.expanded.selected::before { background-image: url(Images/DisclosureTriangles.svg#open-normal); }
+.tree-outline.dom .badge { padding: 0 6px; border: none; border-radius: 6px; background: var(--chosen); color: var(--browai-ink); font-family: -webkit-system-font, sans-serif; }
+.tree-outline.dom .badge.activated { background: var(--browai-ink); color: var(--browai-raised); }
+
+body:not(.window-inactive, .window-docked-inactive) .tree-outline:focus-within .item.selected .disclosure-button { background-image: url(Images/DisclosureTriangles.svg#closed-normal) !important; }
+body:not(.window-inactive, .window-docked-inactive) .tree-outline:focus-within .item.selected.expanded .disclosure-button { background-image: url(Images/DisclosureTriangles.svg#open-normal) !important; }
+body:not(.window-inactive, .window-docked-inactive) .tree-outline:focus-within .item.selected :is(.alternate-subtitle, .status-button), .open-resource-dialog .tree-outline .item.selected { color: var(--browai-ink); }
+.tree-outline .item { font-size: 12px; }
+.tree-outline .item.selected { border-radius: 6px; }
+.open-resource-dialog .tree-outline .item.selected { background-color: var(--selected-background-color); }
+
+/* Panels at the side */
+.sidebar .details-section > .header { font-size: 12px; font-weight: 600; color: var(--browai-ink); background-color: var(--browai-raised); }
+.sidebar .details-section .details-section > .header { font-weight: 500; }
+.details-section, .details-section > .content > .group, .details-section .details-section:not(.collapsed) > .header { border-color: var(--border-color); }
+.details-section > .content { font-size: 12px; }
+.details-section .row.box-model .box { border-radius: 5px; }
+.spreadsheet-css-declaration { border-bottom: 1px solid var(--border-color); }
+.spreadsheet-css-declaration .origin { font: 11px -webkit-system-font, sans-serif; color: var(--browai-quiet); }
+.sidebar > .panel.details.css-style > .content ~ .options-container { background-color: var(--browai-raised); border-color: var(--border-color); }
+
+.sidebar > .panel.details.css-style > .content ~ .options-container > .toggle { height: 24px; padding: 0 9px; margin-bottom: 0; border-radius: 7px; font-size: 12px; color: var(--browai-quiet); }
+.sidebar > .panel.details.css-style > .content ~ .options-container > .toggle:hover { color: var(--browai-ink); background-color: var(--pointed); }
+.sidebar > .panel.details.css-style > .content ~ .options-container > .toggle.selected { color: var(--browai-ink); font-weight: 600; background-color: var(--chosen); }
+.sidebar > .panel.details.css-style > .content ~ .options-container > .toggle::before { display: none; }
+
+/* Tables */
+.table, .data-grid, .data-grid td { font-size: 12px; }
+.table > .header, .data-grid th { color: var(--browai-quiet); background: var(--browai-raised); }
+.table > .header > :is(.sort-ascending, .sort-descending), .data-grid th:is(.sort-ascending, .sort-descending) { color: var(--browai-ink); }
+.network-table > .table .header .cell.waterfall { background-color: transparent; }
+.network-detail, .network-detail .item.close > .glyph { background-color: var(--browai-raised); }
+
+/* Overviews */
+.content-view:is(.settings, .tab.settings, .canvas-overview, .graphics-overview, .canvas, .recording, .resource.image), .content-view.graphics-overview > section,
+.content-view.animation > .preview, .timeline-view.screenshots > .content-view, .content-view.shader-program > .shader > header > .shader-type,
+.timeline-overview:not(.frames) > .graphs-container > .timeline-overview-graph:nth-child(even) { background-color: var(--browai-raised); }
+.data-grid td.spanning, .console-session:not(:first-of-type) .console-session-header { color: var(--browai-quiet); background-color: var(--background-color-secondary); }
+.content-view.graphics-overview > section > .header > h1 { font-size: 13px; }
+
+/* Console */
+.console-message, .console-user-command { border-color: var(--border-color) !important; }
+.console-user-command > .console-message-body, .console-message .go-to-link:is(:hover, :focus) { color: var(--code-name); }
+.console-message .repeat-count { height: auto; min-width: 16px; border-radius: 8px; background: var(--browai-ink); color: var(--browai-raised); text-align: center; }
+.quick-console { border-top-color: var(--border-color); }
+.quick-console.showing-log { border-top-color: var(--border-color) !important; }
+
+.console-error-level { background-color: var(--error-background-color-secondary); }
+.console-error-level .console-message-body { color: var(--error-text-color); }
+.console-warning-level .console-message-body { color: var(--code-detail); }
+
+/* Diagrams: script is blue here, as violet is taken. */
+:root { --memory-javascript-fill-color: #8fc0e0; --memory-javascript-stroke-color: #3f7ba3; --cpu-javascript-fill-color: #8fc0e0; --cpu-javascript-stroke-color: #3f7ba3; --network-dns-color: #3f7ba3; }
+.timeline-record-bar.timeline-record-type-script > .segment, .timeline-record-frame > .frame > .duration.rendering-frame-timeline-record-script { background-color: #8fc0e0; border-color: #3f7ba3; --record-bar-segment-border-color: #3f7ba3; }
+.timeline-ruler > .markers > .marker.dom-content-event { color: #3f7ba3; }
+
+/* What floats has an outline, as everywhere in the window. */
+.completion-suggestions { border: 2px solid var(--browai-ink); border-radius: 10px; background-color: var(--browai-raised); box-shadow: none; }
+.completion-suggestions-container > .item { padding: 2px 10px; height: 18px; }
+.completion-suggestions-container > .item:is(.selected, :hover, :active) { color: var(--browai-ink) !important; }
+:is(.open-resource-dialog, .go-to-line-dialog, .soft-context-menu) { border: 2px solid var(--browai-ink); border-radius: 12px; background-color: var(--browai-raised); box-shadow: none; -webkit-backdrop-filter: none; }
+.popover { --popover-background-color: var(--browai-raised); --popover-border-color: var(--browai-ink); --popover-shadow-color: transparent; }
+
+.settings-view, #settings-content, .content-view.settings { background: var(--browai-raised) !important; }
+.message-text-view { color: var(--browai-quiet); --message-text-view-font-size: 13px; --message-text-view-large-font-size: 15px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation-duration: 0s !important; }
+}
+
+/* Nothing lies over what one reads. The same help is linked in the settings. */
+:is(.content-view.elements, .content-view.layers-3d, .timeline-view, .network-table) > .reference-page-link-container, .content-view.layers-3d .reference-page-link-container, .network-table .reference-page-link-container { display: none; }
+/* The scrollbar appears over the end of the row. */
+.sidebar .details-section > .header { padding-inline-end: 14px; }
+/* The arrow keys do the same as the small arrows, which had a box of their own. */
+input[type="number"]::-webkit-inner-spin-button { appearance: none; }

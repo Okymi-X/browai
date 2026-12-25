@@ -1,0 +1,128 @@
+//! Handles that are pulled to change the size of what stands beside them.
+
+use crate::browser::Browser;
+use gtk::gdk::{self, EventMask};
+use gtk::glib::Propagation;
+use gtk::prelude::*;
+use std::cell::Cell;
+use std::rc::{Rc, Weak};
+
+pub const THICKNESS: i32 = 14;
+const LINE: (i32, i32) = (4, 44);
+/// Narrower than any phone in use.
+pub const NARROWEST: i32 = 280;
+/// So close to the full width, the page follows the window again.
+const SNAP: i32 = 12;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pull {
+    Sideways,
+    UpAndDown,
+}
+
+pub struct Grip {
+    pub widget: gtk::EventBox,
+    pull: Pull,
+    /// Where the pointer was when the handle was taken, and the size then.
+    held: Cell<Option<(f64, i32)>>,
+}
+
+impl Grip {
+    pub fn new(pull: Pull, hint: &str) -> Rc<Self> {
+        let widget = gtk::EventBox::new();
+        widget.style_context().add_class("grip");
+        // Only for those who hear the window: shown, it would cover what is beside it.
+        if let Some(described) = widget.accessible() {
+            described.set_name(hint);
+        }
+        let line = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        line.style_context().add_class("line");
+        let pointer = if pull == Pull::Sideways {
+            widget.set_size_request(THICKNESS, -1);
+            line.set_size_request(LINE.0, LINE.1);
+            "ew-resize"
+        } else {
+            widget.set_size_request(-1, THICKNESS);
+            line.set_size_request(LINE.1, LINE.0);
+            "ns-resize"
+        };
+        line.set_halign(gtk::Align::Center);
+        line.set_valign(gtk::Align::Center);
+        widget.add(&line);
+        widget.add_events(
+            EventMask::BUTTON_PRESS_MASK
+                | EventMask::BUTTON_RELEASE_MASK
+                | EventMask::BUTTON1_MOTION_MASK,
+        );
+        widget.connect_realize(move |widget| {
+            let pointer = gdk::Cursor::from_name(&widget.display(), pointer);
+            if let Some(window) = widget.window() {
+                window.set_cursor(pointer.as_ref());
+            }
+        });
+        Rc::new(Self {
+            widget,
+            pull,
+            held: Cell::default(),
+        })
+    }
+
+    /// `size` tells the size when the handle is taken, or nothing if it must not be.
+    /// `change` gets that size and how far the pointer has gone from there.
+    pub fn connect(
+        self: &Rc<Self>,
+        size: impl Fn() -> Option<i32> + 'static,
+        change: impl Fn(i32, i32) + 'static,
+    ) {
+        let grip = Rc::downgrade(self);
+        self.widget.connect_button_press_event(move |_, event| {
+            if let Some(grip) = grip.upgrade().filter(|_| event.button() == 1) {
+                let at = grip.along(event.root());
+                grip.held.set(size().map(|size| (at, size)));
+            }
+            Propagation::Stop
+        });
+        let grip = Rc::downgrade(self);
+        self.widget.connect_motion_notify_event(move |_, event| {
+            if let Some(grip) = grip.upgrade()
+                && let Some((from, size)) = grip.held.get()
+            {
+                change(size, (grip.along(event.root()) - from) as i32);
+            }
+            Propagation::Stop
+        });
+        let grip = Rc::downgrade(self);
+        self.widget.connect_button_release_event(move |_, _| {
+            if let Some(grip) = grip.upgrade() {
+                grip.held.set(None);
+            }
+            Propagation::Stop
+        });
+    }
+
+    fn along(&self, (x, y): (f64, f64)) -> f64 {
+        if self.pull == Pull::Sideways { x } else { y }
+    }
+
+    /// Makes this the handle for the width of the page.
+    pub fn change_width_of_page(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let (owner, changed) = (browser.clone(), browser.clone());
+        self.connect(
+            move || {
+                let browser = owner.upgrade().filter(|b| b.person_in_control())?;
+                Some(browser.page().size().0 as i32)
+            },
+            move |width, pulled| {
+                let Some(browser) = changed.upgrade() else {
+                    return;
+                };
+                // The page is in the middle, so it grows to both sides.
+                let width = width + 2 * pulled;
+                let widest = browser.shell.room().0;
+                let is_full = width >= widest - SNAP && browser.natural_width() == widest;
+                let width = width.clamp(NARROWEST, widest.max(NARROWEST));
+                browser.set_width((!is_full).then_some(width));
+            },
+        );
+    }
+}

@@ -33,7 +33,8 @@ pub struct Place {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct Navigate {
-    /// A web address, words to search the web for, or one of: back, forward, reload, stop.
+    /// A web address, words to search the web for, or one of: back, forward, reload,
+    /// hard_reload (without stored files), stop.
     pub to: String,
     #[serde(default)]
     pub show: Show,
@@ -319,6 +320,10 @@ pub enum Topic {
     Response,
     /// What happened on this page, when and why: your actions, requests, changes.
     Timeline,
+    /// Faults of the current page, for people who build it: script errors, failed requests,
+    /// sideways overflow, broken images, missing names, low contrast, small targets; at the
+    /// widths of a phone, a tablet and the window, without loading the page again.
+    Audit,
     Downloads,
     /// Memory used by the browser.
     Memory,

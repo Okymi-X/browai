@@ -3,7 +3,7 @@
 use crate::actions::{Inspect, SaveAs, Topic};
 use crate::browser::Browser;
 use crate::page::Page;
-use crate::{control, memory, observe, policy};
+use crate::{audit, control, memory, observe, policy};
 use anyhow::{Context as _, Result, anyhow, bail};
 use futures_channel::oneshot;
 use futures_util::future::{Either, select};
@@ -20,7 +20,7 @@ const MAX_RESULT: usize = 20_000;
 const SCRIPT_LIMIT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(100);
 
-pub async fn inspect(browser: &Browser, page: &Page, inspect: &Inspect) -> Result<String> {
+pub async fn inspect(browser: &Browser, page: &Rc<Page>, inspect: &Inspect) -> Result<String> {
     let lines = match inspect.what {
         Topic::Console if browser.config.profile_dir.is_none() => {
             bail!(
@@ -46,6 +46,10 @@ pub async fn inspect(browser: &Browser, page: &Page, inspect: &Inspect) -> Resul
             vec![response(page, inspect.id.context("give the id of the request")?).await?]
         }
         Topic::Timeline => crate::timeline::report(page, None),
+        Topic::Audit => {
+            let audit = audit::check(browser, page, browser.driven_since()).await?;
+            audit.describe(&browser.refs)
+        }
         Topic::Downloads => browser
             .downloads
             .files()

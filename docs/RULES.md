@@ -13,6 +13,7 @@
 - Only web addresses open; `file:` and other local schemes are refused, including from page navigation.
 - Uploads only from allowed folders after resolving symlinks, never from hidden paths.
 - Password values, cookies and authorization headers are never returned by observation tools.
+- What the person does in the console of a page, and what the page logs meanwhile, is not recorded: the AI only gets the console of the time it drives.
 - What the person visited while driving is marked and never shown to the AI. Their open tabs from earlier runs are kept for them; the AI only gets pinned tabs.
 - Do not add automation hiding, fingerprint spoofing or CAPTCHA solving. Human checks are recognised (`src/human.rs`), given time to pass by themselves, and refused as a place for AI input; the person passes the rest. A person's permission does not change that, because the check belongs to the site. The one exception is `--own-checks` for pages of this computer, to test one's own site.
 - Only the person can allow that checks are brought to them at once (their settings or `--checks auto`). The AI can see this setting but not change it.
@@ -22,6 +23,7 @@
 - Browser behaviour is tested against the real engine and the local fixture site; no test depends on the internet. The same scenarios run in the visible window with `BROWAI_TEST_WINDOW=1`.
 
 ## Style
+- Examples and tests use port 47318, not one that other tools use by default, such as 3000 or 8080.
 - `cargo fmt` and `cargo clippy --all-targets -- -D warnings` are clean.
 
 ## Operations

@@ -34,6 +34,7 @@ AI agents that browse through page dumps or headless scrapers miss what a person
 - R14 Settings: the AI can see and change how pages are shown and loaded, for every site or one, and they are remembered. The person has a panel of their own with these and with what only they decide: appearance, privacy, and what the AI may do.
 - R15 Standing permission: the person can allow human checks to be brought to them without being asked each time. Passing them stays with the person, because the check is the site's to waive, not theirs.
 - R16 Visible hands: a person watching the window sees where the AI points, what it is about to use and what it does, as it happens; the AI can hold and move the mouse step by step while looking.
+- R17 Building websites: the person sees size, loading, errors and failed requests of a page they build, tries it at any width, inspects it, and has it checked for common faults; the AI can run the same check.
 
 ## Acceptance criteria
 - An MCP client completes a flow covering R1 to R5 against the local fixture site in the automated tests.

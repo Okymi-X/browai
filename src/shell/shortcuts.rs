@@ -60,6 +60,10 @@ fn run(browser: &Browser, shell: &Shell, state: ModifierType, key: &str) -> bool
         browser.prefer_compact(!shell.is_compact());
         return true;
     }
+    if state.is_empty() && key == "f12" {
+        browser.inspect();
+        return true;
+    }
     state == ALT && history(browser, key)
 }
 
@@ -101,6 +105,9 @@ fn with_shift(browser: &Browser, key: &str) -> bool {
     match key {
         "t" => browser.tell(browser.reopen_tab()),
         "tab" | "iso_left_tab" => browser.step_tab(false),
+        "i" => browser.inspect(),
+        "r" => browser.reload_fresh(),
+        "d" => browser.toggle_developer_bar(),
         "m" => {
             let format = browser.format();
             let device = if format.device == Device::Phone {

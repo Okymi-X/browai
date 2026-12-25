@@ -1,6 +1,7 @@
 //! The browser: who is in control, engine options, and everything the tabs share.
 
 mod configuring;
+mod developing;
 mod preferring;
 mod tabbing;
 
@@ -58,6 +59,8 @@ pub struct Browser {
     agent: RefCell<String>,
     awake_tabs: Cell<usize>,
     format: Cell<Format>,
+    /// The width the person chose while building a page.
+    width: Cell<Option<i32>>,
     person: Cell<bool>,
     /// The person used the browser since they got control.
     is_here: Cell<bool>,
@@ -69,6 +72,8 @@ pub struct Browser {
     resting: Cell<bool>,
     /// An AI is connected, so control can change hands.
     ai: Cell<bool>,
+    /// When the AI got control, in milliseconds since 1970.
+    driven_since: Cell<u64>,
     /// The person closed the window and the AI does not know it yet.
     closed: Cell<bool>,
     /// Held while this browser uses the profile.
@@ -114,6 +119,7 @@ impl Browser {
             agent: RefCell::default(),
             awake_tabs: Cell::new(1),
             format: Cell::default(),
+            width: Cell::default(),
             person: Cell::new(false),
             is_here: Cell::default(),
             status: RefCell::default(),
@@ -122,6 +128,7 @@ impl Browser {
             redraw: Cell::default(),
             resting: Cell::default(),
             ai: Cell::default(),
+            driven_since: Cell::default(),
             closed: Cell::default(),
             _profile: profile,
             notices: RefCell::new(notices),
@@ -141,6 +148,7 @@ impl Browser {
         self.shell.cursor.rest();
         if !to_person {
             self.activity.rest();
+            self.driven_since.set(crate::timeline::now());
             self.shell.lend(false);
             // What the person did is not told.
             for page in self.tabs.borrow().iter().filter_map(Tab::page) {
@@ -191,6 +199,7 @@ impl Browser {
     }
 
     pub(crate) fn person_acts(&self) {
+        self.shell.spot.hide();
         self.is_here.set(true);
     }
 
@@ -233,6 +242,11 @@ impl Browser {
                 browser.save_tabs();
             }
         });
+    }
+
+    /// Only what happened after this may be told to the AI.
+    pub fn driven_since(&self) -> u64 {
+        self.driven_since.get()
     }
 
     pub fn attach_ai(&self) {
@@ -305,6 +319,7 @@ impl Browser {
             "forward" if page.view.can_go_forward() => page.view.go_forward(),
             "back" | "forward" => bail!("there is no page to go {to} to"),
             "reload" => page.view.reload(),
+            "hard_reload" => page.view.reload_bypass_cache(),
             "stop" => page.view.stop_loading(),
             address => page.view.load_uri(&policy::destination(address)?),
         }

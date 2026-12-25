@@ -6,7 +6,7 @@ use super::fields::{
 };
 use super::widgets::{host, row};
 use crate::browser::Browser;
-use crate::options::{ADS, Autoplay, PageOptions, Permission, Scope};
+use crate::options::{ADS, Autoplay, DeveloperBar, PageOptions, Permission, Scope};
 use gtk::gdk::EventMask;
 use gtk::glib::Propagation;
 use gtk::prelude::*;
@@ -14,7 +14,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 /// As large as this, unless the window is smaller.
-const SIZE: (i32, i32) = (600, 560);
+const SIZE: (i32, i32) = (640, 560);
 const MARGIN: i32 = 32;
 const ZOOMS: [f64; 13] = [
     0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0,
@@ -22,13 +22,18 @@ const ZOOMS: [f64; 13] = [
 /// The smallest text sizes on offer; the first means the size the page wants.
 const FONTS: [u32; 8] = [0, 10, 12, 14, 16, 18, 20, 24];
 const PLAYS: [Autoplay; 3] = [Autoplay::Muted, Autoplay::Allow, Autoplay::Never];
+const BARS: [DeveloperBar; 3] = [
+    DeveloperBar::Local,
+    DeveloperBar::Always,
+    DeveloperBar::Never,
+];
 const PERMISSIONS: [(Permission, &str); 4] = [
     (Permission::Location, "Location"),
     (Permission::Notifications, "Notifications"),
     (Permission::Camera, "Camera"),
     (Permission::Microphone, "Microphone"),
 ];
-const SECTIONS: [(&str, Section); 5] = [
+const SECTIONS: [(&str, Section); 6] = [
     ("This site", |panel, browser| {
         panel.pages(browser, Scope::Site)
     }),
@@ -38,11 +43,14 @@ const SECTIONS: [(&str, Section); 5] = [
     ("Look", |_, browser| look(browser)),
     ("Privacy", |_, browser| privacy(browser)),
     ("AI", |_, browser| ai(browser)),
+    ("Developer", |panel, browser| panel.developer(browser)),
 ];
 
 /// How many of the first sections are about websites.
 const SITE_SECTIONS: usize = 2;
 
+/// Name, explanation, words on the button and what it does.
+type Tool = (&'static str, &'static str, &'static str, fn(&Browser));
 type Section = fn(&Rc<Settings>, &Browser) -> Vec<gtk::Widget>;
 
 pub struct Settings {
@@ -410,6 +418,70 @@ impl Settings {
     }
 }
 
+impl Settings {
+    /// For people who build websites. The tools work on the page, so the sheet makes room.
+    fn developer(self: &Rc<Self>, browser: &Browser) -> Vec<gtk::Widget> {
+        let bar = group();
+        let start = BARS
+            .iter()
+            .position(|when| *when == browser.options.developer_bar());
+        let change = on(browser, Browser::prefer_developer_bar);
+        let when = choice(
+            &["On my pages", "Always", "Never"],
+            start.unwrap_or_default(),
+            move |chosen| change(BARS[chosen]),
+        );
+        bar.add(&field(
+            "Developer bar",
+            "Size, loading, problems and a check, below the page. My pages are those of this computer, such as localhost.",
+            &when,
+        ));
+        let own_window = switch(
+            browser.options.inspector_apart(),
+            on(browser, |browser, is_on| {
+                browser
+                    .options
+                    .prefer(|chosen| chosen.inspector_apart = is_on);
+            }),
+        );
+        let tools = group();
+        let actions: [Tool; 2] = [
+            (
+                "Web inspector",
+                "Elements, console, network and storage of the page.",
+                "Open  F12",
+                Browser::inspect,
+            ),
+            (
+                "Reload everything",
+                "Without the files that were stored before.",
+                "Reload  Ctrl+Shift+R",
+                Browser::reload_fresh,
+            ),
+        ];
+        for (name, hint, words, act) in actions {
+            let button = gtk::Button::with_label(words);
+            button.style_context().add_class("plain");
+            let owner = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(settings) = owner.upgrade()
+                    && let Some(browser) = settings.browser.borrow().upgrade()
+                {
+                    settings.close();
+                    act(&browser);
+                }
+            });
+            tools.add(&field(name, hint, &button));
+        }
+        tools.add(&field(
+            "Inspector in a window of its own",
+            "Otherwise it opens below the page.",
+            &own_window,
+        ));
+        vec![bar.upcast(), tools.upcast()]
+    }
+}
+
 /// Runs something on the browser when a control changes.
 fn on<T: 'static>(browser: &Browser, act: fn(&Browser, T)) -> impl Fn(T) + 'static {
     let owner = browser.weak();
@@ -434,7 +506,7 @@ fn look(browser: &Browser) -> Vec<gtk::Widget> {
     group.add(&field("Appearance", "", &dark));
     let compact = switch(
         browser.shell.is_compact(),
-        on(browser, |browser, is_on| browser.shell.set_compact(is_on)),
+        on(browser, Browser::prefer_compact),
     );
     group.add(&field(
         "Hide the sidebar",

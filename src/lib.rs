@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod activity;
+pub mod audit;
 pub mod blocking;
 pub mod browser;
 pub mod config;

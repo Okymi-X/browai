@@ -9,7 +9,7 @@ use browai::engine;
 use browai::format::Format;
 use browai::server;
 use browai::session::{Job, Session};
-use browai::shell::Shell;
+use browai::shell::{Shell, inspector};
 use futures_channel::mpsc;
 use futures_util::StreamExt;
 use gtk::glib;
@@ -47,6 +47,7 @@ fn main() -> ExitCode {
 
 fn run(config: Config) -> Result<()> {
     engine::prepare(config.hidden);
+    inspector::dress();
     let serving = client_is_connected()?;
     gtk::init().context("a graphical session is needed, also with --hidden")?;
     let shell = if config.hidden {
@@ -124,6 +125,8 @@ impl Outputs {
             let line = String::from_utf8_lossy(&line).into_owned();
             let delivered = if Console::is_page_message(&line) {
                 console.unbounded_send(line).is_ok()
+            } else if line.contains(inspector::NOTICE) {
+                true
             } else {
                 writeln!(errors, "{line}").is_ok()
             };
@@ -148,7 +151,10 @@ fn serve(browser: &Rc<Browser>, outputs: Outputs, main_loop: &glib::MainLoop) ->
     let owner = browser.clone();
     context.spawn_local(async move {
         while let Some(line) = console.next().await {
-            owner.console.push(&line);
+            // What happens while the person drives is theirs.
+            if !owner.person_in_control() {
+                owner.console.push(&line);
+            }
         }
     });
 

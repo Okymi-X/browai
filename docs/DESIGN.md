@@ -21,6 +21,7 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 - Texts that keep changing in one place, such as captions and counters, are one line with their versions.
 - `inspect` with `timeline` tells the story of the page: actions, requests, changes, in order.
 - Field values are never part of this, and nothing from the time the person drives is.
+- `inspect` with `audit` is the page check of the developer bar as text, with refs for the elements. `navigate` with `hard_reload` loads the page without stored files.
 
 ## Settings
 - `settings` without a field lists everything that is set. A change is for every site until the browser closes, for every site always, or for the site of the page (`for`: `now`, `always`, `site`). A site's own setting goes first, then `now`, then `always`.
@@ -87,12 +88,22 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 
 Dark follows the desktop, the choice of the person in the settings, or for one run `settings` with `dark`.
 
-The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a sheet of 600 x 560 px over the window, which steps back behind it: what floats has the 2 px outline of ink, like the address palette. Five sections, one at a time: this site, all sites, look, privacy, AI. It opens at the site in front, because that is why people come.
+The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a sheet of 640 x 560 px over the window, which steps back behind it: what floats has the 2 px outline of ink, like the address palette. Six sections, one at a time: this site, all sites, look, privacy, AI, developer. It opens at the site in front, because that is why people come.
 - A row says what is set on the left, with a line of 13 px where the name is not enough, and has its control on the right. Rows that belong together share one quiet area.
 - A choice works at once and is remembered; there is no save button. What needs the page to load again says so at the foot, with the button for it.
 - What cannot be undone asks in its own button ("Forget history", then "Really forget?"), without a second window.
 - The sheet closes with Escape, Ctrl+comma, its button or a click beside it. Other shortcuts wait while it is open. While the AI drives it is closed and cannot be opened.
 - The controls use ink, never violet: they are the person's.
+
+### For people who build websites
+A bar of one line below the page, 40 px high: the size of the page, how long it took to load with how many requests, the problems, `Check page`, `Inspect`, and reload without stored files. It is there on pages of this computer, because that is where websites are made; the settings and Ctrl+Shift+D show it always or never.
+- The size is a button with a list of common widths. The handle at the side of the page does the same by pulling, and pulled to the edge the page follows the window again.
+- `3 problems` is filled with ink while there are any, and opens the list of script errors and failed requests. `Check page` looks for these and for sideways overflow, broken images, missing names, contrast below 4.5:1 (large text 3:1) and targets below 24 px, at the widths of a phone, a tablet and the window, without loading the page again. A click on an entry scrolls to the element and frames it.
+- Errors are the page's own words. The list says what is wrong and where, never how to fix it, and can be copied.
+- In a narrow window the words about loading give way first; the buttons never do.
+- The web inspector of the engine opens between the page and the bar, so it covers neither and the page keeps its width. The handle above it changes its height; at least 200 px stay for it. One button moves it into a window of its own and back, and the choice is remembered. The list and the inspector take turns in the same place. Each tab keeps its own inspector.
+- The inspector wears the look of the window: its colours in light and dark, sections as words with the open one raised, text of 12 px, grey icons, ink for what is chosen. Nothing in it is violet, because it belongs to the person. Colours that mean something stay: those of code, and of margin, border, padding and content.
+- While the AI drives, the inspector can be read but not used.
 
 An empty tab shows the logo, and its entry in the sidebar the small mark. The hint about Ctrl+L is only there while the person drives.
 
@@ -106,6 +117,8 @@ An empty tab shows the logo, and its entry in the sidebar the small mark. The hi
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | zoom |
 | Ctrl+Alt+C, Ctrl+Shift+M, Ctrl+M | compact mode, phone format, mute |
 | Ctrl+comma | settings |
+| F12, Ctrl+Shift+I | open or close the inspector |
+| Ctrl+Shift+R, Ctrl+Shift+D | reload without stored files, show or hide the developer bar |
 
 ## Brand
 The logo is a mouse pointer with a face and an antenna: a browser with someone at the pointer. `brand/mark.svg` and `brand/wordmark.svg` are the sources; `brand/build.py` makes every other file from them, so shapes are never edited twice.

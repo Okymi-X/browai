@@ -4,9 +4,12 @@
 mod brand;
 pub mod cursor;
 mod desktop;
+mod developer;
 mod fields;
 mod findbar;
 mod frame;
+mod grip;
+pub mod inspector;
 mod offstage;
 mod palette;
 pub mod rail;
@@ -14,21 +17,26 @@ mod request;
 mod settings;
 mod shortcuts;
 mod sidebar;
+mod spot;
 mod widgets;
 
 use crate::browser::Browser;
 use brand::Welcome;
 use cursor::Cursor;
+use developer::Developer;
 use findbar::FindBar;
+use grip::{Grip, Pull};
 use gtk::cairo;
 use gtk::gdk::{self, RGBA};
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
+use inspector::Inspectors;
 use offstage::Offstage;
 use palette::Palette;
 use rail::Rail;
 use settings::Settings;
 use sidebar::Sidebar;
+use spot::Spot;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
 use webkit2gtk::{PrintOperation, PrintOperationExt, WebView, WebViewExt};
@@ -75,6 +83,10 @@ pub struct Shell {
     palette: Rc<Palette>,
     settings: Rc<Settings>,
     findbar: Rc<FindBar>,
+    developer: Rc<Developer>,
+    pub(crate) inspectors: Rc<Inspectors>,
+    grip: Rc<Grip>,
+    pub(crate) spot: Rc<Spot>,
     pub(crate) cursor: Rc<Cursor>,
     /// The logo over a page that shows nothing yet.
     welcome: Welcome,
@@ -89,6 +101,8 @@ pub struct Shell {
 
 /// A page with its round corners and the ring that says who drives it.
 struct Frame {
+    /// Holds the ring and what stands beside it.
+    cell: gtk::Box,
     ring: gtk::Box,
     page: gtk::Overlay,
 }
@@ -129,11 +143,18 @@ impl Shell {
         let area = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
         area.set_homogeneous(true);
         for frame in &frames {
-            area.pack_start(&frame.ring, true, true, 0);
+            area.pack_start(&frame.cell, true, true, 0);
         }
+        let grip = Grip::new(Pull::Sideways, "Pull to change the width of the page");
+        frames[0].cell.pack_start(&grip.widget, false, false, 0);
         area.show_all();
-        frames[1].ring.hide();
-        frames[1].ring.set_no_show_all(true);
+        for beside in [
+            grip.widget.upcast_ref::<gtk::Widget>(),
+            frames[1].cell.upcast_ref(),
+        ] {
+            beside.hide();
+            beside.set_no_show_all(true);
+        }
         let shell = Self {
             pages,
             aside,
@@ -153,6 +174,10 @@ impl Shell {
             palette: Palette::new(),
             settings: Settings::new(),
             findbar: FindBar::new(),
+            developer: Developer::new(),
+            inspectors: Inspectors::new(),
+            grip,
+            spot: Spot::new(),
             cursor: Cursor::new(),
             welcome: Welcome::new(),
             compact: Cell::default(),
@@ -170,9 +195,14 @@ impl Shell {
         self.content.set_border_width(GAP as u32);
         self.content.pack_start(&self.rail.widget, false, false, 0);
         self.content.pack_start(&self.card, true, true, 0);
+        for below in [&self.inspectors.widget, &self.developer.widget] {
+            self.content.pack_start(below, false, false, 0);
+        }
         self.card.add_overlay(&self.welcome.widget);
         self.card
             .set_overlay_pass_through(&self.welcome.widget, true);
+        self.card.add_overlay(&self.spot.widget);
+        self.card.set_overlay_pass_through(&self.spot.widget, true);
         self.card.add_overlay(&self.cursor.widget);
         self.card
             .set_overlay_pass_through(&self.cursor.widget, true);
@@ -234,7 +264,7 @@ impl Shell {
             self.aside
                 .set_child_packing(right, true, true, 0, gtk::PackType::Start);
         }
-        self.frames[1].ring.set_visible(right.is_some());
+        self.frames[1].cell.set_visible(right.is_some());
         self.fit();
     }
 
@@ -242,6 +272,33 @@ impl Shell {
     pub fn set_page_size(&self, size: Option<(i32, i32)>) {
         self.fixed.set(size);
         self.fit();
+    }
+
+    /// The size pages are fixed to, if they do not follow the window.
+    pub(crate) fn page_size(&self) -> Option<(i32, i32)> {
+        self.fixed.get()
+    }
+
+    /// The largest size a page can have without changing the window.
+    pub(crate) fn room(&self) -> (i32, i32) {
+        if !self.is_shown() {
+            return self.initial;
+        }
+        let edges = if self.is_full.get() { 0 } else { 2 * RING };
+        let (mut width, height) = (self.area.allocated_width(), self.area.allocated_height());
+        if self.grip.widget.is_visible() {
+            width -= grip::THICKNESS;
+        }
+        let width = if self.is_split() {
+            (width - GAP) / 2
+        } else {
+            width
+        };
+        (width - edges, height - edges)
+    }
+
+    fn is_split(&self) -> bool {
+        self.frames[1].cell.is_visible()
     }
 
     /// Applies the page size to the page or pages on screen.
@@ -264,8 +321,8 @@ impl Shell {
             (gtk::Align::Fill, -1, 0)
         };
         for frame in &self.frames {
-            frame.ring.set_halign(align);
-            frame.ring.set_margin_bottom(below);
+            frame.cell.set_halign(align);
+            frame.cell.set_margin_bottom(below);
             frame.page.set_size_request(width, -1);
             frame.page.set_margin_top(edge);
             frame.page.set_margin_bottom(edge);
@@ -275,11 +332,7 @@ impl Shell {
     }
 
     fn fit_offscreen(&self) {
-        let pages = if self.frames[1].ring.is_visible() {
-            2
-        } else {
-            1
-        };
+        let pages = if self.is_split() { 2 } else { 1 };
         let (width, height) = self.fixed.get().map_or(self.initial, |(width, height)| {
             (width * pages + GAP * (pages - 1), height)
         });
@@ -297,6 +350,7 @@ impl Shell {
             // Sizes must not change while they are being handed out.
             glib::idle_add_local_once(move || {
                 if let Some(browser) = owner.upgrade() {
+                    browser.shell.inspectors.fit();
                     browser.shell.fit();
                 }
             });
@@ -384,6 +438,9 @@ impl Shell {
         });
         self.palette.connect(&owner);
         self.settings.connect(&owner);
+        self.developer.connect(&owner);
+        self.inspectors.connect(&owner);
+        self.grip.change_width_of_page(&owner);
         self.findbar.connect(&owner);
         self.connect_drawer();
         shortcuts::connect(&self.window, &owner);
@@ -426,10 +483,32 @@ impl Shell {
         self.welcome.update(is_empty, is_driven);
         self.rail.update(browser);
         self.sidebar.update(browser);
+        self.update_tools(browser);
         if !person {
+            self.spot.hide();
             self.palette.close();
             self.settings.close();
         }
+    }
+
+    fn update_tools(&self, browser: &Browser) {
+        let had_grip = self.grip.widget.is_visible();
+        let is_open = self
+            .developer
+            .update(browser, self.is_shown() && !self.is_full.get());
+        let has_room = self.is_shown() && !self.is_full.get() && !self.developer.has_list();
+        self.inspectors.update(browser, has_room);
+        let has_grip = is_open && !self.is_split();
+        self.grip.widget.set_sensitive(browser.person_in_control());
+        if had_grip == has_grip {
+            return;
+        }
+        self.grip.widget.set_visible(has_grip);
+        if !is_open {
+            // Nothing in the window would say why the page is narrow.
+            browser.forget_width();
+        }
+        self.fit();
     }
 
     pub(crate) fn is_compact(&self) -> bool {
@@ -524,7 +603,10 @@ impl Shell {
 fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
     let frame = gtk::Overlay::new();
     page.style_context().add_class("page");
-    frame.add(page);
+    // A page wants to be as wide as its content. Only the frame decides its size, so the
+    // frame gets the size and the page lies over it, where wishes do not count.
+    frame.add(&row(0, "room"));
+    frame.add_overlay(page);
     for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
         let corner = gtk::DrawingArea::new();
         let align = |end| {
@@ -545,9 +627,14 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
         frame.add_overlay(&corner);
         frame.set_overlay_pass_through(&corner, true);
     }
-    let ring = row(0, "ring");
+    let (cell, ring) = (row(0, "cell"), row(0, "ring"));
     ring.pack_start(&frame, true, true, 0);
-    Frame { ring, page: frame }
+    cell.pack_start(&ring, true, true, 0);
+    Frame {
+        cell,
+        ring,
+        page: frame,
+    }
 }
 
 fn paint_corner(
@@ -603,6 +690,11 @@ fn use_page_pixels() {
     }
 }
 
+/// The look of the window. One mistake in it and GTK leaves all of it out.
+pub fn style_sheet(dark: bool) -> String {
+    format!("{}\n{STYLE}", if dark { DARK } else { LIGHT })
+}
+
 /// Follows the desktop's light or dark appearance, also when it changes.
 fn load_style() {
     let (Some(screen), Some(settings)) = (gdk::Screen::default(), gtk::Settings::default()) else {
@@ -617,8 +709,7 @@ fn load_style() {
     let load = move |settings: &gtk::Settings| {
         let theme = settings.gtk_theme_name().unwrap_or_default().to_lowercase();
         let dark = settings.is_gtk_application_prefer_dark_theme() || theme.contains("dark");
-        let colors = if dark { DARK } else { LIGHT };
-        if let Err(error) = provider.load_from_data(format!("{colors}\n{STYLE}").as_bytes()) {
+        if let Err(error) = provider.load_from_data(style_sheet(dark).as_bytes()) {
             eprintln!("browai: the window style is broken: {error}");
         }
     };

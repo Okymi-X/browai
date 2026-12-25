@@ -9,6 +9,7 @@ use crate::policy;
 use crate::prompt::Prompt;
 use crate::raw::{self, Filter};
 use crate::shell::cursor::Cursor;
+
 use crate::timeline::Timeline;
 use crate::vision::View;
 use gtk::cairo::ImageSurface;
@@ -111,7 +112,25 @@ impl Page {
         page.connect_windows(browser);
         page.connect_display(browser);
         page.connect_guard(browser);
+        page.connect_tools(browser);
         page
+    }
+
+    /// Tools for people who build the page.
+    fn connect_tools(&self, browser: &Weak<Browser>) {
+        let (owner, view) = (browser.clone(), self.view.clone());
+        // The browser itself may still be in the making.
+        glib::idle_add_local_once(move || {
+            if let Some(browser) = owner.upgrade() {
+                browser.shell.inspectors.serve(&view);
+            }
+        });
+        let owner = browser.clone();
+        self.frames.on_errors(move || {
+            if let Some(browser) = owner.upgrade() {
+                browser.refresh();
+            }
+        });
     }
 
     /// Puts on the options of a site. Returns false when nothing is different.
@@ -242,6 +261,7 @@ impl Page {
                 }
                 LoadEvent::Committed => page.timeline.opened(&page.address()),
                 LoadEvent::Finished => {
+                    page.network.page_finished();
                     page.timeline.loaded();
                     page.remember_visit(&owner);
                 }
@@ -627,6 +647,7 @@ fn settings() -> Settings {
     // Pages kept for the back button cost memory and would answer with stale content.
     settings.set_enable_page_cache(false);
     settings.set_enable_write_console_messages_to_stdout(true);
+    settings.set_enable_developer_extras(true);
     settings.set_enable_smooth_scrolling(false);
     settings.set_enable_media_stream(true);
     settings.set_javascript_can_access_clipboard(true);

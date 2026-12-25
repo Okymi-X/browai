@@ -135,3 +135,30 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai checkbutton:focus { outline: 2px solid @ink; outline-offset: 2px; }
 .browai .field entry { background: alpha(@ink, 0.08); border-radius: 8px; min-height: 32px; padding: 0 10px; }
 .browai .field entry:focus { box-shadow: inset 0 0 0 2px @ink; }
+
+/* For people who build the page: one line below it, and a list above that line. */
+.browai .developer { background: @raised; color: @ink; border-radius: 12px; padding: 4px 6px; }
+.browai .developer .line { min-height: 32px; }
+.browai .developer .line button { min-height: 28px; padding: 0 10px; font-size: 13px; }
+.browai .developer .line > button:first-child { font-feature-settings: "tnum"; font-weight: bold; }
+.browai .developer menu { font-size: 14px; font-weight: normal; }
+.browai .developer .quiet { font-size: 13px; color: @quiet; font-feature-settings: "tnum"; }
+.browai .developer button.has { background: @ink; color: @surface; font-weight: bold; }
+.browai .developer button.has:hover { background: alpha(@ink, 0.86); }
+.browai .developer .list { border-bottom: 1px solid @line; margin-bottom: 4px; padding-bottom: 4px; }
+.browai .developer .list scrolledwindow, .browai .developer .list viewport { background: none; border: none; }
+.browai .developer .head { padding: 0 0 0 10px; min-height: 32px; }
+.browai .developer .head label { font-weight: bold; }
+.browai .developer .kind { padding: 10px 10px 4px; font-size: 13px; color: @quiet; }
+.browai .developer .entry { padding: 6px 10px; border-radius: 8px; min-height: 0; }
+.browai .developer .more { padding: 6px 10px; font-size: 13px; color: @quiet; }
+.browai .grip { background: none; }
+.browai .grip .line { background: alpha(@ink, 0.28); border-radius: 2px; }
+.browai .grip:hover .line { background: @ink; }
+.browai .grip:disabled .line { background: alpha(@ink, 0.12); }
+
+/* The row above the web inspector; the rest of that window is in inspector.css. */
+.browai .inspector { padding: 6px 12px 0 10px; min-height: 32px; }
+.browai .inspector .space { padding: 0; }
+.browai .corner button:not(:disabled) { color: @quiet; }
+.browai .corner button:hover:not(:disabled) { color: @ink; }
