@@ -19,6 +19,8 @@
 - What the person does in the console of a page, and what the page logs meanwhile, is not recorded: the AI only gets the console of the time it drives.
 - What the person visited while driving is marked and never shown to the AI. Their open tabs from earlier runs are kept for them; the AI only gets pinned tabs.
 - Do not add automation hiding, fingerprint spoofing or CAPTCHA solving. Showing a page as on a named device sets its size, touch and user agent for testing, and nothing to hide that Browai is a program. Human checks are recognised (`src/control/human.rs`), given time to pass by themselves, and refused as a place for AI input; the person passes the rest. A person's permission does not change that, because the check belongs to the site. The one exception is `--own-checks` for pages of this computer, to test one's own site.
+- Only the person can let a site see or hear them: the AI cannot accept a request for the camera, the microphone or the screen, because a page could talk it into it.
+- Calls are off until the person switches them on for a site. The engine tells a page that can call every address of this computer, also the one behind a VPN. With `--proxy` they stay off.
 - Only the person can allow that checks are brought to them at once (their settings or `--checks auto`). The AI can see this setting but not change it.
 - A private window leaves nothing behind, also not in the desktop's list of recent files.
 - Desktop notifications name the site only, never text of a page or of the AI.

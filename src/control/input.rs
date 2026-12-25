@@ -154,8 +154,9 @@ pub fn touch(view: &WebView, (x, y): (f64, f64), finger: Finger) -> Result<()> {
     send(view, kind, |event: &mut ffi::GdkEventTouch| {
         (event.x, event.y, event.time) = (x, y, now());
         // GDK only compares this pointer to tell fingers apart; there is just one here.
+        // It must not say that it stands for the mouse as well: the engine then takes a
+        // swipe for a drag of the mouse and does not scroll.
         event.sequence = std::ptr::dangling_mut();
-        event.emulating_pointer = 1;
     })
 }
 

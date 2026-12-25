@@ -25,6 +25,7 @@
 - 2026-12-25 T-024: A device larger than the window is shown smaller through the page zoom (width / true width), so innerWidth and media queries are always those of the device and all position code, which already divides by the zoom, stays right
 - 2026-12-25 T-025: src/ has one folder per topic with mod.rs as its main part; shell/ is divided the same way. Own parts are linked as devices::, others as crate::format::devices::
 - 2026-12-25 T-027: navigator.storage is switched on through the engine's feature list; its file system API stays off, as it fails in WebKitGTK 2.54 and sites fall back to IndexedDB
+- 2026-12-25 T-029: WebRTC is off by default and per site: WebKitGTK gives pages every host address (LAN, VPN, IPv6) without mDNS. Engine support is read from the feature list (PeerConnection).
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -36,7 +37,6 @@
 - 2026-12-24 T-004: Console messages missing -> the engine prints them to stderr, and never for ephemeral sessions -> capture fd 2; private sessions have no console
 - 2026-12-24 T-004: Hidden page does not shrink -> an offscreen window keeps its default size as minimum -> set the default size as well as resizing
 - 2026-12-24 T-006: An empty tab cannot be captured -> the engine has nothing to draw before the first load -> observe says the tab is empty
-- 2026-12-24 T-007: Swipes do not scroll -> the engine gets the touch events but its own touch scrolling does not start from synthesized ones -> scroll uses the wheel in every format
 - 2026-12-24 T-009: A page process aborted once inside WebKit during dark mode, split view and format changes; five repeats did not -> cause unknown -> crashed pages are loaded again once and reported
 - 2026-12-24 T-009: Window opens wider than the screen after a hidden handoff -> the offscreen size request was still set -> fit the pages before showing the window
 - 2026-12-24 T-010: Video and sound never start in a hidden browser -> the engine treats pages in GtkOffscreenWindow as not in a window -> src/shell/window/offstage.rs is a normal GtkWindow with an offscreen surface; two GDK monitor warnings per page are harmless
@@ -68,6 +68,7 @@
 - 2026-12-25 T-027: H.264 videos play without a picture on Mesa -> WebKitGTK 2.54's DMABuf video sink -> engine::prepare sets WEBKIT_GST_DMABUF_SINK_DISABLED; a visible window under Xvfb shows green videos unless WEBKIT_GST_DISABLE_GL_SINK=1
 - 2026-12-25 T-027: Loads stop after 10 s with 'Operation was cancelled' -> lost DNS or connection packets, the system asks again only after 5 s -> RES_OPTIONS timeout:1 in engine::prepare, and Session::navigate tries once more
 - 2026-12-25 T-027: The load that fails can belong to the page before, which was reloading itself -> Page::awaited holds the address the engine set out for, compared without sign-in
+- 2026-12-25 T-029: A synthetic touch event must not set emulating_pointer: the engine takes swipes for mouse drags, does not scroll, and WebKitGTK 2.54.6 drops the first tap's click.
 
 ## Commands
 - Build: `cargo build --release`
@@ -75,3 +76,4 @@
 - Lint: `cargo clippy --all-targets -- -D warnings`
 - Icons: edit brand/mark.svg, then python3 brand/build.py
 - Page tests in a window: DISPLAY=:77 GDK_BACKEND=x11 WAYLAND_DISPLAY= WEBKIT_GST_DISABLE_GL_SINK=1 BROWAI_TEST_WINDOW=1 cargo test --test pages (with Xvfb :77 running)
+- Newest engine in a container: podman image from archlinux:latest with webkit2gtk-4.1, run --privileged with Xvfb and dbus-run-session, cargo test --test pages.

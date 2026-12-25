@@ -35,7 +35,7 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 - Pages are shown as on the desktop, which follows the window, or on a real phone, foldable or tablet. A device brings its size, its identification and touch. It can be turned, and a foldable opened. The page reloads only when its identification changes.
 - `settings` takes a device by name, or `phone` (iPhone 17e, 390x844), `foldable` (iPhone Duo) and `tablet` (iPad, 820x1180). A wrong name is answered with all names.
 - A page always has the true width and height of its device. Where the window has no room it is shown smaller, and the reply and the developer bar say at how many percent. The person can have it in full size and cut off below instead.
-- On a tablet or phone a click is a tap and a drag is a swipe. Swipes reach the page but do not scroll it by themselves, so scrolling stays with `scroll`.
+- On a tablet or phone a click is a tap and a drag is a swipe. A swipe scrolls with momentum, as a finger does; `scroll` still goes the exact way.
 - Not imitated: how many real pixels a device has per page pixel, the bars of its browser, and its engine. Android phones run Chrome, so their pages have to be checked there as well.
 - A size is taken over only when it is measured in real browsers or comes from the maker, or, for the Galaxy Tabs, when published references agree. Devices whose sources disagree are left out, such as the Galaxy Z Flip and the Galaxy Tab S9. Devices with the same page size are one entry.
 
@@ -113,6 +113,7 @@ Dark follows the desktop, the choice of the person in the settings, or for one r
 The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a sheet of 640 x 560 px over the window, which steps back behind it: what floats has the 2 px outline of ink, like the address palette. Six sections, one at a time: this site, all sites, look, privacy, AI, developer. It opens at the site in front, because that is why people come.
 - A row says what is set on the left, with a line of 13 px where the name is not enough, and has its control on the right. Rows that belong together share one quiet area.
 - A choice works at once and is remembered; there is no save button. What needs the page to load again says so at the foot, with the button for it.
+- What the engine or the start does not allow has no row, for example voice and video calls on an engine built without them.
 - What cannot be undone asks in its own button ("Forget history", then "Really forget?"), without a second window.
 - The sheet closes with Escape, Ctrl+comma, its button or a click beside it. Other shortcuts wait while it is open. While the AI drives it is closed and cannot be opened.
 - The controls use ink, never violet: they are the person's. Between the possibilities of one choice the arrow keys move.
