@@ -124,14 +124,23 @@ impl Card {
     }
 }
 
-/// GTK leaves free what lies over a page as well, but as a box, unless it has a shape. A card
-/// has a window of its own, and one more from what holds it, both as large as the card.
+/// GTK leaves free what lies over a page as well, but as a box, unless it has a shape. A part
+/// has a window of its own, and one more from what holds it, both as large as the part.
 fn shape_windows(widget: &gtk::Widget, size: (i32, i32), shape: &Region) {
     let mut own = widget.window();
-    while let Some(window) = own.filter(|own| (own.width(), own.height()) == size) {
+    for _ in 0..2 {
+        let Some(window) = own.filter(|own| (own.width(), own.height()) == size) else {
+            return;
+        };
         window.shape_combine_region(Some(shape), 0, 0);
         own = window.parent();
     }
+}
+
+/// What is drawn on the glass takes nothing from the pages below its place.
+fn take_nothing(widget: &gtk::Widget) {
+    let size = (widget.allocated_width(), widget.allocated_height());
+    shape_windows(widget, size, &Region::create());
 }
 
 /// Everything of a widget that is more there than not.
@@ -184,8 +193,12 @@ pub fn float_over_pages(widget: &impl IsA<gtk::Widget>) {
         glass,
     };
     LAYERS.with(|layers| layers.panes.borrow_mut().push(pane));
-    widget.connect_size_allocate(|_, _| changed());
+    widget.connect_size_allocate(|widget, _| {
+        take_nothing(widget);
+        changed();
+    });
     widget.connect_map(|widget| {
+        take_nothing(widget);
         follow(widget);
         changed();
     });
