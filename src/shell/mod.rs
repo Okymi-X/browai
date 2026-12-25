@@ -36,6 +36,8 @@ use window::grip::{self, Grip, Pull};
 use window::offstage::Offstage;
 use window::{focus, frame, shortcuts};
 
+const NAME: &str = "Browai";
+
 const STYLE: &str = include_str!("shell.css");
 /// The colours of the logo and what follows from them; docs/DESIGN.md has the rules.
 const LIGHT: &str = "@define-color surface #e9eaf0; @define-color raised #ffffff; @define-color ink #191a23;
@@ -128,7 +130,7 @@ impl Shell {
         use_page_pixels();
         load_style();
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
-        brand::name_window(&window, "Browai");
+        brand::name_window(&window, NAME);
         window.set_default_size(width, height);
         window.style_context().add_class("browai");
         frame::dress(&window);
@@ -539,6 +541,10 @@ impl Shell {
             frame.welcome.update(view.is_some_and(is_empty), is_driven);
         }
         self.cursor.widget.set_visible(is_driven);
+        let title = title(browser);
+        if self.window.title().as_deref() != Some(&title[..]) {
+            self.window.set_title(&title);
+        }
 
         self.rail.update(browser);
         self.sidebar.update(browser);
@@ -658,6 +664,19 @@ impl Shell {
 }
 
 /// Each change of the zoom lays the page out again, so only a real one is made.
+/// What the desktop calls the window in its lists: first of all that somebody waits there.
+fn title(browser: &Browser) -> String {
+    let what = if browser.request().is_empty() {
+        browser.current().map(|page| page.title())
+    } else {
+        Some("The AI needs you".into())
+    };
+    match what.filter(|title| !title.is_empty()) {
+        Some(title) => format!("{title} - {NAME}"),
+        None => NAME.to_owned(),
+    }
+}
+
 fn enlarge(view: &WebView, scale: f64) {
     if (view.zoom_level() - scale).abs() > 1e-6 {
         view.set_zoom_level(scale);

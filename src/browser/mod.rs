@@ -6,7 +6,7 @@ pub mod downloads;
 mod leaving;
 pub mod library;
 pub mod links;
-pub(crate) mod notify;
+mod notify;
 mod preferring;
 pub mod signing;
 mod tabbing;
@@ -35,6 +35,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use leaving::Leaving;
 use library::{Library, SavedTab};
+use notify::Notice;
 use std::cell::{Cell, RefCell};
 use std::fs::File;
 use std::rc::{Rc, Weak};
@@ -99,6 +100,8 @@ pub struct Browser {
     wrong_pins: Cell<u32>,
     /// Passwords that were entered for the AI, which is not to see them.
     hidden: RefCell<Vec<String>>,
+    /// Tells the person on the desktop that they are needed.
+    notice: Notice,
     /// Things to tell the AI that no page is responsible for.
     notices: RefCell<Vec<String>>,
     this: Weak<Self>,
@@ -160,6 +163,7 @@ impl Browser {
             vault: Vault::open(config.profile_dir.as_deref()),
             wrong_pins: Cell::default(),
             hidden: RefCell::default(),
+            notice: Notice::default(),
             _profile: profile,
             notices: RefCell::new(notices),
             this: this.clone(),
@@ -176,6 +180,7 @@ impl Browser {
         self.is_here.set(false);
         self.request.take();
         self.shell.cursor.rest();
+        self.notice.withdraw();
         if !to_person {
             self.activity.rest();
             self.driven_since.set(crate::sight::timeline::now());
@@ -204,6 +209,29 @@ impl Browser {
     pub fn ask_person(&self, request: &str) {
         self.hand_over(true, "");
         self.request_of_ai(request);
+    }
+
+    /// Brings the window to the person, who does something else, and leaves a notice for them.
+    pub fn call_person(&self) {
+        let is_looking = self.shell.is_active();
+        self.shell.lend(true);
+        self.shell.raise();
+        if !self.config.notify || is_looking {
+            return;
+        }
+        // The host only. What a page or the AI says does not belong on the desktop.
+        let address = self.current().map(|page| page.address());
+        let host = address.and_then(|address| policy::host(&address));
+        let owner = self.weak();
+        self.notice.show(
+            "The AI needs you in Browai",
+            &host.unwrap_or_default(),
+            move |token| {
+                if let Some(browser) = owner.upgrade() {
+                    browser.shell.come_forward(token);
+                }
+            },
+        );
     }
 
     /// Shows a request to the person, who may be driving already.
@@ -238,6 +266,7 @@ impl Browser {
 
     pub(crate) fn person_acts(&self) {
         self.shell.spot.hide();
+        self.notice.withdraw();
         self.is_here.set(true);
     }
 

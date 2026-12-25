@@ -19,6 +19,7 @@ use browai::shell::developer::looks;
 use futures_channel::mpsc;
 use futures_util::StreamExt;
 use gtk::glib;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::thread;
@@ -85,6 +86,8 @@ fn run(config: Config, driver: Driver) -> Result<()> {
         Shell::window(config.size)
     };
     let (open, device) = (config.open.clone(), config.device);
+    // The window is private if its profile is in use, but keeps its place for the terminal.
+    let room = config.profile_dir.clone();
     let browser = Browser::new(config, shell)?;
     browser.show_as(Format::default().on(device));
     let main_loop = glib::MainLoop::new(None, false);
@@ -92,7 +95,7 @@ fn run(config: Config, driver: Driver) -> Result<()> {
     if !is_person {
         browser.attach_ai();
         browser.restore_tabs();
-        serve(&browser, &main_loop, driver)?;
+        serve(&browser, &main_loop, driver, room.clone())?;
     }
     if driver == Driver::Client {
         let owner = Rc::downgrade(&browser);
@@ -132,13 +135,18 @@ fn run(config: Config, driver: Driver) -> Result<()> {
     }
     main_loop.run();
     if driver == Driver::Terminal {
-        terminal::leave(browser.config.profile_dir.as_deref());
+        terminal::leave(room.as_deref());
     }
     browser.close_all();
     Ok(())
 }
 
-fn serve(browser: &Rc<Browser>, main_loop: &glib::MainLoop, driver: Driver) -> Result<()> {
+fn serve(
+    browser: &Rc<Browser>,
+    main_loop: &glib::MainLoop,
+    driver: Driver,
+    room: Option<PathBuf>,
+) -> Result<()> {
     let (lines, mut console) = mpsc::unbounded::<String>();
     let client = pipes::take(lines)?;
     let context = glib::MainContext::default();
@@ -152,11 +160,10 @@ fn serve(browser: &Rc<Browser>, main_loop: &glib::MainLoop, driver: Driver) -> R
         }
     });
 
-    let profile = browser.config.profile_dir.clone();
     let (jobs, mut waiting) = mpsc::unbounded::<Job>();
     thread::Builder::new().name("mcp".into()).spawn(move || {
         let served = if driver == Driver::Terminal {
-            terminal::listen(profile.as_deref(), jobs)
+            terminal::listen(room.as_deref(), jobs)
         } else {
             server::serve(client, jobs)
         };

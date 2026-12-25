@@ -3,9 +3,7 @@
 use super::{CLOSED, POLL, Session};
 use crate::ai::actions::{self as a, Show};
 use crate::ai::observe::{self, Reply};
-use crate::browser::notify;
 use crate::control::human::{self, Check};
-use crate::settings::policy;
 use anyhow::{Result, bail};
 use gtk::glib;
 use std::time::{Duration, Instant};
@@ -117,16 +115,8 @@ impl Session {
     }
 
     fn lend(&self, request: &str) {
-        let page = self.browser.page();
-        let was_looking = self.browser.shell.is_active();
         self.browser.ask_person(request);
-        self.browser.shell.lend(true);
-        self.browser.shell.raise();
-        if self.browser.config.notify && !was_looking {
-            // The host only. What a page or the AI says does not belong on the desktop.
-            let host = policy::host(&page.address()).unwrap_or_default();
-            notify::show("The AI needs you in Browai", &host);
-        }
+        self.browser.call_person();
     }
 
     /// Returns whether control came back in time.

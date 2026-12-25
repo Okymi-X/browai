@@ -439,6 +439,7 @@ impl Browser {
 
     /// Closes the tabs. Pinned ones stay in the list, asleep.
     pub fn close_all(&self) {
+        self.notice.withdraw();
         self.save_tabs();
         let mut tabs = self.tabs.take();
         for tab in &mut tabs {
