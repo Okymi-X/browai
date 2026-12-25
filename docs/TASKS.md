@@ -256,12 +256,12 @@
 - Verification: cargo test (new: closing the window asks, names of dictionaries; swipes came with T-029), clippy with -D warnings; seen in a window on a virtual screen: a link handed over in 40 ms, `file:` refused, made default by the button, mistakes marked with suggestions, Stay and closing twice
 
 ## T-031 Saved sign-ins and passkeys
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-031-keys
 - Depends: T-030
 - Acceptance: the person can save a sign-in in the keyring of the system, fill it and forget it; the AI can sign in with it when the person allows, without the password reaching it; passkeys can be made and used, for the right site only, and only the person confirms them; a private window saves nothing
-- Verification: pending
+- Verification: clippy clean, 55 unit tests, all page tests with a keyring in a file (saving, other host refused, private window keeps nothing, the AI signs in without seeing the password, passkey signatures checked by the page itself); cards, key button and settings looked at in a window
 
 ## T-032 Windows and macOS
 - Status: todo
