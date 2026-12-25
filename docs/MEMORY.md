@@ -1,7 +1,7 @@
 # Memory
 
 ## Current state
-- T-001 to T-020 are done; T-021 (design pass over the whole window) is next, then the package is built again. Open ideas: lower memory on script-heavy pages; test against a real Cloudflare full-page check; sound and video need the GStreamer plugin packages of the system.
+- T-021 (design pass) done. Next: T-022, questions of pages to the person in the window's own look, including permissions, which are refused silently today; then rebuild the package and clean up storage. Nothing pushed.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
@@ -20,6 +20,7 @@
 - 2026-12-24 T-019: The person's choices for the whole browser are remembered in settings.json, those of the AI last until the browser closes unless it says 'always'
 - 2026-12-24 T-020: The inspector opens between the page and the developer bar, because a window of its own covers the bar or halves the page on a tiling desktop; the person can move it out
 - 2026-12-24 T-020: The inspector is styled through GLib's resource overlay with the engine's own style sheet plus ours, not by a copy of the inspector
+- 2026-12-25 T-021: Below 680 px the sidebar slides away by itself, with a visible handle; everything fits from 420 x 360 px on; an empty tab follows light and dark because it belongs to the window
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -46,6 +47,10 @@
 - 2026-12-24 T-020: The inspector never appears after webkit_web_inspector_get_web_view was called early -> the binding takes over the floating view and destroys it -> ask for it only inside the attach signal
 - 2026-12-24 T-020: The whole window loses its look -> GTK leaves out a style sheet with one mistake, such as :enabled -> the page tests load shell.css in light and dark
 - 2026-12-24 T-020: The AI could read what the person typed in the console -> messages were kept while the person drove -> only the time the AI drives is recorded
+- 2026-12-25 T-021: GTK3 hides the placeholder of a focused field: widgets::hinted lays its own words over it
+- 2026-12-25 T-021: A desktop that tiles windows cuts off content with a larger minimum size: the window's content lies as layers in an overlay without a main child, only its size request (LEAST) counts
+- 2026-12-25 T-021: GTK3 looks for help texts from the lowest layer of a gtk::Overlay up: buttons that lie over something need widgets::floating (an own EventBox), and an overlay must not have an empty main child
+- 2026-12-25 T-021: Keyboard focus can enter a gtk::Revealer only after child-revealed; set_focus_visible draws nothing by itself, the focused widget has to be redrawn
 
 ## Commands
 - Build: `cargo build --release`

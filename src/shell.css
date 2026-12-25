@@ -1,6 +1,7 @@
 /* The page floats on one calm surface that also carries the tabs. Violet means the AI, as
    in the logo: its face in the bar, its cursor, and the ring around the page it drives.
-   Nothing else in the window is violet. */
+      Nothing else in the window is violet. */
+@define-color placeholder_text_color @quiet;
 window.browai { background: @surface; color: @ink; border-radius: 12px; }
 window.browai decoration { border-radius: 12px; box-shadow: 0 0 0 1px alpha(@ink, 0.16), 0 6px 16px alpha(black, 0.2); }
 /* The desktop has placed the window edge to edge. */
@@ -41,8 +42,8 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai .pin.beside, .browai .tab.beside { background: alpha(@ink, 0.12); }
 .browai .space { padding: 0 10px; font-weight: bold; min-height: 26px; }
 .browai .tab { border-radius: 8px; }
-.browai .tab:hover { background: alpha(@ink, 0.06); }
-.browai .tab.active:hover { background: @raised; }
+.browai .tab.pointed { background: alpha(@ink, 0.06); }
+.browai .tab.active.pointed { background: @raised; }
 .browai .tab button { min-height: 36px; }
 .browai .tab button:first-child, .browai .new-tab { padding: 0 10px; }
 .browai .tab button:first-child:hover { background: none; }
@@ -51,7 +52,7 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai .tab button:first-child:disabled { color: @quiet; }
 .browai .tab.active button:first-child:disabled { color: @ink; }
 .browai .tab .close { opacity: 0; min-width: 28px; }
-.browai .tab:hover .close, .browai .tab.active .close, .browai .tab .close:focus { opacity: 1; }
+.browai .tab.pointed .close, .browai .tab.active .close, .browai .tab .close:focus { opacity: 1; }
 .browai .asleep label { color: @quiet; font-style: italic; }
 .browai .asleep image { opacity: 0.6; }
 .browai .letter { background: alpha(@ink, 0.12); border-radius: 4px; font-size: 10px; font-weight: bold; font-style: normal; }
@@ -79,7 +80,7 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
   box-shadow: 0 0 0 0 transparent; transition: box-shadow 150ms ease-out; }
 .browai .rail button.switch:hover { background: alpha(@ink, 0.86); }
 .browai .rail button.switch:active { background: alpha(@ink, 0.72); }
-.browai .rail button.switch:focus { outline-color: @surface; outline-offset: -4px; }
+.browai .rail button.switch:focus, .browai .developer button.has:focus { outline-color: @surface; outline-offset: -4px; }
 /* The person tried to use the page: this is the button they were missing. */
 .browai .rail button.switch.wanted { box-shadow: 0 0 0 4px alpha(@ink, 0.25); }
 .browai .rail button.answer { box-shadow: inset 0 0 0 1px @quiet; }
@@ -93,16 +94,37 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 
 .browai .palette, .browai .findbar { background: @raised; color: @ink; border: 2px solid @ink; border-radius: 12px; }
 .browai .palette entry { font-size: 17px; min-height: 52px; padding: 0 18px; }
+/* What an empty field is for; it begins where the typed text does. */
+.browai .palette .empty { font-size: 17px; padding: 0 18px; color: @quiet; }
+.browai .findbar .empty { padding: 0 10px; color: @quiet; }
 .browai .palette list { background: none; border-top: 1px solid @line; padding: 6px; }
 .browai .palette row { border-radius: 8px; padding: 9px 12px; color: @ink; }
 .browai .palette row:hover { background: alpha(@ink, 0.06); }
 .browai .palette row:selected { background: alpha(@ink, 0.12); color: @ink; }
 .browai .findbar { padding: 4px; border-radius: 10px; }
 .browai .findbar entry { min-height: 30px; padding: 0 10px; }
+/* Menus of the window and of the page. They float, so they have the outline of the palette. */
+.browai menu { background: @raised; color: @ink; border: 2px solid @ink; border-radius: 10px; padding: 4px;
+  font-size: 14px; font-weight: normal; font-style: normal; font-feature-settings: "tnum"; }
+.browai menu menuitem { color: @ink; padding: 6px 12px; min-height: 20px; border-radius: 6px; }
+.browai menu menuitem:hover { background: alpha(@ink, 0.1); }
+.browai menu menuitem:disabled, .browai menu menuitem:disabled label { color: alpha(@ink, 0.4); }
+.browai menu separator { background: @line; min-height: 1px; margin: 4px 8px; }
+.browai menu menuitem accelerator { color: @quiet; }
+.browai menu menuitem radio, .browai menu menuitem check { background: none; border: none; box-shadow: none; color: transparent;
+  min-width: 14px; min-height: 14px; margin-right: 8px; }
+.browai menu menuitem radio:checked, .browai menu menuitem check:checked { color: @ink; }
+/* The names of controls, seen when the pointer rests on them. */
+tooltip.background { background-color: @ink; color: @surface; border: none; border-radius: 8px; box-shadow: none; }
+tooltip.background decoration { background: none; border: none; box-shadow: none; }
+tooltip label { color: @surface; font-size: 13px; padding: 1px 4px; }
+tooltip box { padding: 0; }
+
 /* The words next to the cursor of the AI. */
 .browai .hand { color: @on_ai; font-weight: bold; font-size: 12px; }
-/* An empty page is white in both appearances. */
-.browai .welcome label { color: #535a66; }
+/* An empty page belongs to the window, not to a site, so it follows its appearance. */
+.browai .welcome { background: @raised; }
+.browai .welcome label { color: @quiet; }
 
 /* Settings: a sheet over the window, which steps back behind it. */
 .browai .behind { background: alpha(@surface, 0.72); }
@@ -141,7 +163,7 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai .developer .line { min-height: 32px; }
 .browai .developer .line button { min-height: 28px; padding: 0 10px; font-size: 13px; }
 .browai .developer .line > button:first-child { font-feature-settings: "tnum"; font-weight: bold; }
-.browai .developer menu { font-size: 14px; font-weight: normal; }
+
 .browai .developer .quiet { font-size: 13px; color: @quiet; font-feature-settings: "tnum"; }
 .browai .developer button.has { background: @ink; color: @surface; font-weight: bold; }
 .browai .developer button.has:hover { background: alpha(@ink, 0.86); }
@@ -154,7 +176,7 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai .developer .more { padding: 6px 10px; font-size: 13px; color: @quiet; }
 .browai .grip { background: none; }
 .browai .grip .line { background: alpha(@ink, 0.28); border-radius: 2px; }
-.browai .grip:hover .line { background: @ink; }
+.browai .grip.pointed .line { background: @ink; }
 .browai .grip:disabled .line { background: alpha(@ink, 0.12); }
 
 /* The row above the web inspector; the rest of that window is in inspector.css. */

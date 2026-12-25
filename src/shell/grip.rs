@@ -1,5 +1,6 @@
 //! Handles that are pulled to change the size of what stands beside them.
 
+use super::widgets::mark_pointed;
 use crate::browser::Browser;
 use gtk::gdk::{self, EventMask};
 use gtk::glib::Propagation;
@@ -49,8 +50,11 @@ impl Grip {
         line.set_halign(gtk::Align::Center);
         line.set_valign(gtk::Align::Center);
         widget.add(&line);
+        mark_pointed(&widget, &widget);
         widget.add_events(
-            EventMask::BUTTON_PRESS_MASK
+            EventMask::ENTER_NOTIFY_MASK
+                | EventMask::LEAVE_NOTIFY_MASK
+                | EventMask::BUTTON_PRESS_MASK
                 | EventMask::BUTTON_RELEASE_MASK
                 | EventMask::BUTTON1_MOTION_MASK,
         );

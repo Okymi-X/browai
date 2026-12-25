@@ -2,7 +2,8 @@
 //! has its own tool for what it may set and cannot open this.
 
 use super::fields::{
-    below, careful, chips, choice, close_button, explanation, field, fill, group, stepper, switch,
+    below, careful, chips, choice, close_button, explanation, field, fill, fit, fold, group,
+    in_order, stepper, switch,
 };
 use super::widgets::{host, row};
 use crate::browser::Browser;
@@ -10,12 +11,16 @@ use crate::options::{ADS, Autoplay, DeveloperBar, PageOptions, Permission, Scope
 use gtk::gdk::EventMask;
 use gtk::glib::Propagation;
 use gtk::prelude::*;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 
 /// As large as this, unless the window is smaller.
 const SIZE: (i32, i32) = (640, 560);
 const MARGIN: i32 = 32;
+/// The same in a window that has no room to give away.
+const LEAST_MARGIN: i32 = 8;
+/// Border and padding of the sheet at both sides, as in shell.css.
+const SHEET_EDGES: i32 = 36;
 const ZOOMS: [f64; 13] = [
     0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0,
 ];
@@ -57,7 +62,7 @@ pub struct Settings {
     /// Covers the window; a click beside the sheet closes it.
     pub widget: gtk::EventBox,
     sheet: gtk::EventBox,
-    sections: RefCell<Vec<gtk::RadioButton>>,
+    sections: OnceCell<gtk::Grid>,
     content: gtk::Box,
     /// Says that a change shows after the page is loaded again.
     reload: gtk::Box,
@@ -70,7 +75,7 @@ impl Settings {
         let settings = Rc::new(Self {
             widget: gtk::EventBox::new(),
             sheet: gtk::EventBox::new(),
-            sections: RefCell::default(),
+            sections: OnceCell::new(),
             content: gtk::Box::new(gtk::Orientation::Vertical, 12),
             reload: row(12, "reload"),
             waits_for_reload: Cell::default(),
@@ -101,12 +106,7 @@ impl Settings {
                 settings.show_section();
             }
         });
-        sections.set_homogeneous(true);
-        let buttons = sections.children().into_iter();
-        let buttons = buttons
-            .filter_map(|button| button.downcast().ok())
-            .collect();
-        self.sections.replace(buttons);
+        sections.set_column_homogeneous(true);
 
         let scroller = gtk::ScrolledWindow::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
         scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
@@ -131,7 +131,7 @@ impl Settings {
         column.style_context().add_class("sheet");
 
         column.pack_start(&head, false, false, 0);
-        column.pack_start(&sections, false, false, 0);
+        column.pack_start(self.sections.get_or_init(|| sections), false, false, 0);
         column.pack_start(&scroller, true, true, 0);
         column.pack_start(&self.reload, false, false, 0);
         self.sheet.add(&column);
@@ -184,17 +184,34 @@ impl Settings {
     pub fn open(self: &Rc<Self>, browser: &Browser) {
         let first = usize::from(browser.site().is_none());
         self.waits_for_reload.set(false);
-        let (width, height) = browser.shell.window_size();
-        self.sheet.set_size_request(
-            SIZE.0.min(width - 2 * MARGIN),
-            SIZE.1.min(height - 2 * MARGIN),
-        );
         self.widget.show();
-        if let Some(button) = self.sections.borrow().get(first) {
+        if let Some(button) = self.buttons().get(first) {
             button.set_active(true);
             button.grab_focus();
         }
         self.show_section();
+    }
+
+    fn buttons(&self) -> Vec<gtk::RadioButton> {
+        let buttons = self.sections.get().map(in_order).unwrap_or_default();
+        let buttons = buttons.into_iter();
+        buttons
+            .filter_map(|button| button.downcast().ok())
+            .collect()
+    }
+
+    /// Follows the size of the window, down to the smallest one.
+    pub fn fit(&self, (width, height): (i32, i32)) {
+        let is_small = width < SIZE.0 + 2 * MARGIN;
+        let margin = if is_small { LEAST_MARGIN } else { MARGIN };
+        let width = SIZE.0.min(width - 2 * margin);
+        self.sheet
+            .set_size_request(width, SIZE.1.min(height - 2 * margin));
+        let room = width - SHEET_EDGES;
+        if let Some(sections) = self.sections.get() {
+            fold(sections, || sections.preferred_width().0 <= room);
+        }
+        fit(&self.content, room);
     }
 
     pub fn is_open(&self) -> bool {
@@ -211,7 +228,7 @@ impl Settings {
     }
 
     fn show_section(self: &Rc<Self>) {
-        let chosen = self.sections.borrow().iter().position(|b| b.is_active());
+        let chosen = self.buttons().iter().position(|b| b.is_active());
         let Some(browser) = self.browser.borrow().upgrade() else {
             return;
         };
@@ -219,6 +236,7 @@ impl Settings {
         let (_, section) = SECTIONS[chosen];
         let parts = section(self, &browser);
         fill(&self.content, &parts.iter().collect::<Vec<_>>());
+        self.fit(browser.shell.window_size());
         self.show_reload(chosen);
     }
 
@@ -505,12 +523,12 @@ fn look(browser: &Browser) -> Vec<gtk::Widget> {
     });
     group.add(&field("Appearance", "", &dark));
     let compact = switch(
-        browser.shell.is_compact(),
+        browser.shell.drawer.is_compact(),
         on(browser, Browser::prefer_compact),
     );
     group.add(&field(
         "Hide the sidebar",
-        "It comes back while the pointer is at the left edge.",
+        "It comes back while the pointer is at the left edge. Narrow windows always hide it.",
         &compact,
     ));
     vec![group.upcast()]

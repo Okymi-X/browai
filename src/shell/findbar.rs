@@ -1,6 +1,6 @@
 //! Finding text on the page, for the person.
 
-use super::widgets::{icon_button, row};
+use super::widgets::{floating, hinted, icon_button, row};
 use crate::browser::Browser;
 use gtk::glib::Propagation;
 use gtk::prelude::*;
@@ -10,7 +10,7 @@ use webkit2gtk::{FindController, FindControllerExt, FindOptions, WebViewExt};
 const MANY: u32 = 1000;
 
 pub struct FindBar {
-    pub widget: gtk::Box,
+    pub widget: gtk::EventBox,
     entry: gtk::Entry,
     previous: gtk::Button,
     next: gtk::Button,
@@ -19,21 +19,22 @@ pub struct FindBar {
 
 impl FindBar {
     pub fn new() -> Rc<Self> {
-        let widget = row(4, "findbar");
+        let line = row(4, "findbar");
+        let entry = gtk::Entry::new();
+        entry.set_width_chars(20);
+        let field = hinted(&entry, "Find on this page");
+        let previous = icon_button("go-up-symbolic", "Previous match");
+        let next = icon_button("go-down-symbolic", "Next match");
+        let close = icon_button("window-close-symbolic", "Close");
+        line.pack_start(&field, true, true, 0);
+        for button in [&previous, &next, &close] {
+            line.pack_start(button, false, false, 0);
+        }
+        let widget = floating(&line);
         widget.set_halign(gtk::Align::End);
         widget.set_valign(gtk::Align::Start);
         widget.set_margin_top(12);
         widget.set_margin_end(12);
-        let entry = gtk::Entry::new();
-        entry.set_placeholder_text(Some("Find on this page"));
-        entry.set_width_chars(26);
-        let previous = icon_button("go-up-symbolic", "Previous match");
-        let next = icon_button("go-down-symbolic", "Next match");
-        let close = icon_button("window-close-symbolic", "Close");
-        widget.pack_start(&entry, true, true, 0);
-        for button in [&previous, &next, &close] {
-            widget.pack_start(button, false, false, 0);
-        }
         widget.show_all();
         widget.hide();
         widget.set_no_show_all(true);

@@ -18,7 +18,7 @@ impl Browser {
         let awake = self.config.live_tabs.or(chosen.awake_tabs);
         self.awake_tabs.set(awake.unwrap_or(AWAKE).max(1));
         self.shell.cursor.set_fast(chosen.fast_cursor);
-        self.shell.set_compact(chosen.compact);
+        self.shell.drawer.set_compact(chosen.compact);
         show_dark(chosen.dark);
         if let Some(is_on) = chosen.tracking_protection {
             self.protect(is_on);
@@ -71,7 +71,26 @@ impl Browser {
 
     pub(crate) fn prefer_compact(&self, compact: bool) {
         self.options.prefer(|chosen| chosen.compact = compact);
-        self.shell.set_compact(compact);
+        self.shell.drawer.set_compact(compact);
+    }
+
+    /// Hides or shows the sidebar. In a narrow window it only slides over the page.
+    pub(crate) fn toggle_sidebar(&self) {
+        let drawer = &self.shell.drawer;
+        if !drawer.is_narrow() {
+            self.prefer_compact(!drawer.is_compact());
+        } else if !self.slide_sidebar_back() {
+            drawer.focus();
+        }
+    }
+
+    /// Takes the sidebar away that lies over the page. Returns false if there is none.
+    pub(crate) fn slide_sidebar_back(&self) -> bool {
+        let was_out = self.shell.drawer.slide_back();
+        if was_out && let Some(page) = self.current() {
+            page.view.grab_focus();
+        }
+        was_out
     }
 
     pub(crate) fn prefer_pace(&self, is_fast: bool) {

@@ -154,6 +154,15 @@ fn headline(browser: &Browser, page: &Page, loaded: bool) -> String {
         let turned = if format.sideways { ", on its side" } else { "" };
         let _ = writeln!(text, "Shown as on a {}{turned}.", format.device.name());
     }
+    let width = page.size().0;
+    if let Some((wanted, _)) = browser.shell.page_size()
+        && width < f64::from(wanted)
+    {
+        let _ = writeln!(
+            text,
+            "The page is {width:.0} px wide instead of {wanted}: the window has no more room."
+        );
+    }
     if !loaded {
         text.push_str("Still loading; wait or look again.\n");
     }

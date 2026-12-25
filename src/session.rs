@@ -179,7 +179,7 @@ impl Session {
         page.cursor.rest();
         match &done {
             Ok(Done::Told(_)) => self.browser.activity.did(&told),
-            Ok(Done::Acted(what, _)) => self.browser.activity.did(what),
+            Ok(Done::Acted(what, _)) => self.browser.activity.did(&telling::plainly(what)),
             Err(error) => {
                 let why = devtools::shorten(&error.to_string(), PROBLEM);
                 self.browser.activity.failed(&why);

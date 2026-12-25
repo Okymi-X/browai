@@ -1,7 +1,9 @@
 //! The bar below the page for people who build it: size, loading, problems and a check.
 
 use super::grip::NARROWEST;
-use super::widgets::{call, clear, filling_label, icon_button, row, set_class, short_label};
+use super::widgets::{
+    call, clear, filling_label, icon_button, no_help_after_click, row, set_class, short_label,
+};
 use crate::audit::{self, Audit, Fault, Kind, ScriptError};
 use crate::browser::Browser;
 use crate::page::Page;
@@ -19,6 +21,8 @@ const TICK: Duration = Duration::from_millis(400);
 /// The most the list takes, as a part of the window.
 const LIST_PART: f64 = 0.3;
 const LISTED: usize = 60;
+/// In a window narrower than this the bar leaves out the height of the page.
+const NARROW: i32 = 480;
 /// Widths worth looking at, and what they stand for.
 const WIDTHS: [(i32, &str); 7] = [
     (360, "small phone"),
@@ -96,6 +100,9 @@ impl Developer {
         self.inspect.set_tooltip_text(Some(
             "Elements, console, network and storage of the page (F12)",
         ));
+        for button in [&self.size, &self.problems, &self.check, &self.inspect] {
+            no_help_after_click(button);
+        }
         self.loading.style_context().add_class("quiet");
 
         let copy = icon_button("edit-copy-symbolic", "Copy this list");
@@ -244,7 +251,14 @@ impl Developer {
             self.close();
         }
         let (width, height) = page.size();
-        write(&self.size, &format!("{width:.0} x {height:.0}"));
+        let window = self.widget.toplevel().and_downcast::<gtk::Window>();
+        let is_narrow = window.is_some_and(|window| window.size().0 < NARROW);
+        let size = if is_narrow {
+            format!("{width:.0} px")
+        } else {
+            format!("{width:.0} x {height:.0}")
+        };
+        write(&self.size, &size);
         let tally = page.network.tally();
         let requests = tally.requests.get();
         let state = match tally.loaded_in.get() {

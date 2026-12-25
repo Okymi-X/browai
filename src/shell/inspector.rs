@@ -3,7 +3,7 @@
 
 use super::frame::{self, Controls};
 use super::grip::{Grip, Pull};
-use super::widgets::{self, call, icon_button, row, short_label};
+use super::widgets::{self, call, floating, icon_button, row, short_label};
 use super::{DARK, LIGHT};
 use crate::browser::Browser;
 use crate::raw;
@@ -289,13 +289,14 @@ impl Inspectors {
 impl Open {
     fn lay_out(&self) {
         let buttons = row(2, "corner");
+        buttons.add(&self.place);
+        buttons.add(&self.close);
+        let buttons = floating(&buttons);
         buttons.set_halign(gtk::Align::End);
         buttons.set_valign(gtk::Align::Start);
         // In the middle of the row of sections, which leaves this corner free.
         buttons.set_margin_top(4);
         buttons.set_margin_end(4);
-        buttons.add(&self.place);
-        buttons.add(&self.close);
         self.body.add(&self.tools);
         self.body.add_overlay(&buttons);
         let owner = self.inspector.clone();

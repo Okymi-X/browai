@@ -1,7 +1,7 @@
 //! The frame of the window: round corners, edges to resize it, places to move it, and the
 //! three controls at the top of the sidebar.
 
-use super::widgets::{call, icon_button, row, set_class};
+use super::widgets::{call, icon_button, point_together, row};
 use super::{desktop, widgets};
 use gtk::glib;
 use gtk::prelude::*;
@@ -31,18 +31,9 @@ impl Controls {
         for button in [&controls.close, &controls.hide, &controls.enlarge] {
             shrink_sign(button);
             controls.widget.add(button);
-            // All three show their signs together, because they are read as one group.
-            for (event, is_pointed) in [("enter-notify-event", true), ("leave-notify-event", false)]
-            {
-                let group = controls.widget.downgrade();
-                button.connect_local(event, false, move |_| {
-                    if let Some(group) = group.upgrade() {
-                        set_class(&group, "pointed", is_pointed);
-                    }
-                    Some(false.to_value())
-                });
-            }
         }
+        // All three show their signs together, because they are read as one group.
+        point_together(&controls.widget);
         controls
     }
 

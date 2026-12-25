@@ -52,14 +52,27 @@ fn run(browser: &Browser, shell: &Shell, state: ModifierType, key: &str) -> bool
         return with_shift(browser, key) || zoom(browser, key);
     }
     if state == CTRL | ALT && key == "c" {
-        browser.prefer_compact(!shell.is_compact());
+        browser.toggle_sidebar();
         return true;
     }
-    if state.is_empty() && key == "f12" {
-        browser.inspect();
+    if key == "f6" {
+        shell.step_part(browser, state == SHIFT);
         return true;
+    }
+    if state.is_empty() {
+        return alone(browser, key);
     }
     state == ALT && history(browser, key)
+}
+
+/// Keys without any other key.
+fn alone(browser: &Browser, key: &str) -> bool {
+    match key {
+        "escape" => return browser.slide_sidebar_back(),
+        "f12" => browser.inspect(),
+        _ => return false,
+    }
+    true
 }
 
 /// The page and its tabs are behind the sheet, so their shortcuts wait.

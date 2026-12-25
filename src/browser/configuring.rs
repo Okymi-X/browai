@@ -122,7 +122,7 @@ impl Browser {
         let is_protected = self.is_protected();
         let languages = self.options.languages();
         let mut text = format!(
-            "device={}, sideways={}, page size {size},  dark={is_dark}, awake_tabs={}, \
+            "device={}, sideways={}, page size {size}, dark={is_dark}, awake_tabs={}, \
              tracking_protection={is_protected}, languages={}, cursor={}\n",
             format.device.name(),
             format.sideways,
