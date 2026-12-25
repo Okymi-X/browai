@@ -9,7 +9,7 @@ use crate::browser::Browser;
 use crate::page::Page;
 use crate::sight::perceive::{self, Target};
 use crate::sight::vision::{Rect, View};
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use gtk::gdk::ModifierType;
 use gtk::glib;
 use input::{Button, Key};
@@ -278,7 +278,11 @@ pub async fn type_text(browser: &Browser, page: &Page, typing: &Typing) -> Resul
         None => {
             page.cursor.does("typing");
             hand::take_keyboard(page).await?;
-            String::new()
+            // Some pages, such as games and drawings, listen for keys themselves.
+            match has_focus(page).await {
+                Ok(false) => " to the page itself, as no field has the focus".into(),
+                _ => String::new(),
+            }
         }
     };
     if typing.replace {
@@ -312,6 +316,11 @@ pub async fn type_text(browser: &Browser, page: &Page, typing: &Typing) -> Resul
         press(page, "Enter", Duration::ZERO).await?;
     }
     Ok(format!("typed {length} characters{target}"))
+}
+
+async fn has_focus(page: &Page) -> Result<bool> {
+    let main = page.frames.main().context("the page is not ready yet")?;
+    page.frames.call(&main.token, "hasFocus", json!({})).await
 }
 
 async fn stroke(page: &Page, state: ModifierType, key: Key, hold: Duration) -> Result<()> {

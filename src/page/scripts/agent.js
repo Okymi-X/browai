@@ -481,6 +481,12 @@
     // Whether the person or the AI changed a field that was not sent yet.
     edited: () => edited,
 
+    // Whether keys reach anything but the page itself, as far as this frame can tell.
+    hasFocus() {
+      const focus = focusedPart();
+      return !!focus && focus !== document.body && focus !== document.documentElement || document.designMode === "on";
+    },
+
     contains({ text }) {
       return { found: clean(document.body?.innerText).toLowerCase().includes(clean(text).toLowerCase()) };
     },

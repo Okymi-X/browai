@@ -1369,6 +1369,12 @@ async fn busy_pages_are_understood(fixture: &Fixture) {
     act(&session, press).await.unwrap();
     assert!(started.elapsed() < Duration::from_millis(1500));
 
+    let loose = json!({"action": "evaluate", "script": "document.activeElement.blur()"});
+    act(&session, loose).await.unwrap();
+    let words = json!({"action": "type", "text": "abc", "show": "brief"});
+    let lost = act(&session, words).await.unwrap();
+    assert!(lost.contains("no field has the focus"), "{lost}");
+
     let new = json!({"action": "tabs", "do": "new", "show": "brief"});
     act(&session, new).await.unwrap();
     let front = browser.active_tab();
