@@ -81,6 +81,7 @@ pub struct Told {
     pub tls_failed: Hooks<dyn Fn(&WebView, &str, &TlsCertificate, TlsCertificateFlags) -> bool>,
     pub resource: Hooks<dyn Fn(&WebView, &WebResource, &URIRequest)>,
     pub crashed: Hooks<dyn Fn(&WebView, ())>,
+    pub silent: Hooks<dyn Fn(&WebView, ())>,
     pub decide: Hooks<dyn Fn(&WebView, &PolicyDecision, PolicyDecisionType) -> bool>,
     pub dialog: Hooks<dyn Fn(&WebView, &ScriptDialog) -> bool>,
     pub files: Hooks<dyn Fn(&WebView, &FileChooserRequest) -> bool>,
@@ -734,6 +735,7 @@ tell_of! {
         (&Self, &str, &TlsCertificate, TlsCertificateFlags) -> bool;
     connect_resource_load_started, resource, (&Self, &WebResource, &URIRequest);
     connect_web_process_terminated, crashed, (&Self, ());
+    connect_silence, silent, (&Self, ());
     connect_decide_policy, decide, (&Self, &PolicyDecision, PolicyDecisionType) -> bool;
     connect_script_dialog, dialog, (&Self, &ScriptDialog) -> bool;
     connect_run_file_chooser, files, (&Self, &FileChooserRequest) -> bool;

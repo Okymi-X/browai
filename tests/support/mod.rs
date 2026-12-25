@@ -68,6 +68,8 @@ fn respond(mut stream: TcpStream, port: u16) {
         "/touch.html" => ("200 OK", html, page(include_str!("../site/touch.html"))),
         "/faults.html" => ("200 OK", html, page(include_str!("../site/faults.html"))),
         "/second.html" => ("200 OK", html, page(include_str!("../site/second.html"))),
+        "/stuck.html" => ("200 OK", html, include_str!("../site/stuck.html").into()),
+        "/kind.html" => ("200 OK", html, include_str!("../site/kind.html").into()),
         "/sign-in.html" => ("200 OK", html, include_str!("../site/sign-in.html").into()),
         "/passkey.html" => ("200 OK", html, include_str!("../site/passkey.html").into()),
         "/call.html" => ("200 OK", html, include_str!("../site/call.html").into()),

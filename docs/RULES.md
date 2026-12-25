@@ -3,7 +3,7 @@
 ## Engineering
 - All GTK and WebKit calls stay on the main thread.
 - A new source file goes into the folder of its topic in `src/`, never beside `main.rs`; docs/ARCHITECTURE.md is the map.
-- `unsafe` is limited to `src/engine/raw.rs` and `src/control/input.rs`, where the bindings have no safe equivalent.
+- `unsafe` is limited to `src/engine/raw.rs`, `src/engine/web/linux/touch.rs` and `src/control/input.rs`, where the bindings have no safe equivalent.
 - Code that changes page state goes through the settle and dialog handling in one place; no tool sends input directly.
 - `src/page/scripts/agent.js` runs in an isolated world. Only `choose`, `setValue` and `dragDrop` change the page; everything else reads.
 - The window's controls are redrawn through `Browser::refresh`, never directly: the engine sends signals in the middle of tab operations.

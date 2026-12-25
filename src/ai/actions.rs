@@ -306,6 +306,8 @@ pub struct Watch {
 pub struct Evaluate {
     /// Body of an async JavaScript function that runs in the page. Use return to get a value back; await works.
     pub script: String,
+    /// How long it may take: 30 if not given, at most 600.
+    pub seconds: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]

@@ -8,7 +8,6 @@ use browai::page::Page;
 use browai::page::prompt::{Answer, Prompt};
 use browai::settings::config::Config;
 use browai::settings::options::{PageOptions, Scope};
-use browai::shell::Shell;
 use browai::sight::perceive;
 use gtk::glib;
 use serde_json::json;
@@ -42,10 +41,11 @@ impl Place {
     fn new(fixture: &Fixture) -> Self {
         let config = Config {
             profile_dir: Some(fixture.scratch.join("signing")),
-            hidden: true,
+            hidden: fixture.browser.config.hidden,
             ..fixture.browser.config.clone()
         };
-        let browser = Browser::new(config, Shell::hidden((900, 700))).unwrap();
+        let browser = Browser::new(config, super::another_shell(fixture)).unwrap();
+        browser.shell.show();
         browser.attach_ai();
         browser.hand_over(true, "");
         Self {
@@ -119,7 +119,7 @@ pub async fn run(fixture: &Fixture) {
     if !browai::engine::web::HAS_PASSKEYS {
         passkeys_are_made_and_used(&place).await;
     }
-    place.browser.close_all();
+    super::quit(&place.browser);
 }
 
 async fn a_private_window_keeps_nothing(fixture: &Fixture) {

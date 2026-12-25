@@ -3,7 +3,7 @@
 use super::calls::{text, tried};
 use super::context::WebContext;
 use super::protocol::{Protocol, Session};
-use super::view::{Core, WebView};
+use super::view::{Core, WebView, WebViewExt};
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -31,6 +31,8 @@ struct Inside {
     calls: Cell<bool>,
     /// Pages run no scripts of their own.
     is_still: Cell<bool>,
+    /// Pages find a finger instead of a mouse.
+    is_touched: Cell<bool>,
     /// The scripts that take calls away.
     no_calls: Rc<RefCell<Vec<(Session, String)>>>,
 }
@@ -40,10 +42,27 @@ pub fn new_settings() -> Settings {
     Settings::default()
 }
 
+/// Lets a page find a finger instead of a mouse, or the mouse again.
+pub fn be_touched(view: &WebView, by_finger: bool) {
+    if let Some(settings) = WebViewExt::settings(view) {
+        settings.set_touched(by_finger);
+    }
+}
+
+/// Every page is told by itself here. Returns whether they need a new process as well.
+pub fn point_by_finger(_: bool) -> bool {
+    false
+}
+
 impl Inside {
     fn quieten(&self, protocol: &Protocol, session: &Session) {
         let what = json!({"value": self.is_still.get()});
         drop(protocol.send(session, "Emulation.setScriptExecutionDisabled", &what));
+    }
+
+    fn touch(&self, protocol: &Protocol, session: &Session) {
+        let what = json!({"enabled": self.is_touched.get(), "maxTouchPoints": 5});
+        drop(protocol.send(session, "Emulation.setTouchEmulationEnabled", &what));
     }
 
     /// Tells sites languages that were chosen after the engine had started. They are only to
@@ -97,6 +116,9 @@ impl Settings {
             if let Some(inside) = inside.upgrade() {
                 inside.speak(protocol, session, &languages.later_languages());
                 inside.quieten(protocol, session);
+                if inside.is_touched.get() {
+                    inside.touch(protocol, session);
+                }
             }
         });
         let inside = Rc::downgrade(&self.0);
@@ -159,6 +181,17 @@ impl Settings {
         self.with_core(|settings, _, core| {
             for session in core.protocol.sessions() {
                 settings.0.quieten(&core.protocol, &session);
+            }
+        });
+    }
+
+    fn set_touched(&self, by_finger: bool) {
+        if self.0.is_touched.replace(by_finger) == by_finger {
+            return;
+        }
+        self.with_core(|settings, _, core| {
+            for session in core.protocol.sessions() {
+                settings.0.touch(&core.protocol, &session);
             }
         });
     }

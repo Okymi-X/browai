@@ -4,7 +4,7 @@ use super::Browser;
 use crate::ai::actions::{Pace, Settings};
 use crate::browser::tabs::Tab;
 use crate::engine::web::{
-    WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
+    self, WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
 };
 use crate::format::devices::{Device, Kind};
 use crate::format::{Format, PageSize};
@@ -223,6 +223,12 @@ impl Browser {
         if is_told {
             self.agent.replace(format.user_agent().to_owned());
         }
+        if before.is_touch() != format.is_touch() && web::point_by_finger(format.is_touch()) {
+            let tabs = self.tabs.borrow();
+            for page in tabs.iter().filter_map(Tab::page) {
+                page.outdate();
+            }
+        }
         self.refresh();
         is_told
     }
@@ -242,7 +248,9 @@ impl Browser {
 
     /// Gives a page what is set for its site, before the site's content arrives.
     pub(crate) fn dress(&self, page: &Rc<Page>, address: &str) {
-        page.touch.set(self.format.get().is_touch());
+        let is_touch = self.format.get().is_touch();
+        page.touch.set(is_touch);
+        web::be_touched(&page.view, is_touch);
         page.identify(&self.agent.borrow());
         let options = self.options.at(address);
         let hosts = options.block.clone().unwrap_or_default();

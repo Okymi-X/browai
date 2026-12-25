@@ -3,6 +3,7 @@
 pub mod frames;
 pub mod network;
 pub mod prompt;
+pub mod pulse;
 
 use crate::browser::Browser;
 use crate::browser::signing::Signing;
@@ -14,6 +15,7 @@ use crate::shell::driving::cursor::Cursor;
 use frames::{Frames, News};
 use network::Network;
 use prompt::Prompt;
+use pulse::Pulse;
 
 use crate::engine::web::{
     self, AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, Filter, LoadEvent,
@@ -40,6 +42,8 @@ const FIRST_LOOK: Duration = Duration::from_millis(80);
 /// A page that crashes twice within this time is left alone.
 const CRASH_PAUSE: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(20);
+/// So often a page that is still loading is asked for a sign of life.
+const NUDGE: Duration = Duration::from_millis(1500);
 const QUIET: Duration = Duration::from_millis(220);
 const LOAD_LIMIT: Duration = Duration::from_secs(10);
 /// How long a site gets to answer at all. Before that there is nothing to show.
@@ -88,6 +92,11 @@ pub struct Page {
     /// The person has asked to close the tab.
     closes: Cell<bool>,
     pub signing: Signing,
+    pulse: Pulse,
+    /// The size on the screen, and since when it has it.
+    sized: Cell<((i32, i32), Instant)>,
+    /// Why the last address did not open, and the note that says so.
+    failure: RefCell<Option<(String, String)>>,
 }
 
 /// What a new page is created from.
@@ -142,7 +151,12 @@ impl Page {
             missed: Cell::default(),
             closes: Cell::default(),
             signing: Signing::default(),
+            pulse: Pulse::default(),
+            sized: Cell::new(((0, 0), Instant::now())),
+            failure: RefCell::default(),
         });
+        page.connect_size();
+        page.connect_silence(browser);
         page.connect_loading(browser);
         page.connect_policy(browser);
         page.connect_prompts(browser);
@@ -173,7 +187,24 @@ impl Page {
             };
             match news {
                 News::Errors => browser.refresh(),
+                News::Silence => {
+                    // Pages that opened each other share the channel, and this one may be closed.
+                    let page = browser.current();
+                    if let Some(page) = page.filter(|page| Rc::ptr_eq(&page.frames, &frames)) {
+                        page.doubt(&owner, frames::TIMEOUT);
+                    }
+                }
                 news => browser.told(&frames, token, news),
+            }
+        });
+    }
+
+    /// The engine notices as well when a page takes no input.
+    fn connect_silence(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
+        web::on_silence(&self.view, move |silent| {
+            if let Some(page) = page.upgrade() {
+                page.doubt(&owner, silent);
             }
         });
     }
@@ -278,10 +309,16 @@ impl Page {
     /// Waits until the site asked for last answers, or until it is clear that it will not.
     pub async fn answered(&self) {
         let started = Instant::now();
+        let mut nudged = started;
         while started.elapsed() < ANSWER_LIMIT {
             glib::timeout_future(FIRST_LOOK).await;
             if self.awaited.borrow().is_none() || !self.is_loading() || self.is_frozen() {
                 return;
+            }
+            // A page that hangs keeps the next one from arriving.
+            if nudged.elapsed() > NUDGE {
+                self.nudge().await;
+                nudged = Instant::now();
             }
         }
     }
@@ -289,6 +326,13 @@ impl Page {
     /// Whether the address asked for last was given up without an answer. Only true once.
     pub fn take_missed(&self) -> bool {
         self.missed.take()
+    }
+
+    /// Why what was asked for last did not open. Whoever takes it tells it.
+    pub fn take_failure(&self) -> Option<String> {
+        let (why, note) = self.failure.take()?;
+        self.notes.borrow_mut().retain(|told| *told != note);
+        Some(why)
     }
 
     /// Nothing comes after all, as the page was not to be left.
@@ -300,7 +344,7 @@ impl Page {
 
     /// Whether something is on its way. The engine goes on saying so when it was told to stay.
     pub fn is_loading(&self) -> bool {
-        self.view.is_loading() && !self.stays.get()
+        (self.view.is_loading() && !self.stays.get()) || self.is_moving()
     }
 
     /// Closes the page unless it asks whether to leave it and the person stays. The engine
@@ -359,14 +403,20 @@ impl Page {
     pub async fn settle(&self) -> bool {
         glib::timeout_future(FIRST_LOOK).await;
         let started = Instant::now();
-        let mut idle_since = started;
+        let (mut idle_since, mut nudged) = (started, started);
         loop {
             if self.is_frozen() {
                 return true;
             }
             let loading = self.is_loading();
+            if loading && nudged.elapsed() > NUDGE {
+                self.nudge().await;
+                nudged = Instant::now();
+            }
             if loading {
                 idle_since = Instant::now();
+            } else if self.sized.get().1.elapsed() < QUIET {
+                // A window that is only just opening still finds its size.
             } else if self.network.is_quiet(QUIET, BUSY_LIMIT) || idle_since.elapsed() > BUSY_LIMIT
             {
                 return true;
@@ -388,6 +438,16 @@ impl Page {
         ImageSurface::try_from(surface).map_err(|_| anyhow::anyhow!("unexpected kind of capture"))
     }
 
+    fn connect_size(self: &Rc<Self>) {
+        let page = Rc::downgrade(self);
+        self.view.connect_size_allocate(move |_, area| {
+            let size = (area.width(), area.height());
+            if let Some(page) = page.upgrade().filter(|page| page.sized.get().0 != size) {
+                page.sized.set((size, Instant::now()));
+            }
+        });
+    }
+
     fn connect_loading(self: &Rc<Self>, browser: &Weak<Browser>) {
         let (page, owner) = (Rc::downgrade(self), browser.clone());
         self.view.connect_load_changed(move |_, event| {
@@ -397,12 +457,14 @@ impl Page {
                     page.network.page_started();
                     page.stays.set(false);
                     page.set_out(true);
+                    page.move_on(page.awaited.borrow().is_some());
                     page.clear_prompts();
                     refresh(&owner);
                 }
                 LoadEvent::Redirected => page.set_out(false),
                 LoadEvent::Committed => {
                     page.awaited.take();
+                    page.pulse.renew();
                     // The page before it could still ask while this one was coming.
                     page.clear_prompts();
                     page.signing.page_left();
@@ -456,6 +518,9 @@ impl Page {
 
     /// Notes why a load ended early. True when a question about it is asked instead.
     fn load_failed(&self, browser: &Rc<Browser>, address: &str, error: &glib::Error) -> bool {
+        if self.is_moving() {
+            return true;
+        }
         if error.matches(gio::IOErrorEnum::Cancelled)
             && let Some(prompt) = browser.doubted(address)
         {
@@ -480,13 +545,21 @@ impl Page {
             && !error.matches(web::PluginError::WillHandleLoad)
             && !error.matches(web::PolicyError::FrameLoadInterruptedByPolicyChange)
         {
-            self.note(format!("loading {address} failed: {}", error.message()));
+            let (why, note) = (error.message(), format!("loading {address} failed"));
+            let note = format!("{note}: {why}");
+            self.failure.replace(Some((why.to_owned(), note.clone())));
+            self.note(note);
         }
         false
     }
 
     /// Loads a crashed page again, unless it only just crashed before.
     fn recover(&self, browser: &Weak<Browser>) {
+        self.frames.forget();
+        self.pulse.renew();
+        if self.pulse.take_ended() {
+            return;
+        }
         let before = self.crashed.replace(Some(Instant::now()));
         let text = if before.is_some_and(|before| before.elapsed() < CRASH_PAUSE) {
             "The page crashed again. Reload it to try once more."

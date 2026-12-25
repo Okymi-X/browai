@@ -279,3 +279,20 @@
 - Depends: T-032
 - Acceptance: Browai runs on macOS over the engine of the system, through the same single place that names the engine; what could not be tried without a Mac is named
 - Verification: pending
+
+## T-034 Faults found in a day of use
+- Status: done
+- Type: fix
+- Branch: feat/T-034-day-of-use
+- Depends: T-032
+- Acceptance: a page whose script never ends is noticed within seconds, said to the AI and the person, and opened anew without closing its tab; an address that cannot be opened is an error; a phone is one for scripts and style sheets as well (`ontouchstart`, `maxTouchPoints`, `pointer: coarse`); every kind of `save` works with a relative folder; each has a test that failed before
+- Verification: the five groups of `tests/daily` failed before the change for the reasons reported; afterwards all page tests passed twice, in a real window on the desktop and hidden; `cargo test` 61 unit tests and 3 over stdio passed; clippy without warnings for Linux and Windows; `--downloads dl` saved a PDF, a JPEG and an MHTML. Not run on Windows yet, which is part of T-032
+- Allow: risky src/engine/web/linux/touch.rs - the engine asks GDK whether there is a touch screen and has no setting for it; each block states its safety argument
+
+## T-035 What a day of use asked for
+- Status: todo
+- Type: feat
+- Branch: feat/T-035-asked-for
+- Depends: T-034
+- Acceptance: things are used by their text without a look before; the whole page is captured; one call shows several devices next to each other; `browai ctl` drives a window that stays open from a terminal, without a network port; the desktop says when the AI needs the person; the person can put a picture or a film in the place of the camera; the time for `evaluate` can be set
+- Verification: pending

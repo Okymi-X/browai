@@ -24,7 +24,7 @@ const SCRIPT: &str = concat!(
 /// For the page itself, where the engine has no passkeys.
 const PASSKEYS: &str = include_str!("scripts/passkey.js");
 const NO_PASSKEYS: &str = include_str!("scripts/no-passkey.js");
-const TIMEOUT: Duration = Duration::from_millis(2500);
+pub(super) const TIMEOUT: Duration = Duration::from_millis(2500);
 const TURN: Duration = Duration::from_millis(5);
 
 /// Identifies one document in one frame. A reload makes a new token.
@@ -46,6 +46,8 @@ type Heard = Box<dyn Fn(&Token, News)>;
 pub enum News {
     /// The number of script errors changed.
     Errors,
+    /// The page itself did not answer in time.
+    Silence,
     /// A sign-in was sent.
     Entered { name: String, password: String },
     /// The page asks for a passkey, or takes that back.
@@ -199,6 +201,11 @@ impl Frames {
         self.all().into_iter().find(|frame| &*frame.token == token)
     }
 
+    /// The process of the pages is gone, and every document with it.
+    pub fn forget(&self) {
+        self.entries.borrow_mut().clear();
+    }
+
     /// Marks the channel as used by more than one tab.
     pub fn share(&self) {
         self.shared.set(true);
@@ -257,7 +264,12 @@ impl Frames {
             Ok(Ok(Err(error))) => bail!(error),
             Ok(Err(_)) => bail!("the page changed while it was being read"),
             Err(_) => {
-                self.entries.borrow_mut().remove(token);
+                let gone = self.entries.borrow_mut().remove(token);
+                if gone.is_some_and(|entry| entry.path.is_empty())
+                    && let Some(heard) = &*self.heard.borrow()
+                {
+                    heard(&token.into(), News::Silence);
+                }
                 bail!("the page did not answer in time")
             }
         }

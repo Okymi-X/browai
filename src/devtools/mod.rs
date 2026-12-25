@@ -20,7 +20,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 const MAX_RESULT: usize = 20_000;
-const SCRIPT_LIMIT: Duration = Duration::from_secs(30);
+pub const SCRIPT_LIMIT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(100);
 
 pub async fn inspect(browser: &Browser, page: &Rc<Page>, inspect: &Inspect) -> Result<String> {
@@ -99,11 +99,12 @@ pub async fn save(browser: &Browser, page: &Page, format: SaveAs) -> Result<Stri
 }
 
 /// Runs a script in the page. `None` means it opened a dialog and waits for the answer.
-pub async fn evaluate(page: &Page, script: &str) -> Result<Option<String>> {
+pub async fn evaluate(page: &Rc<Page>, script: &str, limit: Duration) -> Result<Option<String>> {
+    let _at_work = page.at_work();
     let run = pin!(web::run_script(&page.view, script));
     let started = Instant::now();
     let interrupted = async {
-        while !page.is_frozen() && started.elapsed() < SCRIPT_LIMIT {
+        while !page.is_frozen() && started.elapsed() < limit {
             glib::timeout_future(POLL).await;
         }
     };
@@ -114,7 +115,11 @@ pub async fn evaluate(page: &Page, script: &str) -> Result<Option<String>> {
             Ok(Some(text))
         }
         Either::Right(_) if page.is_frozen() => Ok(None),
-        Either::Right(_) => bail!("the script did not finish in {}s", SCRIPT_LIMIT.as_secs()),
+        Either::Right(_) => {
+            // It may still wait for something, or keep the page from doing anything else.
+            page.nudge().await;
+            bail!("the script did not finish in {} s", limit.as_secs_f64())
+        }
     }
 }
 

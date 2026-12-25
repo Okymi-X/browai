@@ -30,6 +30,7 @@
 - 2026-12-25 T-031: Passwords and passkeys live in the keyring of the system, bound to the exact origin; the AI signs in only where the person allowed it and never sees the password
 - 2026-12-25 T-032: Windows gets a program of its own: GTK window as on Linux, WebView2 (part of Windows) under the names of the engine in src/engine/web; WSL was dropped because the user wants an .exe
 - 2026-12-25 T-032: Tried in Windows 11: GTK 3.24 cross-compiled on Linux with the MSYS2 ucrt64 libraries, WebView2 in a native child window, cards above it as native child windows or see-through popups, scripts in an isolated world and trusted input through the inspector protocol inside the program
+- 2026-12-25 T-034: A silent page is asked, not killed: 6 s without an answer raise the question Stuck for the person and the AI, 20 s after keep waiting. Silence does not count while a script of ours works, a dialog is open or the inspector is used
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -76,6 +77,8 @@
 - 2026-12-25 T-030: Enchant finds no dictionaries without the hunspell package, and WebKit wants names with a country (fr_FR): dictionaries() in preferring.rs completes short ones.
 - 2026-12-25 T-031: Page tests with sound, video or fast clicks fail on main as well when every core is busy (a virtual machine is enough); repeat them on a calm computer before looking for a cause
 - 2026-12-25 T-032: WebView2 140: Target.setAutoAttach with waitForDebuggerOnStart leaves frames of other sites blank for good, as commands to them get no answer; attach without waiting and use runImmediately
+- 2026-12-25 T-034: After a crash the shared frame channel kept the documents of the dead process, which then counted as silent -> Frames::forget in recover()
+- 2026-12-25 T-034: WebKitGTK decides ontouchstart when a page process starts -> switching between desktop and a device needs a new process, only after the page agreed to be left
 
 ## Commands
 - Build: `cargo build --release`
@@ -84,3 +87,4 @@
 - Icons: edit brand/mark.svg, then python3 brand/build.py
 - Page tests in a window: DISPLAY=:77 GDK_BACKEND=x11 WAYLAND_DISPLAY= WEBKIT_GST_DISABLE_GL_SINK=1 BROWAI_TEST_WINDOW=1 cargo test --test pages (with Xvfb :77 running)
 - Newest engine in a container: podman image from archlinux:latest with webkit2gtk-4.1, run --privileged with Xvfb and dbus-run-session, cargo test --test pages.
+- BROWAI_TEST_WINDOW=1 BROWAI_TEST_ONLY=daily cargo test --test pages runs only the faults of a day of use, in a window

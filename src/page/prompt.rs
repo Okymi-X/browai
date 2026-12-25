@@ -35,6 +35,8 @@ pub enum Prompt {
     /// Whether to keep what the person signed in with. Only asked while they drive.
     Keep(Entered),
     Passkey(Rc<PasskeyAsk>),
+    /// The page does not answer. Yes loads it again, no waits for it.
+    Stuck,
 }
 
 /// How to resolve a prompt.
@@ -79,9 +81,9 @@ impl Prompt {
             if dialog.dialog_type() == ScriptDialogType::BeforeUnloadConfirm)
     }
 
-    /// Script dialogs stop the page, so nothing can be read until they are answered.
+    /// Nothing can be read from the page until it is answered.
     pub fn freezes_page(&self) -> bool {
-        matches!(self, Self::Dialog(_))
+        matches!(self, Self::Dialog(_) | Self::Stuck)
     }
 
     /// Whether it would let the site see or hear the person, or vouch for them. That is not
@@ -135,6 +137,9 @@ impl Prompt {
                 "the site wants to make a passkey".into()
             }
             Self::Passkey(_) => "the site asks for a passkey".into(),
+            Self::Stuck => {
+                "the page does not answer, as one of its scripts does not come to an end".into()
+            }
         }
     }
 
@@ -151,6 +156,9 @@ impl Prompt {
             }
             Self::Permission { .. } => "answer accept=true or false",
             Self::SignIn(_) => "answer with user and password, or accept=false",
+            Self::Stuck => {
+                "answer accept=true to load it again (what was entered there is lost) or accept=false to wait for it, or navigate somewhere else"
+            }
             Self::Certificate { .. } => {
                 "answer accept=true only if the person agreed to open it anyway"
             }
@@ -175,7 +183,7 @@ impl Prompt {
             }
             Self::SignIn(request) => sign_in(request, answer),
             // The browser does what follows.
-            Self::Certificate { .. } | Self::Keep(_) | Self::Passkey(_) => Ok(()),
+            Self::Certificate { .. } | Self::Keep(_) | Self::Passkey(_) | Self::Stuck => Ok(()),
             Self::Options(menu) => pick_option(menu, answer),
         }
     }

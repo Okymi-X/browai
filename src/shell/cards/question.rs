@@ -599,6 +599,11 @@ fn words(prompt: &Prompt, site: &str) -> Words {
                 "Save",
             )
         },
+        Prompt::Stuck => Words {
+            hint: "One of its scripts does not come to an end. Loading the page again loses what you entered there.".into(),
+            is_risky: true,
+            ..card(format!("{site} does not answer"), "Keep waiting", "Load again")
+        },
         Prompt::Passkey(ask) => Words {
             is_sudden: true,
             ..passkey_words(ask, site)

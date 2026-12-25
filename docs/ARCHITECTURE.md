@@ -24,6 +24,7 @@ Who is in control, and everything the tabs share.
 One live page: its frames, requests and questions. `scripts/` runs inside pages.
 - `src/page/frames.rs`, `src/page/scripts/agent.js`: a perception script in an isolated world in every frame, and the private channel to it.
 - `src/page/mod.rs`, `src/page/prompt.rs`, `src/page/network.rs`: one live page, what it asks, what it requests, when it has settled.
+- `src/page/pulse.rs`: whether a page still answers. A page that is silent for 6 seconds, with no script of ours at work and no dialog open, asks the question `Stuck`; the question goes when the page answers.
 - `src/page/scripts/news.js`, `src/sight/timeline.rs`: what changes in each frame, and the story of a page: actions, requests and changes with their likely cause.
 - `src/page/scripts/signin.js`: finds and fills sign-in forms, in the isolated world. `src/page/scripts/passkey.js`: `navigator.credentials` for pages, which the engine does not have; it runs in the world of the page, so nothing it says is trusted.
 
@@ -45,6 +46,7 @@ What the hands of the AI do on a page.
 Setting up WebKit, and its calls without safe bindings.
 - `src/engine/mod.rs`: what the engine is told before it starts (drivers, video, name lookups), profile folder and lock, site data, memory limits, sandbox.
 - `src/engine/raw.rs`: the few WebKit calls without safe bindings.
+- `src/engine/web/linux/touch.rs`: tells the engine that there is a touch screen while a phone or tablet is shown. WebKitGTK asks GDK for it, so the program answers `gdk_seat_get_capabilities` itself; `build.rs` exports the name. Scripts learn of `ontouchstart` only when their process starts, so changing between a device with and one without touch takes a new process.
 
 ### `src/format/`
 What pages are shown on.

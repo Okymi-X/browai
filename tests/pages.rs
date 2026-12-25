@@ -1,6 +1,7 @@
 //! Runs the browser against the fixture site. GTK needs the main thread, so this file
 //! has its own `main` instead of the test harness.
 
+mod daily;
 mod signing;
 mod support;
 
@@ -74,6 +75,22 @@ impl Fixture {
     }
 }
 
+/// For a second browser. Only a program that was started for it can have a hidden one.
+fn another_shell(fixture: &Fixture) -> Shell {
+    const SIZE: (i32, i32) = (800, 600);
+    if fixture.browser.config.hidden {
+        Shell::hidden(SIZE)
+    } else {
+        Shell::window(SIZE)
+    }
+}
+
+/// Ends a second browser as closing its window does.
+fn quit(browser: &Browser) {
+    browser.close_all();
+    browser.shell.close();
+}
+
 fn number(survey: &Survey, name: &str) -> Option<u32> {
     survey
         .elements
@@ -121,6 +138,11 @@ fn main() {
         site: format!("http://127.0.0.1:{port}"),
         scratch,
     };
+    // One group alone, while working on what it is about.
+    if std::env::var("BROWAI_TEST_ONLY").as_deref() == Ok("daily") {
+        glib::MainContext::default().block_on(daily::run(&fixture));
+        return;
+    }
     glib::MainContext::default().block_on(async {
         the_window_has_its_look();
         sees_elements_everywhere(&fixture).await;
@@ -156,6 +178,7 @@ fn main() {
         busy_pages_are_understood(&fixture).await;
         sign_ins_are_never_shown(&fixture).await;
         signing::run(&fixture).await;
+        daily::run(&fixture).await;
         human_checks_are_left_to_people(&fixture).await;
         own_checks_can_be_operated(&fixture).await;
         allowed_checks_come_by_themselves(&fixture).await;
@@ -386,10 +409,10 @@ async fn a_profile_comes_back(fixture: &Fixture) {
     let start = |ai: bool| {
         let config = Config {
             profile_dir: Some(profile.clone()),
-            hidden: true,
+            hidden: fixture.browser.config.hidden,
             ..fixture.browser.config.clone()
         };
-        let browser = Browser::new(config, Shell::hidden((800, 600))).unwrap();
+        let browser = Browser::new(config, another_shell(fixture)).unwrap();
         if ai {
             browser.attach_ai();
         } else {
@@ -409,7 +432,7 @@ async fn a_profile_comes_back(fixture: &Fixture) {
     person.navigate(&pinned, &address("/frame.html")).unwrap();
     pinned.settle().await;
     person.pin_tab(person.active_tab(), true).unwrap();
-    person.close_all();
+    quit(&person);
     drop((person, ordinary, pinned));
 
     let ai = start(true);
@@ -420,7 +443,7 @@ async fn a_profile_comes_back(fixture: &Fixture) {
         ai.library.history("", false, 9).is_empty(),
         "nor their history"
     );
-    ai.close_all();
+    quit(&ai);
     drop(ai);
 
     let again = start(false);
@@ -429,7 +452,7 @@ async fn a_profile_comes_back(fixture: &Fixture) {
     let page = again.select_tab(again.tabs()[0].id).unwrap();
     page.settle().await;
     assert!(page.address().starts_with(&fixture.site));
-    again.close_all();
+    quit(&again);
     drop((again, page));
     println!("ok a_profile_comes_back");
 }
@@ -1147,6 +1170,7 @@ async fn changes_are_told_with_their_reason(fixture: &Fixture) {
     devtools::evaluate(
         &page,
         "document.getElementById('total').textContent = 'private'",
+        devtools::SCRIPT_LIMIT,
     )
     .await
     .unwrap();
@@ -1215,11 +1239,11 @@ async fn a_site_keeps_its_settings(fixture: &Fixture) {
     let start = |proxy: Option<String>| {
         let config = Config {
             profile_dir: Some(profile.clone()),
-            hidden: true,
+            hidden: fixture.browser.config.hidden,
             proxy,
             ..fixture.browser.config.clone()
         };
-        let browser = Browser::new(config, Shell::hidden((800, 600))).unwrap();
+        let browser = Browser::new(config, another_shell(fixture)).unwrap();
         browser.attach_ai();
         browser
     };
@@ -1234,7 +1258,7 @@ async fn a_site_keeps_its_settings(fixture: &Fixture) {
     let session = Session::new(first.clone());
     let change = json!({"action": "settings", "for": "site", "zoom": 1.5, "block": ["localhost"]});
     act(&session, change).await.unwrap();
-    first.close_all();
+    quit(&first);
     drop((session, first));
 
     let again = start(None);
@@ -1247,14 +1271,14 @@ async fn a_site_keeps_its_settings(fixture: &Fixture) {
     assert_eq!(page.view.zoom_level(), 1.0);
     let text = perceive::outline(&page, &again.refs).await.unwrap();
     assert!(text.contains("Second page"), "{text}");
-    again.close_all();
+    quit(&again);
     drop((again, page));
 
     let far = start(Some(fixture.site.clone()));
     let page = open(&far, "http://shop.example/").await;
     let text = perceive::outline(&page, &far.refs).await.unwrap();
     assert!(text.contains("through the proxy"), "{text}");
-    far.close_all();
+    quit(&far);
     drop((far, page));
     println!("ok a_site_keeps_its_settings");
 }
@@ -1590,11 +1614,11 @@ async fn human_checks_are_left_to_people(fixture: &Fixture) {
 /// For testing one's own site: the person started the browser for that.
 async fn own_checks_can_be_operated(fixture: &Fixture) {
     let config = Config {
-        hidden: true,
+        hidden: fixture.browser.config.hidden,
         own_checks: true,
         ..fixture.browser.config.clone()
     };
-    let browser = Browser::new(config, Shell::hidden((800, 600))).unwrap();
+    let browser = Browser::new(config, another_shell(fixture)).unwrap();
     browser.attach_ai();
     let session = Session::new(browser.clone());
     let address = format!("{}/widget.html", fixture.site);
@@ -1609,7 +1633,7 @@ async fn own_checks_can_be_operated(fixture: &Fixture) {
     let state = "return document.getElementById('answer').value === 'yes'";
     let state = act(&session, json!({"action": "evaluate", "script": state}));
     assert_eq!(state.await.unwrap(), "true");
-    browser.close_all();
+    quit(&browser);
     println!("ok own_checks_can_be_operated");
 }
 
@@ -1652,7 +1676,7 @@ async fn allowed_checks_come_by_themselves(fixture: &Fixture) {
     assert!(!browser.person_in_control(), "the AI can go on elsewhere");
     let again = act(&session, json!({"action": "look", "mode": "text"}));
     assert!(again.await.unwrap().contains("HUMAN CHECK"));
-    browser.close_all();
+    quit(&browser);
     println!("ok allowed_checks_come_by_themselves");
 }
 

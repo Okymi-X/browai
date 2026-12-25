@@ -55,6 +55,18 @@ pub async fn print_to(view: &WebView, path: &Path) -> Result<()> {
         .map_err(|error| anyhow!("printing failed: {error}"))
 }
 
+/// So long the engine waits for a page before it says so.
+const SILENCE: Duration = Duration::from_secs(3);
+
+/// Tells when a page took no input for so long.
+pub fn on_silence(view: &WebView, told: impl Fn(Duration) + 'static) {
+    view.connect_is_web_process_responsive_notify(move |view| {
+        if !view.is_web_process_responsive() {
+            told(SILENCE);
+        }
+    });
+}
+
 /// Tells when the keyboard comes to a page.
 pub fn on_focus(view: &WebView, told: impl Fn(&WebView) + 'static) {
     view.connect_focus_in_event(move |view, _| {

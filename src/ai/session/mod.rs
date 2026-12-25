@@ -11,7 +11,7 @@ use crate::control::human;
 use crate::control::input::{self, Button};
 use crate::control::{self, At, Click, Typing};
 use crate::page::Page;
-use crate::page::prompt::Answer;
+use crate::page::prompt::{Answer, Prompt};
 
 use crate::devtools;
 use crate::settings::policy;
@@ -165,15 +165,9 @@ impl Session {
 
     async fn run(&self, action: Action, quiet: bool) -> Result<Reply> {
         let page = self.browser.page();
-        if let Some(prompt) = page.prompt().filter(|prompt| prompt.freezes_page())
-            && !matches!(
-                action,
-                Action::Answer(_) | Action::Tabs(_) | Action::Inspect(_)
-            )
-        {
-            bail!("the page is waiting for an answer - {}", prompt.describe());
-        }
+        self.can_start(&page, &action).await?;
         let is_act = !matches!(action, Action::Wait(_));
+        let is_going = matches!(action, Action::Navigate(_));
         let before = (page.address(), page.title());
         timeline::begin(&page, &self.browser.refs).await;
         let started = timeline::now();
@@ -195,6 +189,11 @@ impl Session {
             }
         }
         self.browser.refresh();
+        if let Err(error) = &done
+            && !page.answers().await
+        {
+            bail!("{error:#}. {}", self.stuck());
+        }
         match done? {
             Done::Told(reply) => Ok(reply),
             Done::Acted(what, show) => {
@@ -204,6 +203,13 @@ impl Session {
                 let page = self.browser.page();
                 let mut loaded = page.settle().await;
                 arrive(&page, &before).await;
+                if !page.answers().await {
+                    bail!("{what}. {}", self.stuck());
+                }
+                if let Some(why) = page.take_failure().filter(|_| is_going) {
+                    self.browser.activity.failed("The page did not open");
+                    bail!("{} did not open: {why}", page.coming_address());
+                }
                 if human::look(&page)
                     .await
                     .is_ok_and(|check| check.is_some_and(|c| c.whole))
@@ -219,6 +225,32 @@ impl Session {
                 Ok(reply)
             }
         }
+    }
+
+    /// Whether the page can take the action now. If it cannot, the answer says what to do.
+    async fn can_start(&self, page: &Rc<Page>, action: &Action) -> Result<()> {
+        if matches!(
+            action,
+            Action::Answer(_) | Action::Tabs(_) | Action::Inspect(_)
+        ) {
+            return Ok(());
+        }
+        if !page.is_frozen() {
+            page.nudge().await;
+            page.answers().await;
+        }
+        match page.prompt().filter(|prompt| prompt.freezes_page()) {
+            // Going somewhere else ends it.
+            Some(_) if page.is_stuck() && matches!(action, Action::Navigate(_)) => Ok(()),
+            Some(prompt) => bail!("the page is waiting for an answer - {}", prompt.describe()),
+            None => Ok(()),
+        }
+    }
+
+    /// What to do about a page that stopped answering.
+    fn stuck(&self) -> String {
+        self.browser.activity.failed("The page stopped answering");
+        Prompt::Stuck.describe()
     }
 
     async fn dispatch(&self, page: &Rc<Page>, action: Action) -> Result<Done> {
@@ -261,9 +293,11 @@ impl Session {
     /// Opens an address. A page that goes somewhere by itself at the same moment, as checks
     /// do once they are passed, takes the place of the new one; then it is asked for again.
     async fn navigate(&self, page: &Rc<Page>, to: &str) -> Result<String> {
+        page.take_failure();
         self.browser.navigate(page, to)?;
         page.answered().await;
-        if page.take_missed() {
+        // The page in front stood in the way; asking for the next one again ends it.
+        if page.is_stuck() || page.take_missed() {
             self.browser.navigate(page, to)?;
             page.answered().await;
         }
@@ -349,7 +383,7 @@ impl Session {
                 let what = self.browser.sign_in_for_ai(page, ask.account.as_deref());
                 Ok(Done::Acted(what.await?, ask.show))
             }
-            Action::Evaluate(script) => Self::evaluate(page, &script.script).await,
+            Action::Evaluate(script) => Self::evaluate(page, script).await,
             Action::Inspect(inspect) => Ok(Done::Told(
                 devtools::inspect(&self.browser, page, &inspect)
                     .await?
@@ -374,7 +408,7 @@ impl Session {
         }
     }
 
-    async fn evaluate(page: &Page, script: &str) -> Result<Done> {
+    async fn evaluate(page: &Rc<Page>, script: a::Evaluate) -> Result<Done> {
         if page.signing.holds_password.get() {
             bail!(
                 "a saved password was entered in this page, so no script of yours runs here until it is loaded again"
@@ -382,10 +416,14 @@ impl Session {
         }
         page.signing.scripted.set(true);
         page.timeline.ran_script();
-        Ok(match devtools::evaluate(page, script).await? {
-            Some(value) => Done::Told(value.into()),
-            None => Done::Acted("the script opened a dialog".into(), Show::Brief),
-        })
+        let seconds = script.seconds.map(|seconds| seconds.clamp(0.1, 600.0));
+        let limit = seconds.map_or(devtools::SCRIPT_LIMIT, Duration::from_secs_f64);
+        Ok(
+            match devtools::evaluate(page, &script.script, limit).await? {
+                Some(value) => Done::Told(value.into()),
+                None => Done::Acted("the script opened a dialog".into(), Show::Brief),
+            },
+        )
     }
 
     async fn look(&self, page: &Page, look: a::Look) -> Result<Done> {

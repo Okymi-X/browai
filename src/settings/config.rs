@@ -191,7 +191,11 @@ impl Options {
             upload_roots: upload_roots(self.files, &places.current, &places.home),
             downloads: self
                 .downloads
-                .unwrap_or_else(|| places.home.join("Downloads/browai")),
+                // The program that prints needs to know the whole way.
+                .map_or_else(
+                    || places.home.join("Downloads/browai"),
+                    |folder| places.current.join(folder),
+                ),
             live_tabs: self.live_tabs,
             proxy: self.proxy,
             bring_checks: self.bring_checks,
@@ -245,6 +249,14 @@ mod tests {
             Command::Run(config) => Ok(config),
             other => bail!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_folder_for_downloads_is_found_from_the_current_one() {
+        let config = run(&["--downloads", "dl"]).unwrap();
+        assert_eq!(config.downloads, Path::new("/work/dl"));
+        let config = run(&["--downloads", "/elsewhere"]).unwrap();
+        assert_eq!(config.downloads, Path::new("/elsewhere"));
     }
 
     #[test]

@@ -42,6 +42,7 @@ pub use doing::{
     save_page,
 };
 pub use download::Download;
+pub use failing::on_silence;
 pub use filter::{Filter, set_filter};
 pub use finding::{FindController, FindOptions};
 pub use history::WebViewSessionState;
@@ -55,7 +56,8 @@ pub use policy::{
     PolicyDecisionType, ResponsePolicyDecision, WebsitePolicies,
 };
 pub use settings::{
-    Settings, UserContentInjectedFrames, UserStyleLevel, UserStyleSheet, new_settings,
+    Settings, UserContentInjectedFrames, UserStyleLevel, UserStyleSheet, be_touched, new_settings,
+    point_by_finger,
 };
 pub use start::{can_call, prepare, web_context};
 pub use traffic::{

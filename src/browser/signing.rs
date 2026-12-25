@@ -116,7 +116,7 @@ impl Browser {
             return;
         }
         match news {
-            News::Errors => {}
+            News::Errors | News::Silence => {}
             News::Entered { name, password } => self.entered(&page, name, password),
             News::Passkey(wish) => self.passkey_wanted(&page, token.clone(), wish),
         }

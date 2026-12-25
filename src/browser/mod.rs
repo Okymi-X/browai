@@ -360,7 +360,10 @@ impl Browser {
     }
 
     pub fn navigate(&self, page: &Page, to: &str) -> Result<()> {
-        if page.is_frozen() {
+        if page.is_stuck() && to.trim() != "stop" {
+            // It would keep the next one from arriving.
+            page.end();
+        } else if page.is_frozen() {
             // Who leaves a page does not answer its dialog first.
             self.answer(page, &Answer::default())?;
         }
@@ -384,6 +387,10 @@ impl Browser {
         self.settle_keys(page, &prompt, answer)?;
         prompt.resolve(answer)?;
         page.next_prompt();
+        if matches!(*prompt, Prompt::Stuck) && answer.accept {
+            page.end();
+            page.view.reload();
+        }
         if prompt.is_about_leaving() && !answer.accept {
             page.stay();
             self.stay_open();

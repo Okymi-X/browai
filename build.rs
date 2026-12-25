@@ -1,4 +1,5 @@
-//! Gives the program for Windows its icon, its name and what it says about itself there.
+//! What the programs need besides their code: on Windows the icon, the name and what the
+//! program says about itself, on Linux a function that is found from outside.
 
 use std::env;
 use std::path::Path;
@@ -11,6 +12,14 @@ fn main() {
     println!("cargo::rerun-if-changed={FOLDER}/browai.rc");
     println!("cargo::rerun-if-changed={FOLDER}/browai.manifest");
     println!("cargo::rerun-if-changed=brand/app-icon.ico");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        // The engine is to find this function here before the one of GDK, see `touch.rs`.
+        for kind in ["bins", "tests"] {
+            println!(
+                "cargo::rustc-link-arg-{kind}=-Wl,--export-dynamic-symbol=gdk_seat_get_capabilities"
+            );
+        }
+    }
     if env::var_os("CARGO_CFG_WINDOWS").is_none() {
         return;
     }
