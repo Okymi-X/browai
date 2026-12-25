@@ -116,7 +116,9 @@ pub async fn run(fixture: &Fixture) {
     let place = Place::new(fixture);
     a_sign_in_is_kept(&place).await;
     the_ai_signs_in_blindly(&place).await;
-    passkeys_are_made_and_used(&place).await;
+    if !browai::engine::web::HAS_PASSKEYS {
+        passkeys_are_made_and_used(&place).await;
+    }
     place.browser.close_all();
 }
 

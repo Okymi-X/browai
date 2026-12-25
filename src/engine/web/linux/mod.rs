@@ -16,3 +16,6 @@ pub use filter::{Filter, set_filter};
 pub use gtk::gio::TlsCertificate;
 pub use start::{can_call, new_settings, prepare, web_context};
 pub use webkit2gtk::*;
+
+/// Whether the engine lets pages use the passkeys of the system.
+pub const HAS_PASSKEYS: bool = false;

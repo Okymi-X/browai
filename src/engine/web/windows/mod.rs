@@ -64,6 +64,10 @@ pub use view::{
     LoadEvent, MediaCaptureState, SnapshotOptions, SnapshotRegion, WebView, WebViewExt,
 };
 
+/// Whether the engine lets pages use the passkeys of the system: those of Windows Hello, of
+/// security keys and of phones. Windows asks the person itself.
+pub const HAS_PASSKEYS: bool = true;
+
 /// On Linux the calls of an engine type are in a trait beside it. Here they are the type's own,
 /// and only the names have to be there.
 macro_rules! no_extra_calls {

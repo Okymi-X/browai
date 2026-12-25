@@ -3,7 +3,7 @@
 //! Each frame script asks for its next command and waits for the reply, so commands
 //! reach cross-origin frames without the page being able to notice.
 
-use crate::engine::web::{Reply, UserContentManager, open_channel};
+use crate::engine::web::{self, Reply, UserContentManager, open_channel};
 use anyhow::{Result, anyhow, bail};
 use futures_channel::oneshot;
 use gtk::glib;
@@ -21,8 +21,9 @@ const SCRIPT: &str = concat!(
     include_str!("scripts/signin.js"),
     include_str!("scripts/agent.js")
 );
-/// For the page itself, as the engine has no passkeys.
+/// For the page itself, where the engine has no passkeys.
 const PASSKEYS: &str = include_str!("scripts/passkey.js");
+const NO_PASSKEYS: &str = include_str!("scripts/no-passkey.js");
 const TIMEOUT: Duration = Duration::from_millis(2500);
 const TURN: Duration = Duration::from_millis(5);
 
@@ -107,7 +108,11 @@ impl Frames {
     pub fn install(passkeys: bool) -> (UserContentManager, Rc<Self>) {
         let frames = Rc::new(Self::default());
         let receiver = frames.clone();
-        let for_page = passkeys.then_some(PASSKEYS);
+        let for_page = match (web::HAS_PASSKEYS, passkeys) {
+            (false, true) => Some(PASSKEYS),
+            (true, false) => Some(NO_PASSKEYS),
+            (false, false) | (true, true) => None,
+        };
         let manager = open_channel(SCRIPT, for_page, move |text, reply| {
             receiver.receive(text, reply);
         });
