@@ -110,7 +110,7 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 
 Dark follows the desktop, the choice of the person in the settings, or for one run `settings` with `dark`.
 
-The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a sheet of 640 x 560 px over the window, which steps back behind it: what floats has the 2 px outline of ink, like the address palette. Six sections, one at a time: this site, all sites, look, privacy, AI, developer. It opens at the site in front, because that is why people come.
+The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a sheet of 640 x 560 px over the window, which steps back behind it: what floats has the 2 px outline of ink, like the address palette. Six sections, one at a time: this site, all sites, browser, privacy, AI, developer. It opens at the site in front, because that is why people come.
 - A row says what is set on the left, with a line of 13 px where the name is not enough, and has its control on the right. Rows that belong together share one quiet area.
 - A choice works at once and is remembered; there is no save button. What needs the page to load again says so at the foot, with the button for it.
 - What the engine or the start does not allow has no row, for example voice and video calls on an engine built without them.
@@ -125,8 +125,13 @@ Dialogs, sign-in, untrusted certificates, permissions, files and lists: what a p
 - The filled button is the usual answer. Where something is allowed or lost ("Allow", "Open anyway", "Leave"), the filled one is the careful answer, and the other works only after half a second, because a page chooses the moment of its question and could have the person's click land there. Escape is always the careful answer.
 - "Never on this site" is remembered with the settings of the site and can be taken back there. A site asks for a certificate again each time it was refused.
 - After a wrong password the name stays, and the keyboard is in the password.
-- A tab with entered text asks before it closes, also in the background. A page that asks without end can still be closed.
+- A tab with entered text asks before it closes, also in the background. Closing the window asks every page first; one "Stay" keeps the whole window, and closing it a second time does not ask again. A page that asks without end can still be closed.
 - While the AI drives, the card has no buttons and says that the AI answers. What the person is asked and answers is not told to the AI.
+
+### Place on the desktop
+- A link of another program opens as a tab of the window that is there, in the place of an empty tab if there is one, and the window comes to the front. While an AI is connected the window takes none; the link opens in a private window that says why it is private.
+- Browai becomes the default browser only by the person's click. The button then says "In use"; giving it up is done in the other browser, as everywhere.
+- Spelling is marked while the person writes. The AI's pictures stay without the marks.
 
 ### The card of widths and devices
 - It opens from the name of the device in the sidebar, which stands above the format buttons while a device is used, and from the size in the developer bar. The button of a format brings back the phone or tablet the person used last; clicked again it opens the card.

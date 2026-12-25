@@ -17,6 +17,7 @@ Who is in control, and everything the tabs share.
 - `src/browser/mod.rs`: who is in control, engine options, and what the tabs share. `src/browser/tabbing.rs`, `src/browser/tabs.rs`: opening, showing, grouping, splitting, sleeping and restoring tabs.
 - `src/browser/library.rs`: history, bookmarks and saved tabs, as JSON files in the profile folder.
 - `src/browser/downloads.rs`: files saved by websites.
+- `src/browser/links.rs`: links of other programs, taken over the message bus of the desktop by the window that is open, and being the default browser. `src/browser/leaving.rs`: closing the window after every page was asked.
 
 ### `src/page/`
 One live page: its frames, requests and questions. `scripts/` runs inside pages.

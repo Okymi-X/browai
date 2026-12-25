@@ -4,7 +4,7 @@
 use anyhow::{Context as _, Result};
 use browai::ai::server;
 use browai::ai::session::{Job, Session};
-use browai::browser::Browser;
+use browai::browser::{Browser, links};
 use browai::devtools::console::Console;
 use browai::engine;
 use browai::format::Format;
@@ -50,6 +50,11 @@ fn run(config: Config) -> Result<()> {
     engine::prepare(config.hidden);
     inspector::dress();
     let serving = client_is_connected()?;
+    if let (false, Some(profile)) = (serving || config.hidden, &config.profile_dir)
+        && links::pass_on(profile, config.open.as_deref())
+    {
+        return Ok(());
+    }
     gtk::init().context("a graphical session is needed, also with --hidden")?;
     let shell = if config.hidden {
         Shell::hidden(config.size)
@@ -68,7 +73,13 @@ fn run(config: Config) -> Result<()> {
         let owner = Rc::downgrade(&browser);
         browser.shell.on_close(move || {
             if let Some(browser) = owner.upgrade() {
-                browser.person_closed_window();
+                let owner = Rc::downgrade(&browser);
+                browser.leave(move || {
+                    if let Some(browser) = owner.upgrade() {
+                        browser.person_closed_window();
+                        browser.shell.close();
+                    }
+                });
             }
         });
     } else {
@@ -76,8 +87,17 @@ fn run(config: Config) -> Result<()> {
         browser.restore_tabs();
         browser.page();
         browser.shell.show();
-        let main_loop = main_loop.clone();
-        browser.shell.on_close(move || main_loop.quit());
+        links::receive(&browser);
+        for notice in browser.take_notices() {
+            browser.set_status(&notice);
+        }
+        let (owner, main_loop) = (Rc::downgrade(&browser), main_loop.clone());
+        browser.shell.on_close(move || {
+            if let Some(browser) = owner.upgrade() {
+                let main_loop = main_loop.clone();
+                browser.leave(move || main_loop.quit());
+            }
+        });
     }
     if let Some(address) = open {
         browser.navigate(&browser.page(), &address)?;

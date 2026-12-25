@@ -158,6 +158,7 @@ fn main() {
         errors_of_the_person_stay_theirs(&fixture).await;
         the_inspector_stays_in_the_window(&fixture).await;
         questions_go_to_the_person(&fixture).await;
+        closing_the_window_asks(&fixture).await;
     });
     println!("all page tests passed");
 }
@@ -1788,6 +1789,41 @@ async fn press(browser: &Browser, name: &str) {
 
 /// The card with the question is part of the visible window. The AI has left the questions
 /// open here, because pages want a real click before they may ask.
+async fn closing_the_window_asks(fixture: &Fixture) {
+    let browser = &fixture.browser;
+    fixture.open("/").await;
+    fixture.click("Guard").await;
+    let guarded = browser.page();
+    browser.new_tab();
+    browser.hand_over(true, "");
+    let tabs = browser.tabs().len();
+    let closed = Rc::new(Cell::new(false));
+    let leave = || {
+        let closed = closed.clone();
+        browser.leave(move || closed.set(true));
+    };
+    let answer = |accept| {
+        let answer = Answer {
+            accept,
+            ..Answer::default()
+        };
+        browser.answer(&guarded, &answer).unwrap();
+    };
+    leave();
+    comes_true("a question", || guarded.prompt().is_some()).await;
+    answer(false);
+    glib::timeout_future(Duration::from_millis(300)).await;
+    assert!(!closed.get(), "one page keeps the window");
+    assert_eq!(browser.tabs().len(), tabs, "no tab is gone");
+    leave();
+    comes_true("a question", || guarded.prompt().is_some()).await;
+    answer(true);
+    comes_true("the end", || closed.get()).await;
+    assert_eq!(browser.tabs().len(), tabs, "they come back next time");
+    browser.hand_over(false, "");
+    println!("ok closing_the_window_asks");
+}
+
 async fn questions_go_to_the_person(fixture: &Fixture) {
     let browser = &fixture.browser;
     if browser.shell.hidden {
