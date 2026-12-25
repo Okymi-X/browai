@@ -175,3 +175,19 @@
 - Depends: T-020
 - Acceptance: every part of the window looked at in light and dark, narrow and wide, with keyboard only; spacing, sizes, words and states follow docs/DESIGN.md; differences fixed
 - Verification: cargo test: 43 unit, 3 end-to-end and all page tests pass, hidden and with BROWAI_TEST_WINDOW=1; clippy without warnings; every part used with real mouse and keyboard input in light and dark from 420x360 to 1100x720: sidebar, menus, help texts, address palette, search, all settings, bars, step list, requests, inspector, page check, empty tab, split view, tablet and phone format
+
+## T-022 The address names the page that is shown
+- Status: todo
+- Type: fix
+- Branch: fix/T-022-shown-address
+- Depends: T-021
+- Acceptance: while a page is on its way, the window, the AI and the rule for the person's own checks go by the page that is still shown; an address the person or the AI has given shows at once; covered by a test with a redirect to a page that never arrives
+- Verification: pending
+
+## T-023 Questions of pages in the look of the window
+- Status: todo
+- Type: feat
+- Branch: feat/T-023-questions
+- Depends: T-022
+- Acceptance: dialogs, sign-in, untrusted certificates, permissions and a file the page waits for are asked over the page that asks, named by the browser, in the look of the window; the person can allow a permission, refuse it once or for the site; a space is named in the sidebar; everything works with the keyboard alone, narrow and wide, light and dark; the person's answers are never told to the AI
+- Verification: pending
