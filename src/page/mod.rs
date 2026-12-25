@@ -410,36 +410,8 @@ impl Page {
         let page = Rc::downgrade(self);
         let owner = browser.clone();
         self.view.connect_load_failed(move |_, _, address, error| {
-            let Some((page, browser)) = page.upgrade().zip(owner.upgrade()) else {
-                return false;
-            };
-            if error.matches(gio::IOErrorEnum::Cancelled)
-                && let Some(prompt) = browser.doubted(address)
-            {
-                page.ask(prompt, &browser);
-                return true;
-            }
-            let was_dropped = error.matches(webkit2gtk::NetworkError::Cancelled)
-                || error.matches(gio::IOErrorEnum::Cancelled);
-            // Loading of the page before it also ends like this, when the next one is asked for.
-            let address = policy::without_sign_in(address);
-            let was_awaited = Some(Awaited::Coming(address.clone()));
-            let is_awaited = *page.awaited.borrow() == was_awaited;
-            let is_missed = is_awaited && was_dropped;
-            if is_awaited {
-                page.awaited.take();
-                page.missed.set(is_missed);
-            }
-            // Whoever asked for the page tries again and tells about it.
-            if !is_missed
-                && !error.matches(webkit2gtk::NetworkError::Cancelled)
-                // A video or sound opened directly loads in the engine's own player.
-                && !error.matches(webkit2gtk::PluginError::WillHandleLoad)
-                && !error.matches(webkit2gtk::PolicyError::FrameLoadInterruptedByPolicyChange)
-            {
-                page.note(format!("loading {address} failed: {}", error.message()));
-            }
-            false
+            let pair = page.upgrade().zip(owner.upgrade());
+            pair.is_some_and(|(page, browser)| page.load_failed(&browser, address, error))
         });
         let (network, owner) = (self.network.clone(), browser.clone());
         self.view
@@ -455,6 +427,37 @@ impl Page {
                 page.recover(&owner);
             }
         });
+    }
+
+    /// Notes why a load ended early. True when a question about it is asked instead.
+    fn load_failed(&self, browser: &Rc<Browser>, address: &str, error: &glib::Error) -> bool {
+        if error.matches(gio::IOErrorEnum::Cancelled)
+            && let Some(prompt) = browser.doubted(address)
+        {
+            self.ask(prompt, browser);
+            return true;
+        }
+        let was_dropped = error.matches(webkit2gtk::NetworkError::Cancelled)
+            || error.matches(gio::IOErrorEnum::Cancelled);
+        // Loading of the page before it also ends like this, when the next one is asked for.
+        let address = policy::without_sign_in(address);
+        let was_awaited = Some(Awaited::Coming(address.clone()));
+        let is_awaited = *self.awaited.borrow() == was_awaited;
+        let is_missed = is_awaited && was_dropped;
+        if is_awaited {
+            self.awaited.take();
+            self.missed.set(is_missed);
+        }
+        // Whoever asked for the page tries again and tells about it.
+        if !is_missed
+            && !error.matches(webkit2gtk::NetworkError::Cancelled)
+            // A video or sound opened directly loads in the engine's own player.
+            && !error.matches(webkit2gtk::PluginError::WillHandleLoad)
+            && !error.matches(webkit2gtk::PolicyError::FrameLoadInterruptedByPolicyChange)
+        {
+            self.note(format!("loading {address} failed: {}", error.message()));
+        }
+        false
     }
 
     /// Loads a crashed page again, unless it only just crashed before.

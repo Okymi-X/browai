@@ -106,6 +106,12 @@
     return pointer(element) && !pointer(element.parentElement);
   }
 
+  function plainRole(element) {
+    if (element.isContentEditable) return "textbox";
+    if (isInteractive(element)) return "clickable";
+    return /^H[1-6]$/.test(element.tagName) ? "heading" : "text";
+  }
+
   function roleOf(element) {
     const role = element.getAttribute("role");
     if (role) return short(role);
@@ -116,8 +122,7 @@
       case "TEXTAREA": return "textbox";
       case "INPUT": return INPUT_ROLES[element.type] || (element.type === "text" ? "textbox" : `${element.type} input`);
       case "AUDIO": case "VIDEO": return element.tagName.toLowerCase();
-      default: return element.isContentEditable ? "textbox" : isInteractive(element) ? "clickable"
-        : /^H[1-6]$/.test(element.tagName) ? "heading" : "text";
+      default: return plainRole(element);
     }
   }
 
@@ -303,6 +308,25 @@
     return null;
   }
 
+  function addMark(element, marked) {
+    const around = markAround(element, marked), isControl = isNative(element) || ROLES.has(element.getAttribute("role"));
+    const place = around && !isControl ? null : target(element);
+    if (!place) return;
+    const mark = { ...describe(element), ...place };
+    if (around && around.name === mark.name) {
+      // One thing in two layers. The one that says what it is stands for both.
+      if (around.role === "clickable") around.isDouble = true;
+      else if (!isNative(element)) return;
+    }
+    marked.set(element, mark);
+  }
+
+  function focusedPart() {
+    let focus = document.activeElement;
+    while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;
+    return focus;
+  }
+
   function announce(element) {
     edited = true;
     for (const type of ["input", "change"]) element.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
@@ -360,25 +384,13 @@
           if (isShown(element)) frames.push({ index: frameIndex(element), box: contentBox(element) });
           continue;
         }
-        if (!isInteractive(element) || !isShown(element)) continue;
-        const around = markAround(element, marked), isControl = isNative(element) || ROLES.has(element.getAttribute("role"));
-        if (around && !isControl) continue;
-        const place = target(element);
-        if (!place) continue;
-        const mark = { ...describe(element), ...place };
-        if (around && around.name === mark.name) {
-          // One thing in two layers. The one that says what it is stands for both.
-          if (around.role === "clickable") around.isDouble = true;
-          else if (!isNative(element)) continue;
-        }
-        marked.set(element, mark);
+        if (isInteractive(element) && isShown(element)) addMark(element, marked);
       }
       for (const [element, mark] of marked) if (mark.isDouble) marked.delete(element);
       tellTwinsApart(marked);
       const all = [...marked.values()], marks = all.slice(0, limit);
       const hidden = all.length - marks.length;
-      let focus = document.activeElement;
-      while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;
+      const focus = focusedPart();
       const focused = focus && focus !== document.body && !isFrame(focus) ? describe(focus) : null;
       const page = document.scrollingElement || document.documentElement;
       return { marks, frames, hidden, focused,
