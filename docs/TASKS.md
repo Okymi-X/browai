@@ -231,9 +231,9 @@
 - Verification: cargo test (new: the page asked for arrives, busy pages, sign-ins in addresses, H.264 picture and navigator.storage, Cloudflare's header; the video test fails without the fix), clippy with -D warnings, all page tests in a visible window under Xvfb; live: 26 sites behind Cloudflare and similar services of which 25 open without help, a login, a form, a shop up to the checkout, drawing, an editor, maps, video, live video, downloads, uploads, tabs, settings and developer tools; hand-over on a real Turnstile page up to the person's part
 
 ## T-028 Typing without a field says so
-- Status: todo
+- Status: done
 - Type: fix
-- Branch: pending
+- Branch: fix/T-028-typing-without-field
 - Depends: T-027
 - Acceptance: type without a target, while nothing on the page has the focus, says that the text went to the page itself; with a focused field, also in a frame, the reply stays as it is
-- Verification: pending
+- Verification: page test (typing after the focus is taken away, and into fields as before), cargo test, clippy with -D warnings; live: a focused search field keeps the short reply
