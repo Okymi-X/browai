@@ -1,7 +1,8 @@
 //! Small pieces the parts of the window share.
 
 use gtk::cairo::{Context, Format, ImageSurface, Surface};
-use gtk::gdk::RGBA;
+use gtk::gdk::{self, RGBA};
+use gtk::glib::Propagation;
 use gtk::prelude::*;
 
 pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
@@ -31,6 +32,48 @@ pub fn set_class(widget: &impl IsA<gtk::Widget>, class: &str, on: bool) {
     }
 }
 
+/// Something with buttons that lies over other parts. It takes the movements of the pointer
+/// itself: GTK looks for help texts from the lowest layer up and would find what is below.
+pub fn floating(content: &impl IsA<gtk::Widget>) -> gtk::EventBox {
+    let layer = gtk::EventBox::new();
+    layer.add(content);
+    layer
+}
+
+/// The help at the pointer would lie over what the button has just opened, so after a click
+/// it waits until the pointer comes back.
+pub fn no_help_after_click(button: &(impl IsA<gtk::Button> + IsA<gtk::Widget>)) {
+    button.connect_clicked(|button| button.set_has_tooltip(false));
+    button.connect_leave_notify_event(|button, event| {
+        // An opening menu takes the pointer away without a movement.
+        if event.mode() == gdk::CrossingMode::Normal {
+            button.set_has_tooltip(true);
+        }
+        Propagation::Proceed
+    });
+}
+
+/// Marks a group as pointed at while the pointer is on one of its buttons.
+pub fn point_together(group: &gtk::Box) {
+    for button in group.children() {
+        mark_pointed(&button, group);
+    }
+}
+
+/// Gives a widget the class "pointed" while the pointer is on a part of it. GTK itself only
+/// tells this of buttons.
+pub fn mark_pointed(part: &impl IsA<gtk::Widget>, whole: &impl IsA<gtk::Widget>) {
+    for (event, is_pointed) in [("enter-notify-event", true), ("leave-notify-event", false)] {
+        let whole = whole.downgrade();
+        part.connect_local(event, false, move |_| {
+            if let Some(whole) = whole.upgrade() {
+                set_class(&whole, "pointed", is_pointed);
+            }
+            Some(false.to_value())
+        });
+    }
+}
+
 /// One of the colours defined for the window.
 pub fn color(widget: &impl IsA<gtk::Widget>, name: &str) -> RGBA {
     let color = widget.style_context().lookup_color(name);
@@ -48,6 +91,22 @@ pub fn short_label(text: &str) -> gtk::Label {
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
     label.set_xalign(0.0);
     label
+}
+
+/// A field that says what it is for while it is empty. GTK's own placeholder is only there
+/// in fields without the keyboard, and these get it as soon as they open.
+pub fn hinted(entry: &gtk::Entry, hint: &str) -> gtk::Overlay {
+    let words = short_label(hint);
+    words.style_context().add_class("empty");
+    let field = gtk::Overlay::new();
+    field.add(entry);
+    field.add_overlay(&words);
+    field.set_overlay_pass_through(&words, true);
+    if let Some(accessible) = entry.accessible() {
+        gtk::atk::prelude::AtkObjectExt::set_name(&accessible, hint);
+    }
+    entry.connect_changed(move |entry| words.set_visible(entry.text_length() == 0));
+    field
 }
 
 /// A label that takes the room it is given and never asks for more.

@@ -8,6 +8,11 @@ use std::rc::Rc;
 
 /// Characters per line of an explanation.
 const HINT: i32 = 44;
+/// The least width for the words beside a control.
+const WORDS: i32 = 180;
+const SPACE: i32 = 16;
+/// Between a name and the control below it.
+const SPACE_BELOW: i32 = 10;
 
 /// Rows that belong together.
 pub fn group() -> gtk::Box {
@@ -20,7 +25,8 @@ pub fn group() -> gtk::Box {
 pub fn field(name: &str, hint: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
     let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
     words.set_valign(gtk::Align::Center);
-    let label = short_label(name);
+    words.set_size_request(WORDS, -1);
+    let label = wrapping(name);
     words.add(&label);
     if !hint.is_empty() {
         words.add(&explanation(hint));
@@ -31,7 +37,7 @@ pub fn field(name: &str, hint: &str, control: &impl IsA<gtk::Widget>) -> gtk::Bo
         gtk::atk::prelude::AtkObjectExt::set_description(&accessible, hint);
     }
     control.set_valign(gtk::Align::Center);
-    let field = row(16, "field");
+    let field = row(SPACE, "field");
     field.pack_start(&words, true, true, 0);
     field.pack_end(control, false, false, 0);
     field
@@ -39,20 +45,99 @@ pub fn field(name: &str, hint: &str, control: &impl IsA<gtk::Widget>) -> gtk::Bo
 
 /// A row whose control is too wide to stand beside its name.
 pub fn below(name: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let field = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    let field = gtk::Box::new(gtk::Orientation::Vertical, SPACE_BELOW);
     field.style_context().add_class("field");
-    field.add(&short_label(name));
+    field.style_context().add_class("below");
+    field.add(&wrapping(name));
     field.add(control);
     field
 }
 
 pub fn explanation(text: &str) -> gtk::Label {
-    let hint = short_label(text);
+    let hint = wrapping(text);
     hint.style_context().add_class("hint");
-    hint.set_ellipsize(gtk::pango::EllipsizeMode::None);
-    hint.set_line_wrap(true);
-    hint.set_max_width_chars(HINT);
     hint
+}
+
+fn wrapping(text: &str) -> gtk::Label {
+    let label = short_label(text);
+    label.set_ellipsize(gtk::pango::EllipsizeMode::None);
+    label.set_line_wrap(true);
+    label.set_max_width_chars(HINT);
+    label
+}
+
+/// Controls in one line.
+fn line_up(controls: &[impl IsA<gtk::Widget>], class: &str, space: i32) -> gtk::Grid {
+    let line = gtk::Grid::new();
+    line.style_context().add_class(class);
+    line.set_column_spacing(space as u32);
+    line.set_row_spacing(space as u32);
+    for (place, control) in controls.iter().enumerate() {
+        line.attach(control, place as i32, 0, 1, 1);
+    }
+    line
+}
+
+/// The controls of a line from left to right, also when it is folded.
+pub fn in_order(line: &gtk::Grid) -> Vec<gtk::Widget> {
+    let mut controls = line.children();
+    controls.sort_by_key(|control| {
+        (
+            line.cell_top_attach(control),
+            line.cell_left_attach(control),
+        )
+    });
+    controls
+}
+
+/// Makes two lines of one that does not fit.
+pub fn fold(line: &gtk::Grid, fits: impl Fn() -> bool) {
+    let controls = in_order(line);
+    let place = |per_line: usize| {
+        for (index, control) in controls.iter().enumerate() {
+            line.set_cell_left_attach(control, (index % per_line) as i32);
+            line.set_cell_top_attach(control, (index / per_line) as i32);
+        }
+    };
+    place(controls.len().max(1));
+    if !fits() {
+        place(controls.len().div_ceil(2));
+    }
+}
+
+/// Arranges the rows of all groups for this width.
+pub fn fit(holder: &gtk::Box, room: i32) {
+    let children = |parent: gtk::Widget| {
+        let parent = parent.downcast::<gtk::Box>().ok();
+        parent.map(|parent| parent.children()).unwrap_or_default()
+    };
+    for field in holder.children().into_iter().flat_map(children) {
+        let Ok(field) = field.downcast::<gtk::Box>() else {
+            continue;
+        };
+        let Some(control) = field.children().pop() else {
+            continue;
+        };
+        let fits = || field.preferred_width().0 <= room;
+        if !field.style_context().has_class("below") {
+            stack(&field, &control, fits);
+        } else if let Some(line) = control.downcast_ref::<gtk::Grid>() {
+            fold(line, fits);
+        }
+    }
+}
+
+/// Puts a control below its name when there is no room beside it.
+fn stack(field: &gtk::Box, control: &gtk::Widget, fits: impl Fn() -> bool) {
+    field.set_orientation(gtk::Orientation::Horizontal);
+    field.set_spacing(SPACE);
+    control.set_halign(gtk::Align::Fill);
+    if !fits() {
+        field.set_orientation(gtk::Orientation::Vertical);
+        field.set_spacing(SPACE_BELOW);
+        control.set_halign(gtk::Align::Start);
+    }
 }
 
 pub fn switch(is_on: bool, change: impl Fn(bool) + 'static) -> gtk::Switch {
@@ -66,42 +151,57 @@ pub fn switch(is_on: bool, change: impl Fn(bool) + 'static) -> gtk::Switch {
 }
 
 /// A few exclusive choices next to each other.
-pub fn choice(names: &[&str], chosen: usize, change: impl Fn(usize) + 'static) -> gtk::Box {
-    let (choice, change) = (row(0, "choice"), Rc::new(change));
-    let mut first: Option<gtk::RadioButton> = None;
+pub fn choice(names: &[&str], chosen: usize, change: impl Fn(usize) + 'static) -> gtk::Grid {
+    let mut buttons: Vec<gtk::RadioButton> = Vec::new();
     for (index, name) in names.iter().enumerate() {
         let button = gtk::RadioButton::with_label(name);
-        button.join_group(first.as_ref());
+        button.join_group(buttons.first());
         button.set_mode(false);
         button.set_active(index == chosen);
-        choice.add(&button);
-        first.get_or_insert(button);
+        buttons.push(button);
     }
+    let change = Rc::new(change);
     // Only now, or setting them up would already count as changes.
-    for (index, button) in choice.children().iter().enumerate() {
-        let (Some(button), change) = (button.downcast_ref::<gtk::RadioButton>(), change.clone())
-        else {
-            continue;
-        };
+    for (index, button) in buttons.iter().enumerate() {
+        let change = change.clone();
         button.connect_toggled(move |button| {
             if button.is_active() {
                 change(index);
             }
         });
     }
-    choice
+    let line = line_up(&buttons, "choice", 0);
+    line.connect_key_press_event(|line, event| match event.keyval().name().as_deref() {
+        Some("Left" | "Up") => choose_beside(line, -1),
+        Some("Right" | "Down") => choose_beside(line, 1),
+        _ => Propagation::Proceed,
+    });
+    line
+}
+
+/// Arrow keys choose, from one end to the other and also over the fold of the line.
+fn choose_beside(line: &gtk::Grid, by: isize) -> Propagation {
+    let controls = in_order(line);
+    let here = controls.iter().position(|control| control.has_focus());
+    let next = here.and_then(|here| here.checked_add_signed(by));
+    let next = next.and_then(|next| controls.get(next)?.downcast_ref::<gtk::RadioButton>());
+    if let Some(button) = next {
+        button.set_active(true);
+        button.grab_focus();
+    }
+    Propagation::Stop
 }
 
 /// Several things that can each be on or off.
-pub fn chips(names: &[(&str, bool)], change: impl Fn(usize, bool) + 'static) -> gtk::Box {
-    let (chips, change) = (row(6, "chips"), Rc::new(change));
+pub fn chips(names: &[(&str, bool)], change: impl Fn(usize, bool) + 'static) -> gtk::Grid {
+    let (mut chips, change) = (Vec::new(), Rc::new(change));
     for (index, (name, is_on)) in names.iter().enumerate() {
         let (chip, change) = (gtk::CheckButton::with_label(name), change.clone());
         chip.set_active(*is_on);
         chip.connect_toggled(move |chip| change(index, chip.is_active()));
-        chips.add(&chip);
+        chips.push(chip);
     }
-    chips
+    line_up(&chips, "chips", 6)
 }
 
 /// A value that goes up and down in steps. `at` names step number n, or says that there is none.

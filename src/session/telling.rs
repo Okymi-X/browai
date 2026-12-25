@@ -3,6 +3,39 @@
 use crate::actions::{Action, Shelf, TabAction};
 use crate::policy;
 
+/// Parts of a page as people call them. The AI gets the words of the accessibility standard.
+const PARTS: [(&str, &str); 14] = [
+    ("textbox", "field"),
+    ("searchbox", "search field"),
+    ("spinbutton", "number field"),
+    ("input", "field"),
+    ("combobox", "list"),
+    ("listbox", "list"),
+    ("select", "list"),
+    ("menuitem", "menu entry"),
+    ("treeitem", "entry"),
+    ("listitem", "entry"),
+    ("radio", "choice"),
+    ("gridcell", "cell"),
+    ("img", "picture"),
+    ("clickable", "part of the page"),
+];
+
+/// What was done, for the person: without the terms and coordinates that the AI needs.
+pub fn plainly(what: &str) -> String {
+    let (before, named) = what.split_at(what.find('"').unwrap_or(what.len()));
+    let before = before
+        .split_once("the page at ")
+        .map_or(before.to_owned(), |(start, _)| format!("{start}the page"));
+    let known = |word: &str| PARTS.iter().find(|(part, _)| *part == word);
+    let words: Vec<_> = before
+        .split(' ')
+        .map(|word| known(word).map_or(word, |(_, plain)| plain))
+        .collect();
+    let named = named.strip_prefix("\"\"").unwrap_or(named);
+    format!("{}{named}", words.join(" ")).trim_end().to_owned()
+}
+
 /// What is going on. Actions with a target say it again once they know its name.
 pub fn doing(action: &Action) -> String {
     match action {
@@ -92,7 +125,24 @@ fn opening(to: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::opening;
+    use super::{opening, plainly};
+
+    #[test]
+    fn the_person_reads_plain_words() {
+        assert_eq!(
+            plainly("clicked textbox \"Your name\""),
+            "clicked field \"Your name\""
+        );
+        assert_eq!(
+            plainly("clicked clickable \"\""),
+            "clicked part of the page"
+        );
+        assert_eq!(plainly("clicked the page at 640,300"), "clicked the page");
+        // Names stay as they are, whatever they say.
+        let named = "clicked button \"textbox the page at 1,2\"";
+        assert_eq!(plainly(named), named);
+        assert_eq!(plainly("went back"), "went back");
+    }
 
     #[test]
     fn addresses_are_told_by_their_host() {

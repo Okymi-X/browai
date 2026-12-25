@@ -140,6 +140,8 @@ body:not(.mac-platform) .tab-bar, body.window-inactive .tab-bar { background: no
 .navigation-bar .item.button.text-only:not(.disabled):hover, .scope-bar > li:not(.selected):hover { color: var(--browai-ink); background-color: var(--pointed); }
 .navigation-bar .item.button.text-only:is(.activated, .selected), .scope-bar > li.selected { color: var(--browai-ink); font-weight: 600; background-color: var(--chosen); }
 .navigation-bar .item.radio.button.text-only::before, .scope-bar > li::after { display: none; }
+/* All sections of an element fit next to each other in the narrowest window. */
+@media (max-width: 460px) { .sidebar > .navigation-bar .item.radio.button.text-only { padding: 0 5px; } }
 .scope-bar { display: flex; align-items: center; }
 .scope-bar > li { --scope-bar-text-color-default: var(--browai-quiet); }
 .hierarchical-path-component { font-size: 12px; }

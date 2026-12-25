@@ -66,6 +66,7 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 - Motion in the bar means that the browser is carrying out a step, nothing else. With the desktop's animations off the ring stands still.
 - The clock button lists the last 50 steps with their time, newest first, and why one did not work or was cut off. The person can read it at any time.
 - The first line comes from Browai only. Names from pages and texts from the AI are in the second line, as plain text.
+- Steps are told in everyday words: a field, a list, a part of the page. The terms of the accessibility standard and coordinates are for the AI only.
 - The AI has a cursor of its own over the page: the pointer with the face from the logo, with a white edge, and a violet tag that says what it does (clicking "Add to cart"). It glides in 160 to 520 ms, starting and ending gently, frames the element it is about to use, and draws a ring while it presses. The frame goes with the end of the action, the tag 1.6 s later. It is drawn on the window, so pages and captures never contain it. With the desktop's animations off, in a hidden browser, or with `settings` `cursor: fast`, it jumps along in 80 ms.
 - The window draws its own frame, as calm as the rest: round corners (12 px), no title bar. Close, hide and enlarge are three grey dots of 14 px at the top left, which react within 24 px and all show their signs when one is pointed at or focused. They work while the AI drives, because the window is the person's. They have no colours of their own: violet is for the AI, and the traffic lights are Apple's.
 - Every part of the window without a use for the mouse moves it, a double click there enlarges it, and the edges resize it. Where the desktop arranges windows itself, the frame has square corners and leaves edges to it.
@@ -73,9 +74,14 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 - Sidebar (244 px), top to bottom: the dots, compact mode, back, forward, reload; address and bookmark star; pinned tabs as an icon grid that is the same in every space; the space's name with its menu; its tabs; New tab; spaces, once there are two; desktop, tablet and phone format, and turning the device on its side; settings.
 - Right click on a tab: pin, show next to this page, move to another space, close. Middle click closes.
 - The address palette opens addresses, searches, and offers open tabs, bookmarks and visited pages. Only the person sees that history.
-- Compact mode hides the sidebar. It slides over the page in 150 ms while the pointer is at the left edge.
+- Compact mode hides the sidebar. It slides over the page in 150 ms while the pointer is at the left edge, where a thin handle (3 x 44 px) shows that something is there. A window narrower than 680 px does this by itself. Ctrl+Alt+C then slides it out with the keyboard in it, and Escape sends it back.
+- Everything in the window fits from 420 x 360 px on. Settings go into fewer columns, a control goes below its name, and the bars leave out words before buttons.
+- A format wider than the window makes the window wider, as far as the screen allows. If it does not, the page takes the room there is and the AI is told the width it really has.
 - A hidden browser opens this window only for a `handoff` and closes it when control returns.
-- State is never shown by colour alone: sleeping tabs are italic, unencrypted pages say "not secure", muted and playing tabs carry a button. Everything floating has a 2 px ink outline instead of a shadow. System font, no gradients.
+- State is never shown by colour alone: sleeping tabs are italic, unencrypted pages say "not secure", muted and playing tabs carry a button. Everything floating, menus too, has a 2 px ink outline instead of a shadow; help at the pointer is ink with light words of 13 px, and after a click it stays away from what has just opened. System font, no gradients.
+- An empty field says what goes into it until something is typed, also while it has the keyboard.
+- Outlines that show where the keyboard is appear with the first key and go with the next click, so they are there for those who need them. A field shows its own as soon as it is ready for words.
+- Parts that belong together react together: pointing at a tab shows its close button, pointing at one dot shows the signs of all three.
 
 | Token | Light | Dark |
 |---|---|---|
@@ -93,19 +99,19 @@ The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a shee
 - A choice works at once and is remembered; there is no save button. What needs the page to load again says so at the foot, with the button for it.
 - What cannot be undone asks in its own button ("Forget history", then "Really forget?"), without a second window.
 - The sheet closes with Escape, Ctrl+comma, its button or a click beside it. Other shortcuts wait while it is open. While the AI drives it is closed and cannot be opened.
-- The controls use ink, never violet: they are the person's.
+- The controls use ink, never violet: they are the person's. Between the possibilities of one choice the arrow keys move.
 
 ### For people who build websites
 A bar of one line below the page, 40 px high: the size of the page, how long it took to load with how many requests, the problems, `Check page`, `Inspect`, and reload without stored files. It is there on pages of this computer, because that is where websites are made; the settings and Ctrl+Shift+D show it always or never.
 - The size is a button with a list of common widths. The handle at the side of the page does the same by pulling, and pulled to the edge the page follows the window again.
 - `3 problems` is filled with ink while there are any, and opens the list of script errors and failed requests. `Check page` looks for these and for sideways overflow, broken images, missing names, contrast below 4.5:1 (large text 3:1) and targets below 24 px, at the widths of a phone, a tablet and the window, without loading the page again. A click on an entry scrolls to the element and frames it.
 - Errors are the page's own words. The list says what is wrong and where, never how to fix it, and can be copied.
-- In a narrow window the words about loading give way first; the buttons never do.
+- In a narrow window the words about loading give way first, then the height of the page; the buttons never do.
 - The web inspector of the engine opens between the page and the bar, so it covers neither and the page keeps its width. The handle above it changes its height; at least 200 px stay for it. One button moves it into a window of its own and back, and the choice is remembered. The list and the inspector take turns in the same place. Each tab keeps its own inspector.
 - The inspector wears the look of the window: its colours in light and dark, sections as words with the open one raised, text of 12 px, grey icons, ink for what is chosen. Nothing in it is violet, because it belongs to the person. Colours that mean something stay: those of code, and of margin, border, padding and content.
 - While the AI drives, the inspector can be read but not used.
 
-An empty tab shows the logo, and its entry in the sidebar the small mark. The hint about Ctrl+L is only there while the person drives.
+An empty tab shows the logo, and its entry in the sidebar the small mark. It belongs to the window, not to a site, so it is dark when the window is. The hint about Ctrl+L is only there while the person drives.
 
 | Shortcut | Does |
 |---|---|
@@ -116,6 +122,7 @@ An empty tab shows the logo, and its entry in the sidebar the small mark. The hi
 | Ctrl+F, Ctrl+P, Ctrl+D | find, print, bookmark |
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | zoom |
 | Ctrl+Alt+C, Ctrl+Shift+M, Ctrl+M | compact mode, phone format, mute |
+| F6, Shift+F6 | next and previous part of the window: page, sidebar, bars, inspector |
 | Ctrl+comma | settings |
 | F12, Ctrl+Shift+I | open or close the inspector |
 | Ctrl+Shift+R, Ctrl+Shift+D | reload without stored files, show or hide the developer bar |

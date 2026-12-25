@@ -1,7 +1,7 @@
 //! The address palette: one field over the page that opens addresses, searches the web
 //! and finds open tabs, bookmarks and visited pages.
 
-use super::widgets::{host, short_label};
+use super::widgets::{hinted, host, short_label};
 use crate::browser::Browser;
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
@@ -10,6 +10,8 @@ use std::rc::{Rc, Weak};
 
 const WIDTH: i32 = 620;
 const TOP: i32 = 110;
+/// The least that stays free beside it.
+const MARGIN: i32 = 8;
 const LISTED: usize = 7;
 
 pub struct Palette {
@@ -38,13 +40,12 @@ impl Palette {
         widget.style_context().add_class("palette");
         widget.set_halign(gtk::Align::Center);
         widget.set_valign(gtk::Align::Start);
-        widget.set_margin_top(TOP);
-        widget.set_size_request(WIDTH, -1);
+
         let entry = gtk::Entry::new();
-        entry.set_placeholder_text(Some("Search the web or type an address"));
+        let field = hinted(&entry, "Search the web or type an address");
         let list = gtk::ListBox::new();
         list.set_selection_mode(gtk::SelectionMode::Single);
-        widget.pack_start(&entry, false, false, 0);
+        widget.pack_start(&field, false, false, 0);
         widget.pack_start(&list, false, false, 0);
         widget.show_all();
         widget.hide();
@@ -110,9 +111,17 @@ impl Palette {
         let text = address.filter(|_| !in_new_tab).unwrap_or_default();
         self.entry.set_text(&text);
         self.offer(browser);
+        self.fit(browser.shell.window_size());
         self.widget.show();
         self.entry.grab_focus();
         self.entry.select_region(0, -1);
+    }
+
+    /// Follows the size of the window.
+    pub fn fit(&self, (width, height): (i32, i32)) {
+        self.widget
+            .set_size_request(WIDTH.min(width - 2 * MARGIN), -1);
+        self.widget.set_margin_top(TOP.min(height / 6));
     }
 
     pub fn close(&self) {

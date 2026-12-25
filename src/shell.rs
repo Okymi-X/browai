@@ -5,8 +5,10 @@ mod brand;
 pub mod cursor;
 mod desktop;
 mod developer;
+mod drawer;
 mod fields;
 mod findbar;
+mod focus;
 mod frame;
 mod grip;
 pub mod inspector;
@@ -24,6 +26,7 @@ use crate::browser::Browser;
 use brand::Welcome;
 use cursor::Cursor;
 use developer::Developer;
+use drawer::Drawer;
 use findbar::FindBar;
 use grip::{Grip, Pull};
 use gtk::cairo;
@@ -55,9 +58,8 @@ const GAP: i32 = 5;
 /// the page keeps its size when control changes.
 const RING: i32 = 3;
 const CORNER: i32 = 9;
-/// How far from the edge the pointer brings the hidden sidebar back.
-const EDGE: i32 = 6;
-const SLIDE_MS: u32 = 150;
+/// The least that everything in the window fits into.
+const LEAST: (i32, i32) = (420, 360);
 
 pub struct Shell {
     /// Holds the pages of all awake tabs; only the active one is visible and kept busy.
@@ -75,10 +77,8 @@ pub struct Shell {
     card: gtk::Overlay,
     surface: gtk::Box,
     content: gtk::Box,
-    dock: gtk::Box,
-    drawer: gtk::Revealer,
-    edge: gtk::EventBox,
     sidebar: Sidebar,
+    pub(crate) drawer: Drawer,
     pub(crate) rail: Rc<Rail>,
     palette: Rc<Palette>,
     settings: Rc<Settings>,
@@ -88,15 +88,14 @@ pub struct Shell {
     grip: Rc<Grip>,
     pub(crate) spot: Rc<Spot>,
     pub(crate) cursor: Rc<Cursor>,
-    /// The logo over a page that shows nothing yet.
-    welcome: Welcome,
-    compact: Cell<bool>,
+
     /// A page fills the screen.
     is_full: Cell<bool>,
     initial: (i32, i32),
     /// The page size, when it does not follow the window.
     fixed: Cell<Option<(i32, i32)>>,
     _moving: [gtk::Gesture; 2],
+    _outlining: gtk::Gesture,
 }
 
 /// A page with its round corners and the ring that says who drives it.
@@ -105,6 +104,7 @@ struct Frame {
     cell: gtk::Box,
     ring: gtk::Box,
     page: gtk::Overlay,
+    welcome: Welcome,
 }
 
 impl Shell {
@@ -135,6 +135,7 @@ impl Shell {
         window.style_context().add_class("browai");
         frame::dress(&window);
         let moving = frame::move_by_empty_parts(&window);
+        let outlining = focus::outline_for_keys(&window);
         let (pages, aside) = (
             gtk::Stack::new(),
             gtk::Box::new(gtk::Orientation::Horizontal, 0),
@@ -155,6 +156,7 @@ impl Shell {
             beside.hide();
             beside.set_no_show_all(true);
         }
+        let sidebar = Sidebar::new();
         let shell = Self {
             pages,
             aside,
@@ -166,10 +168,8 @@ impl Shell {
             card: gtk::Overlay::new(),
             surface: row(0, "surface"),
             content: gtk::Box::new(gtk::Orientation::Vertical, GAP),
-            dock: gtk::Box::new(gtk::Orientation::Horizontal, 0),
-            drawer: gtk::Revealer::new(),
-            edge: gtk::EventBox::new(),
-            sidebar: Sidebar::new(),
+            drawer: Drawer::new(&sidebar.widget, &sidebar.address),
+            sidebar,
             rail: Rail::new(),
             palette: Palette::new(),
             settings: Settings::new(),
@@ -179,60 +179,51 @@ impl Shell {
             grip,
             spot: Spot::new(),
             cursor: Cursor::new(),
-            welcome: Welcome::new(),
-            compact: Cell::default(),
+
             is_full: Cell::default(),
             initial: (width, height),
             fixed: Cell::default(),
             _moving: moving,
+            _outlining: outlining,
         };
         shell.lay_out();
+        shell.drawer.follow(width);
         shell
     }
 
     fn lay_out(&self) {
-        self.dock.add(&self.sidebar.widget);
         self.content.set_border_width(GAP as u32);
         self.content.pack_start(&self.rail.widget, false, false, 0);
         self.content.pack_start(&self.card, true, true, 0);
         for below in [&self.inspectors.widget, &self.developer.widget] {
             self.content.pack_start(below, false, false, 0);
         }
-        self.card.add_overlay(&self.welcome.widget);
-        self.card
-            .set_overlay_pass_through(&self.welcome.widget, true);
+
         self.card.add_overlay(&self.spot.widget);
         self.card.set_overlay_pass_through(&self.spot.widget, true);
         self.card.add_overlay(&self.cursor.widget);
         self.card
             .set_overlay_pass_through(&self.cursor.widget, true);
         self.card.add_overlay(&self.findbar.widget);
-        self.surface.pack_start(&self.dock, false, false, 0);
+        self.surface.pack_start(&self.drawer.dock, false, false, 0);
         self.surface.pack_start(&self.content, true, true, 0);
 
-        self.drawer
-            .set_transition_type(gtk::RevealerTransitionType::SlideRight);
-        self.drawer.set_transition_duration(SLIDE_MS);
-        self.drawer.set_halign(gtk::Align::Start);
-        self.drawer.set_border_width(GAP as u32 / 2);
-        self.edge.set_halign(gtk::Align::Start);
-        self.edge.set_size_request(EDGE, -1);
-        self.edge.set_visible_window(false);
-
+        // The window has the size, not what is in it: a desktop that arranges windows itself
+        // would cut off what asks for more.
         let layers = gtk::Overlay::new();
-        layers.add(&self.surface);
-        for layer in [
-            self.edge.upcast_ref::<gtk::Widget>(),
-            self.drawer.upcast_ref(),
-        ] {
+        layers.set_size_request(LEAST.0, LEAST.1);
+        let layered: [&gtk::Widget; 5] = [
+            self.surface.upcast_ref(),
+            self.drawer.edge.upcast_ref(),
+            self.drawer.slide.upcast_ref(),
+            self.palette.widget.upcast_ref(),
+            self.settings.widget.upcast_ref(),
+        ];
+        for layer in layered {
             layers.add_overlay(layer);
         }
-        layers.add_overlay(&self.palette.widget);
-        layers.add_overlay(&self.settings.widget);
         self.window.add(&layers);
         layers.show_all();
-        self.edge.hide();
-        self.drawer.hide();
     }
 
     /// Whether the pages are in the window and not offscreen.
@@ -271,7 +262,26 @@ impl Shell {
     /// Fixes the page size, for example to a phone's, or lets it follow the window.
     pub fn set_page_size(&self, size: Option<(i32, i32)>) {
         self.fixed.set(size);
+        if let Some((width, _)) = size.filter(|_| self.is_shown()) {
+            self.widen_for(width);
+        }
         self.fit();
+    }
+
+    /// Asks the desktop for a window that a page of this width fits into, as far as the
+    /// screen goes. It may refuse; then the page is narrower.
+    fn widen_for(&self, page: i32) {
+        let pages = if self.is_split() { 2 } else { 1 };
+        let missing = (page - self.room().0) * pages;
+        let Some(place) = self.window.window().filter(|_| missing > 0) else {
+            return;
+        };
+        let monitor = self.window.display().monitor_at_window(&place);
+        let screen = monitor.map_or(i32::MAX, |monitor| monitor.workarea().width());
+        let (width, height) = self.window.size();
+        if width < screen {
+            self.window.resize((width + missing).min(screen), height);
+        }
     }
 
     /// The size pages are fixed to, if they do not follow the window.
@@ -312,8 +322,12 @@ impl Shell {
             self.area.set_size_request(-1, -1);
             let room = self.area.allocated_height() - 2 * edge;
             match self.fixed.get() {
-                // The window may be lower than the device; then the page is as well.
-                Some((width, height)) => (gtk::Align::Center, width, (room - height).max(0)),
+                // The window may be smaller than the device; then the page is as well.
+                Some((width, height)) => {
+                    let widest = Some(self.room().0).filter(|widest| *widest > 0);
+                    let width = widest.map_or(width, |widest| width.min(widest));
+                    (gtk::Align::Center, width, (room - height).max(0))
+                }
                 None => (gtk::Align::Fill, -1, 0),
             }
         } else {
@@ -339,19 +353,27 @@ impl Shell {
         self.area.set_size_request(width, height);
     }
 
-    /// Fits the pages again when the window changes its height.
+    /// Fits everything again when the window changes its size.
     fn follow_window(&self, browser: &Weak<Browser>) {
-        let (known, owner) = (Cell::new(0), browser.clone());
+        let (known, owner) = (Cell::default(), browser.clone());
         self.area.connect_size_allocate(move |_, area| {
-            if known.replace(area.height()) == area.height() {
+            let size = (area.width(), area.height());
+            if known.replace(size) == size {
                 return;
             }
             let owner = owner.clone();
             // Sizes must not change while they are being handed out.
             glib::idle_add_local_once(move || {
                 if let Some(browser) = owner.upgrade() {
-                    browser.shell.inspectors.fit();
-                    browser.shell.fit();
+                    let shell = &browser.shell;
+                    let window = shell.window_size();
+                    shell.drawer.follow(window.0);
+                    shell.palette.fit(window);
+                    if shell.has_settings_open() {
+                        shell.settings.fit(window);
+                    }
+                    shell.inspectors.fit();
+                    shell.fit();
                 }
             });
         });
@@ -442,29 +464,8 @@ impl Shell {
         self.inspectors.connect(&owner);
         self.grip.change_width_of_page(&owner);
         self.findbar.connect(&owner);
-        self.connect_drawer();
+        self.drawer.connect();
         shortcuts::connect(&self.window, &owner);
-    }
-
-    /// In compact mode the sidebar comes back while the pointer is at the edge or on it.
-    fn connect_drawer(&self) {
-        let drawer = self.drawer.clone();
-        self.edge.connect_enter_notify_event(move |_, _| {
-            drawer.show();
-            drawer.set_reveal_child(true);
-            Propagation::Proceed
-        });
-        let drawer = self.drawer.clone();
-        self.sidebar
-            .widget
-            .connect_leave_notify_event(move |_, event| {
-                let left = event.detail() != gdk::NotifyType::Inferior
-                    && event.mode() == gdk::CrossingMode::Normal;
-                if left {
-                    drawer.set_reveal_child(false);
-                }
-                Propagation::Proceed
-            });
     }
 
     /// Redraws everything that shows the state of the browser.
@@ -473,14 +474,16 @@ impl Shell {
         let is_driven = browser.has_ai() && !person;
         let active = browser.current().and_then(|page| holder(&page.view));
         let is_aside = active.as_ref() == Some(self.aside.upcast_ref());
-        for (frame, is_active) in self.frames.iter().zip([!is_aside, is_aside]) {
+        let shown = [
+            self.pages.visible_child(),
+            self.aside.children().into_iter().next(),
+        ];
+        for ((frame, is_active), view) in self.frames.iter().zip([!is_aside, is_aside]).zip(shown) {
             set_class(&frame.ring, "driven", is_driven && is_active);
+            frame.welcome.update(view.is_some_and(is_empty), is_driven);
         }
         self.cursor.widget.set_visible(is_driven);
-        let is_empty = browser
-            .current()
-            .is_some_and(|page| page.address().is_empty() && !page.view.is_loading());
-        self.welcome.update(is_empty, is_driven);
+
         self.rail.update(browser);
         self.sidebar.update(browser);
         self.update_tools(browser);
@@ -511,29 +514,9 @@ impl Shell {
         self.fit();
     }
 
-    pub(crate) fn is_compact(&self) -> bool {
-        self.compact.get()
-    }
-
-    pub(crate) fn set_compact(&self, compact: bool) {
-        if self.compact.replace(compact) == compact {
-            return;
-        }
-        let goal: &gtk::Container = if compact {
-            self.drawer.upcast_ref()
-        } else {
-            self.dock.upcast_ref()
-        };
-        self.drawer.set_reveal_child(false);
-        move_to(self.sidebar.widget.upcast_ref(), goal);
-        set_class(&self.drawer, "drawer", compact);
-        self.drawer.set_visible(compact);
-        self.edge.set_visible(compact);
-    }
-
     /// A page in full screen gets the whole window; the rail stays while an AI is there.
     pub(crate) fn fill_screen(&self, full: bool) {
-        self.dock.set_visible(!full && !self.compact.get());
+        self.drawer.set_full(full);
         self.content
             .set_border_width(if full { 0 } else { GAP as u32 });
         self.is_full.set(full);
@@ -607,6 +590,9 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
     // frame gets the size and the page lies over it, where wishes do not count.
     frame.add(&row(0, "room"));
     frame.add_overlay(page);
+    let welcome = Welcome::new();
+    frame.add_overlay(&welcome.widget);
+    frame.set_overlay_pass_through(&welcome.widget, true);
     for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
         let corner = gtk::DrawingArea::new();
         let align = |end| {
@@ -634,6 +620,7 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
         cell,
         ring,
         page: frame,
+        welcome,
     }
 }
 
@@ -690,6 +677,20 @@ fn use_page_pixels() {
     }
 }
 
+/// Whether a page shows nothing, and is not about to.
+fn is_empty(view: gtk::Widget) -> bool {
+    view.downcast::<WebView>()
+        .is_ok_and(|view| view.uri().is_none_or(|uri| uri.is_empty()) && !view.is_loading())
+}
+
+/// Whether the desktop, or the person in the settings, wants light words on dark ground.
+fn is_dark() -> bool {
+    gtk::Settings::default().is_some_and(|settings| {
+        let theme = settings.gtk_theme_name().unwrap_or_default().to_lowercase();
+        settings.is_gtk_application_prefer_dark_theme() || theme.contains("dark")
+    })
+}
+
 /// The look of the window. One mistake in it and GTK leaves all of it out.
 pub fn style_sheet(dark: bool) -> String {
     format!("{}\n{STYLE}", if dark { DARK } else { LIGHT })
@@ -706,10 +707,8 @@ fn load_style() {
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
-    let load = move |settings: &gtk::Settings| {
-        let theme = settings.gtk_theme_name().unwrap_or_default().to_lowercase();
-        let dark = settings.is_gtk_application_prefer_dark_theme() || theme.contains("dark");
-        if let Err(error) = provider.load_from_data(style_sheet(dark).as_bytes()) {
+    let load = move |_: &gtk::Settings| {
+        if let Err(error) = provider.load_from_data(style_sheet(is_dark()).as_bytes()) {
             eprintln!("browai: the window style is broken: {error}");
         }
     };

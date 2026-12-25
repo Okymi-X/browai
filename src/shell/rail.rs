@@ -3,7 +3,7 @@
 
 use super::brand;
 use super::request::Request;
-use super::widgets::{call, clear, color, row, set_class, short_label};
+use super::widgets::{call, clear, color, no_help_after_click, row, set_class, short_label};
 use crate::activity::{Step, sentence};
 use crate::browser::Browser;
 use gtk::cairo::{self, LineCap};
@@ -25,7 +25,9 @@ const TURN: f64 = 1_100_000.0;
 const REMINDER: Duration = Duration::from_millis(2600);
 /// The lines of a step that are shown before it is cut.
 const STEP_LINES: i32 = 3;
+/// The list of steps; in a narrow window it leaves this much free.
 const LIST: (i32, i32) = (420, 340);
+const BESIDE_LIST: i32 = 36;
 
 pub struct Rail {
     pub widget: gtk::Box,
@@ -389,6 +391,7 @@ impl Steps {
         );
         steps.button.set_image(Some(&icon));
         call(&steps.button, "What the AI did");
+        no_help_after_click(&steps.button);
 
         steps.button.set_no_show_all(true);
         icon.show();
@@ -399,6 +402,12 @@ impl Steps {
         room.set_max_content_height(LIST.1);
         room.set_size_request(LIST.0, -1);
         room.add(&steps.list);
+        let sized = room.clone();
+        steps.button.connect_toggled(move |button| {
+            let window = button.toplevel().and_downcast::<gtk::Window>();
+            let widest = window.map_or(LIST.0, |window| window.size().0 - BESIDE_LIST);
+            sized.set_size_request(LIST.0.min(widest), -1);
+        });
         let popover = gtk::Popover::new(Some(&steps.button));
         popover.style_context().add_class("steps");
         popover.add(&room);

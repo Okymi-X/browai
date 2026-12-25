@@ -2,7 +2,9 @@
 
 use super::brand;
 use super::frame::Controls;
-use super::widgets::{call, clear, filling_label, host, icon_button, row, set_class, site_icon};
+use super::widgets::{
+    call, clear, filling_label, host, icon_button, point_together, row, set_class, site_icon,
+};
 use crate::browser::Browser;
 use crate::format::{Device, Format};
 use crate::policy::is_this_computer;
@@ -25,7 +27,7 @@ pub struct Sidebar {
     back: gtk::Button,
     forward: gtk::Button,
     reload: gtk::Button,
-    address: gtk::Button,
+    pub address: gtk::Button,
     place: gtk::Label,
     star: gtk::Button,
     pins: gtk::Box,
@@ -144,9 +146,7 @@ impl Sidebar {
                 }
             });
         };
-        on(&self.compact, |browser| {
-            browser.prefer_compact(!browser.shell.is_compact());
-        });
+        on(&self.compact, Browser::toggle_sidebar);
         on(&self.settings, |browser| {
             browser.shell.open_settings(browser)
         });
@@ -373,6 +373,7 @@ fn tab_row(browser: &Browser, tab: &TabInfo, person: bool) -> gtk::Box {
     );
     close.style_context().add_class("close");
     holder.pack_end(&close, false, false, 0);
+    point_together(&holder);
     holder
 }
 
@@ -430,6 +431,8 @@ fn add_item(menu: &gtk::Menu, browser: &Browser, name: &str, act: impl Fn(&Brows
 
 fn show_menu(menu: &gtk::Menu, at: &impl IsA<gtk::Widget>) {
     menu.set_attach_widget(Some(at));
+    // Nothing in these menus can be checked.
+    menu.set_reserve_toggle_size(false);
     menu.show_all();
     menu.popup_at_pointer(gtk::current_event().as_ref());
 }

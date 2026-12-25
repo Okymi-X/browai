@@ -226,7 +226,22 @@ pub async fn scroll(
         input::wheel(&page.view, point, (dx / notch / steps, dy / notch / steps))?;
         glib::timeout_future(NOTCH).await;
     }
-    Ok(format!("scrolled by {dx:.0},{dy:.0}"))
+    Ok(format!("scrolled {}", way(dx, dy)))
+}
+
+/// A distance in words.
+fn way(dx: f64, dy: f64) -> String {
+    let part = |by: f64, there: &str, back: &str| {
+        let to = if by > 0.0 { there } else { back };
+        (by.abs() >= 1.0).then(|| format!("{to} by {:.0} px", by.abs()))
+    };
+    let parts = [part(dy, "down", "up"), part(dx, "right", "left")];
+    let parts: Vec<_> = parts.into_iter().flatten().collect();
+    if parts.is_empty() {
+        "nowhere".to_owned()
+    } else {
+        parts.join(" and ")
+    }
 }
 
 /// WebKitGTK moves this far per wheel notch, depending on the page height.

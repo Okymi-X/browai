@@ -43,7 +43,8 @@ def main():
     logo = group(mark, 217.500, 0, 1) + "\n" + group(words, 0, 561, 1)
     (HERE / "logo.svg").write_text(picture(845, 796, logo))
     (HERE / "logo-dark.svg").write_text(picture(845, 796, on_dark(logo)))
-    render(HERE / "logo.svg", HERE / "logo.png", 360)
+    for name in ("logo", "logo-dark"):
+        render(HERE / f"{name}.svg", HERE / f"{name}.png", 360)
 
     tile = '  <rect x="17" y="17" width="478" height="478" rx="108" fill="#fff" stroke="#d9dbe3" stroke-width="2"/>'
     (HERE / "app-icon.svg").write_text(picture(512, 512, tile + "\n" + group(mark, 117, 74, 0.7)))

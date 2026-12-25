@@ -169,9 +169,9 @@
 - Allow: srp src/audit.js - the counted function is the wrapper of the whole frame script module; the functions inside stay small
 
 ## T-021 Design pass over the whole window
-- Status: todo
+- Status: done
 - Type: fix
 - Branch: fix/T-021-design-pass
 - Depends: T-020
 - Acceptance: every part of the window looked at in light and dark, narrow and wide, with keyboard only; spacing, sizes, words and states follow docs/DESIGN.md; differences fixed
-- Verification: -
+- Verification: cargo test: 43 unit, 3 end-to-end and all page tests pass, hidden and with BROWAI_TEST_WINDOW=1; clippy without warnings; every part used with real mouse and keyboard input in light and dark from 420x360 to 1100x720: sidebar, menus, help texts, address palette, search, all settings, bars, step list, requests, inspector, page check, empty tab, split view, tablet and phone format
