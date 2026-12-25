@@ -45,7 +45,6 @@ const browaiSignInNames = ({ inputs, isUsable, hints }) => {
 
   return { nameFor, nameAlone };
 };
-};
 
 // Notices when the person sends a sign-in they have typed.
 const browaiSignInWatch = ({ fields, notify }) => {
