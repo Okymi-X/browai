@@ -1,7 +1,9 @@
-//! Hiding the window, as the desktop does it.
+//! Hiding the window and covering the screen with it, as the desktop does it.
 
 #[cfg(target_os = "linux")]
 use super::hyprland;
+#[cfg(windows)]
+use super::taskbar;
 use anyhow::Result;
 use gtk::prelude::*;
 
@@ -21,4 +23,23 @@ pub fn hide(window: &gtk::Window) -> Result<()> {
     }
     window.iconify();
     Ok(())
+}
+
+/// The window over the whole screen, or back in its place.
+pub fn cover_screen(window: &gtk::Window, covers: bool) {
+    #[cfg(windows)]
+    taskbar::stay_in_front(window, !covers);
+    if covers {
+        window.fullscreen();
+    } else {
+        window.unfullscreen();
+    }
+}
+
+/// Tells the desktop, once the window exists, that it only covers the screen when asked to.
+pub fn leave_room(window: &gtk::Window) {
+    #[cfg(windows)]
+    window.connect_realize(|window| taskbar::stay_in_front(window, true));
+    #[cfg(not(windows))]
+    let _ = window;
 }

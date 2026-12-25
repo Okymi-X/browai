@@ -6,6 +6,7 @@ mod icons;
 
 pub use icons::{Icon, image as sign};
 
+use crate::shell::size::px;
 use gtk::cairo::{Context, Format, ImageSurface, Surface};
 use gtk::gdk::{self, RGBA};
 use gtk::glib::Propagation;
@@ -98,7 +99,7 @@ pub fn color(widget: &impl IsA<gtk::Widget>, name: &str) -> RGBA {
 }
 
 pub fn row(space: i32, class: &str) -> gtk::Box {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, space);
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, px(space));
     row.style_context().add_class(class);
     row
 }
@@ -179,6 +180,7 @@ pub fn clear(holder: &impl IsA<gtk::Container>) {
 
 /// The icon of a site, or the first letter of its name when it has none.
 pub fn site_icon(icon: Option<&Surface>, name: &str, size: i32) -> gtk::Widget {
+    let size = px(size);
     if let Some(image) = icon.and_then(|icon| scaled(icon, size)) {
         return gtk::Image::from_surface(Some(&image)).upcast();
     }

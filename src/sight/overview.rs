@@ -2,7 +2,7 @@
 
 use crate::browser::Browser;
 use crate::devtools::resizing::{Resized, arrive_at};
-use crate::engine::web::WebViewExt;
+use crate::engine::web::{self, WebViewExt};
 use crate::format::{Format, PageSize};
 use crate::page::Page;
 use crate::settings::config::parse_size;
@@ -10,7 +10,6 @@ use crate::sight::vision::{self, Rect, Screen, View};
 use anyhow::{Context as _, Result, anyhow, bail};
 use gtk::cairo::ImageSurface;
 use gtk::glib;
-use gtk::prelude::*;
 use serde::Deserialize;
 use serde_json::json;
 use std::rc::Rc;
@@ -48,14 +47,14 @@ impl Long {
     pub async fn capture(page: &Rc<Page>) -> Result<Self> {
         let length = pass_through(page).await?;
         page.settle().await;
-        let scale = page.view.zoom_level() * f64::from(page.view.scale_factor());
+        let scale = page.view.zoom_level() * web::density(&page.view);
         if length * scale > HIGHEST {
             bail!(
                 "this page is {length:.0} px long, more than fits in a picture. Save it as pdf, or look at its parts"
             );
         }
         let picture = page.capture_whole().await?;
-        let density = f64::from(page.view.scale_factor());
+        let density = web::density(&page.view);
         let size = (
             f64::from(picture.width()) / density,
             f64::from(picture.height()) / density,

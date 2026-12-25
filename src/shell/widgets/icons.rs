@@ -1,6 +1,7 @@
 //! The signs on the buttons: Browai's own, drawn as lines, so that they look the same on every
 //! system and are sharp on every screen.
 
+use crate::shell::size::px;
 use gtk::cairo::{Context, Error, LineCap, LineJoin};
 use gtk::prelude::*;
 use std::f64::consts::PI;
@@ -255,6 +256,7 @@ impl Line {
 
 /// The sign as a part of the window. It has the colour of the text around it.
 pub fn image(icon: Icon, size: i32) -> gtk::Image {
+    let size = px(size);
     let image = gtk::Image::new();
     image.set_size_request(size, size);
     // After the ground that a style may give it.

@@ -148,7 +148,7 @@ fn set_up(view: &WebView, context: &WebContext, controller: ICoreWebView2Control
     let sized = core.controller.cast::<ICoreWebView2Controller3>()?;
     // The window decides about sizes, for pages as for everything else in it.
     com!(sized.SetShouldDetectMonitorScaleChanges(false))?;
-    com!(sized.SetRasterizationScale(f64::from(view.scale_factor())))?;
+    com!(sized.SetRasterizationScale(super::scale::density(view)))?;
 
     let inside = view.imp();
     if let Some(settings) = inside.settings.get() {

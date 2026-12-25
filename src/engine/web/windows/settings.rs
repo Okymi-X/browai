@@ -63,6 +63,10 @@ impl Inside {
     fn touch(&self, protocol: &Protocol, session: &Session) {
         let what = json!({"enabled": self.is_touched.get(), "maxTouchPoints": 5});
         drop(protocol.send(session, "Emulation.setTouchEmulationEnabled", &what));
+        // The bars of a phone lie over the page, and are only there while it moves. Those of
+        // Windows would take a piece of its width away.
+        let bars = json!({"hidden": self.is_touched.get()});
+        drop(protocol.send(session, "Emulation.setScrollbarsHidden", &bars));
     }
 
     /// Tells sites languages that were chosen after the engine had started. They are only to

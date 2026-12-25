@@ -5,6 +5,7 @@ use crate::browser::Browser;
 use crate::engine::raw;
 use crate::engine::web::{self, WebInspector, WebInspectorExt, WebView, WebViewBase, WebViewExt};
 use crate::page::shown_address;
+use crate::shell::size::px;
 use crate::shell::widgets::brand;
 use crate::shell::widgets::{Icon, floating, icon_button, row, short_label, show_icon};
 use crate::shell::window::frame::{self, Controls};
@@ -15,7 +16,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 const SIZE: (i32, i32) = (1080, 680);
-const EDGE: u32 = 8;
+const EDGE: i32 = 8;
 /// Lower than this, an inspector shows nothing useful.
 const LOWEST: i32 = 200;
 /// What stays for the page and the bars around it.
@@ -234,7 +235,7 @@ impl Inspectors {
         };
         let window = browser.shell.window_size().1;
         let wanted = self.height.get().unwrap_or(window * 9 / 20);
-        let height = wanted.min(window - PAGE_LEFT).max(LOWEST);
+        let height = wanted.min(window - px(PAGE_LEFT)).max(px(LOWEST));
         self.room.set_size_request(-1, height);
     }
 }
@@ -248,8 +249,8 @@ impl Open {
             buttons.set_halign(gtk::Align::End);
             buttons.set_valign(gtk::Align::Start);
             // In the middle of the row of sections, which leaves this corner free.
-            buttons.set_margin_top(4);
-            buttons.set_margin_end(4);
+            buttons.set_margin_top(px(4));
+            buttons.set_margin_end(px(4));
             let layers = gtk::Overlay::new();
             layers.add(&self.tools);
             layers.add_overlay(&buttons);
@@ -309,7 +310,7 @@ impl Open {
         let address = self.page.upgrade().map(|page| shown_address(&page));
         let address = address.unwrap_or_default();
         brand::name_window(&window, &format!("Inspector - {address}"));
-        window.set_default_size(SIZE.0, SIZE.1);
+        window.set_default_size(px(SIZE.0), px(SIZE.1));
         window.style_context().add_class("browai");
         frame::dress(&window);
         let moving = frame::move_by_empty_parts(&window);
@@ -327,7 +328,7 @@ impl Open {
             self.above.hide();
         }
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        content.set_border_width(EDGE);
+        content.set_border_width(px(EDGE) as u32);
         content.pack_start(&top, false, false, 0);
         content.pack_start(&self.body, true, true, 0);
         window.add(&content);

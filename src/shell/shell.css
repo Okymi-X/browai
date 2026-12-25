@@ -142,7 +142,8 @@ tooltip box { padding: 0; }
 .browai .welcome label { color: @quiet; }
 
 /* Settings: a sheet over the window, which steps back behind it. */
-.browai .behind { background: alpha(@surface, 0.72); }
+.browai .behind { background: alpha(@surface, 0.72); border-radius: 12px; }
+.browai.maximized .behind, .browai.fullscreen .behind, .browai.tiled .behind, .browai.solid-csd .behind { border-radius: 0; }
 .browai .sheet { background: @raised; color: @ink; border: 2px solid @ink; border-radius: 14px; padding: 16px; }
 .browai .sheet .head { padding-left: 4px; }
 .browai .sheet .title { font-size: 18px; font-weight: bold; }

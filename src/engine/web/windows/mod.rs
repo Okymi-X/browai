@@ -29,6 +29,7 @@ mod permission;
 mod picture;
 mod policy;
 mod protocol;
+mod scale;
 mod settings;
 mod start;
 mod traffic;
@@ -58,6 +59,7 @@ pub use policy::{
     AutoplayPolicy, NavigationAction, NavigationPolicyDecision, NavigationType, PolicyDecision,
     PolicyDecisionType, ResponsePolicyDecision, WebsitePolicies,
 };
+pub use scale::{density, scale};
 pub use settings::{
     Settings, UserContentInjectedFrames, UserStyleLevel, UserStyleSheet, be_touched, new_settings,
     point_by_finger,
@@ -67,7 +69,7 @@ pub use traffic::{
     NetworkError, PluginError, PolicyError, URIRequest, URIResponse, WebResource, lag,
 };
 pub use view::{
-    LoadEvent, MediaCaptureState, SnapshotOptions, SnapshotRegion, WebView, WebViewExt,
+    LoadEvent, MediaCaptureState, SnapshotOptions, SnapshotRegion, WebView, WebViewExt, handle,
 };
 
 /// Whether the tools for developers leave room for buttons in their upper right corner.

@@ -27,3 +27,14 @@ pub const TOOLS_LEAVE_CORNER: bool = true;
 
 /// Whether the engine lets pages use the passkeys of the system.
 pub const HAS_PASSKEYS: bool = false;
+
+/// How much larger than written the desktop wants the window, beyond what GTK does itself.
+/// Here GTK does all of it.
+pub fn scale() -> f64 {
+    1.0
+}
+
+/// The pixels of a picture of a page for each point of the page.
+pub fn density(view: &WebView) -> f64 {
+    f64::from(gtk::prelude::WidgetExt::scale_factor(view))
+}

@@ -9,6 +9,7 @@ use crate::browser::Browser;
 use crate::devtools::audit::{self, Audit, Fault, Kind, ScriptError};
 use crate::page::Page;
 use crate::shell::cards::chooser;
+use crate::shell::size::px;
 use crate::shell::widgets::{
     Icon, call, clear, filling_label, icon_button, no_help_after_click, row, set_class, short_label,
 };
@@ -134,7 +135,7 @@ impl Developer {
 
         let line = row(4, "line");
         line.pack_start(&self.size, false, false, 0);
-        line.pack_start(&self.loading, true, true, 6);
+        line.pack_start(&self.loading, true, true, px(6) as u32);
         for button in [&self.problems, &self.check, &self.inspect, &self.fresh] {
             line.pack_start(button, false, false, 0);
         }
@@ -243,7 +244,7 @@ impl Developer {
         }
         let (width, height) = page.own_size();
         let window = self.widget.toplevel().and_downcast::<gtk::Window>();
-        let is_narrow = window.is_some_and(|window| window.size().0 < NARROW);
+        let is_narrow = window.is_some_and(|window| window.size().0 < px(NARROW));
         let mut size = if is_narrow {
             format!("{width} px")
         } else {
@@ -444,7 +445,7 @@ fn problems(errors: Vec<ScriptError>, failures: Vec<(String, String)>) -> Audit 
 
 /// What is about an element leads there; everything else can be selected and copied.
 fn line_of(browser: &Browser, fault: &Rc<Fault>, words: &Words) -> gtk::Widget {
-    let holder = gtk::Box::new(gtk::Orientation::Vertical, 1);
+    let holder = gtk::Box::new(gtk::Orientation::Vertical, px(1));
     let is_place = fault.finding.id.is_some();
     let title = if words.what.is_empty() {
         words.detail.clone()

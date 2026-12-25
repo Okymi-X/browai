@@ -1,7 +1,7 @@
 //! Real mouse, wheel and keyboard events, delivered to the page the way the desktop
 //! delivers them. Pages receive them as trusted user input.
 
-use crate::engine::web::WebView;
+use crate::engine::web::{self, WebView};
 use anyhow::{Context as _, Result, bail};
 use gtk::gdk::{self, EventType, ModifierType, ffi};
 use gtk::glib::{self, translate::*};
@@ -102,6 +102,11 @@ pub fn focus(view: &WebView) -> Result<bool> {
     Ok(is_new)
 }
 
+/// A point of the page in the pixels of the window, in which GTK tells of events.
+fn in_window((x, y): (f64, f64)) -> (f64, f64) {
+    (x * web::scale(), y * web::scale())
+}
+
 fn now() -> u32 {
     // GDK timestamps are milliseconds that wrap around.
     (glib::monotonic_time() / 1000) as u32
@@ -112,7 +117,8 @@ pub fn motion(view: &WebView, (x, y): (f64, f64), state: ModifierType) -> Result
         view,
         EventType::MotionNotify,
         |event: &mut ffi::GdkEventMotion| {
-            (event.x, event.y, event.time) = (x, y, now());
+            (event.x, event.y) = in_window((x, y));
+            event.time = now();
             event.state = state.bits();
         },
     )
@@ -131,7 +137,8 @@ pub fn button(
         EventType::ButtonRelease
     };
     send(view, kind, |event: &mut ffi::GdkEventButton| {
-        (event.x, event.y, event.time) = (x, y, now());
+        (event.x, event.y) = in_window((x, y));
+        event.time = now();
         event.button = button.number();
         event.state = state.bits();
     })
@@ -152,7 +159,8 @@ pub fn touch(view: &WebView, (x, y): (f64, f64), finger: Finger) -> Result<()> {
         Finger::Up => EventType::TouchEnd,
     };
     send(view, kind, |event: &mut ffi::GdkEventTouch| {
-        (event.x, event.y, event.time) = (x, y, now());
+        (event.x, event.y) = in_window((x, y));
+        event.time = now();
         // GDK only compares this pointer to tell fingers apart; there is just one here.
         // It must not say that it stands for the mouse as well: the engine then takes a
         // swipe for a drag of the mouse and does not scroll.
@@ -166,7 +174,8 @@ pub fn wheel(view: &WebView, (x, y): (f64, f64), (dx, dy): (f64, f64)) -> Result
         view,
         EventType::Scroll,
         |event: &mut ffi::GdkEventScroll| {
-            (event.x, event.y, event.time) = (x, y, now());
+            (event.x, event.y) = in_window((x, y));
+            event.time = now();
             event.direction = ffi::GDK_SCROLL_SMOOTH;
             (event.delta_x, event.delta_y) = (dx, dy);
         },

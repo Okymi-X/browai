@@ -8,3 +8,5 @@ pub mod grip;
 mod hyprland;
 pub mod offstage;
 pub mod shortcuts;
+#[cfg(windows)]
+mod taskbar;

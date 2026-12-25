@@ -417,11 +417,12 @@ impl Page {
         self.options.borrow().zoom.unwrap_or(1.0)
     }
 
-    /// The size on the screen.
+    /// The size on the screen, in points.
     pub fn size(&self) -> (f64, f64) {
+        let points = |pixels: i32| f64::from(pixels) / web::scale();
         (
-            f64::from(self.view.allocated_width()),
-            f64::from(self.view.allocated_height()),
+            points(self.view.allocated_width()),
+            points(self.view.allocated_height()),
         )
     }
 

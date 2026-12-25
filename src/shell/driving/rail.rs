@@ -4,7 +4,9 @@
 use crate::ai::activity::Step;
 use crate::browser::Browser;
 use crate::engine::web;
+use crate::engine::web::scale;
 use crate::shell::driving::request::Request;
+use crate::shell::size::px;
 use crate::shell::widgets::brand;
 use crate::shell::widgets::{
     Icon, call, clear, color, icon, no_help_after_click, row, set_class, short_label,
@@ -277,11 +279,11 @@ impl Face {
         let person = icon(Icon::Person);
         face.faces.add_named(&brand::icon(FACE), "ai");
         face.faces.add_named(&person, "person");
-        face.faces.set_size_request(DISC, DISC);
+        face.faces.set_size_request(px(DISC), px(DISC));
         face.faces.set_halign(gtk::Align::Center);
         face.faces.set_valign(gtk::Align::Center);
         face.faces.style_context().add_class("face");
-        face.widget.set_size_request(RING, RING);
+        face.widget.set_size_request(px(RING), px(RING));
         face.widget.set_valign(gtk::Align::Start);
         face.widget.add(&face.faces);
         face.widget.add_overlay(&face.ring);
@@ -328,10 +330,10 @@ fn has_motion() -> bool {
 
 /// A part of a circle that goes round, or the whole one when the desktop avoids motion.
 fn paint_ring(ring: &gtk::DrawingArea, cr: &cairo::Context) -> Result<(), cairo::Error> {
-    let middle = f64::from(RING) / 2.0;
+    let (middle, line) = (f64::from(px(RING)) / 2.0, 2.0 * scale());
     let violet = color(ring, "ai");
     cr.set_source_rgba(violet.red(), violet.green(), violet.blue(), violet.alpha());
-    cr.set_line_width(2.0);
+    cr.set_line_width(line);
     cr.set_line_cap(LineCap::Round);
     let start = if has_motion() {
         (glib::monotonic_time() as f64 / TURN).fract() * TAU
@@ -339,7 +341,7 @@ fn paint_ring(ring: &gtk::DrawingArea, cr: &cairo::Context) -> Result<(), cairo:
         0.0
     };
     let length = if has_motion() { TAU / 3.0 } else { TAU };
-    cr.arc(middle, middle, middle - 1.0, start, start + length);
+    cr.arc(middle, middle, middle - line / 2.0, start, start + length);
     cr.stroke()
 }
 
@@ -368,14 +370,14 @@ impl Steps {
         let room = gtk::ScrolledWindow::new(None::<&gtk::Adjustment>, None::<&gtk::Adjustment>);
         room.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         room.set_propagate_natural_height(true);
-        room.set_max_content_height(LIST.1);
-        room.set_size_request(LIST.0, -1);
+        room.set_max_content_height(px(LIST.1));
+        room.set_size_request(px(LIST.0), -1);
         room.add(&steps.list);
         let sized = room.clone();
         steps.button.connect_toggled(move |button| {
             let window = button.toplevel().and_downcast::<gtk::Window>();
-            let widest = window.map_or(LIST.0, |window| window.size().0 - BESIDE_LIST);
-            sized.set_size_request(LIST.0.min(widest), -1);
+            let widest = window.map_or(px(LIST.0), |window| window.size().0 - px(BESIDE_LIST));
+            sized.set_size_request(px(LIST.0).min(widest), -1);
         });
         let popover = gtk::Popover::new(Some(&steps.button));
         popover.style_context().add_class("steps");

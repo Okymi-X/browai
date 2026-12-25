@@ -1,6 +1,7 @@
 //! The mouse, finger and keyboard of the AI. `control::input` gives them to the widget like
 //! those of a person; here they go on to the engine, which hands them to the page as trusted.
 
+use super::scale::scale;
 use super::view::WebView;
 use gtk::gdk::{self, EventMask, ModifierType};
 use gtk::glib::Propagation;
@@ -71,8 +72,8 @@ fn pass(view: &WebView, event: &gdk::Event, method: &str, what: Value) -> Propag
 
 /// A place on the page, as the page counts at its zoom.
 fn place(view: &WebView, (x, y): (f64, f64)) -> (f64, f64) {
-    let zoom = view.zoom_level();
-    (x / zoom, y / zoom)
+    let pixel = view.zoom_level() * scale();
+    (x / pixel, y / pixel)
 }
 
 fn mouse(view: &WebView, event: &gdk::Event, what: Value) -> Propagation {

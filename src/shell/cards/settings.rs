@@ -6,6 +6,7 @@ use crate::browser::{Browser, links};
 use crate::engine;
 use crate::settings::options::{ADS, Autoplay, DeveloperBar, PageOptions, Permission, Scope};
 use crate::settings::policy;
+use crate::shell::size::px;
 use crate::shell::widgets::fields::{
     below, careful, chips, choice, close_button, done_once, explanation, field, fill, fit, fold,
     group, in_order, stepper, switch,
@@ -79,7 +80,7 @@ impl Settings {
             widget: gtk::EventBox::new(),
             sheet: gtk::EventBox::new(),
             sections: OnceCell::new(),
-            content: gtk::Box::new(gtk::Orientation::Vertical, 12),
+            content: gtk::Box::new(gtk::Orientation::Vertical, px(12)),
             reload: row(12, "reload"),
             waits_for_reload: Cell::default(),
             browser: RefCell::default(),
@@ -130,7 +131,7 @@ impl Settings {
         self.reload.pack_start(&note, true, true, 0);
         self.reload.pack_end(&again, false, false, 0);
 
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        let column = gtk::Box::new(gtk::Orientation::Vertical, px(12));
         column.style_context().add_class("sheet");
 
         column.pack_start(&head, false, false, 0);
@@ -190,12 +191,12 @@ impl Settings {
 
     /// Follows the size of the window, down to the smallest one.
     pub fn fit(&self, (width, height): (i32, i32)) {
-        let is_small = width < SIZE.0 + 2 * MARGIN;
-        let margin = if is_small { LEAST_MARGIN } else { MARGIN };
-        let width = SIZE.0.min(width - 2 * margin);
+        let is_small = width < px(SIZE.0 + 2 * MARGIN);
+        let margin = px(if is_small { LEAST_MARGIN } else { MARGIN });
+        let width = px(SIZE.0).min(width - 2 * margin);
         self.sheet
-            .set_size_request(width, SIZE.1.min(height - 2 * margin));
-        let room = width - SHEET_EDGES;
+            .set_size_request(width, px(SIZE.1).min(height - 2 * margin));
+        let room = width - px(SHEET_EDGES);
         if let Some(sections) = self.sections.get() {
             fold(sections, || sections.preferred_width().0 <= room);
         }

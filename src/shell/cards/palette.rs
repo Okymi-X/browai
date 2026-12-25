@@ -2,6 +2,7 @@
 //! and finds open tabs, bookmarks and visited pages.
 
 use crate::browser::Browser;
+use crate::shell::size::px;
 use crate::shell::widgets::{hinted, host, short_label};
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
@@ -123,8 +124,8 @@ impl Palette {
     /// Follows the size of the window.
     pub fn fit(&self, (width, height): (i32, i32)) {
         self.widget
-            .set_size_request(WIDTH.min(width - 2 * MARGIN), -1);
-        self.widget.set_margin_top(TOP.min(height / 6));
+            .set_size_request(px(WIDTH).min(width - 2 * px(MARGIN)), -1);
+        self.widget.set_margin_top(px(TOP).min(height / 6));
     }
 
     pub fn close(&self) {
@@ -155,7 +156,7 @@ impl Palette {
             offers(browser, text.trim())
         };
         for offer in &offers {
-            let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, px(12));
             line.pack_start(&short_label(&offer.title), true, true, 0);
             let about = short_label(&offer.about);
             about.style_context().add_class("quiet");

@@ -1,6 +1,7 @@
 //! The logo in the window. The files come from `brand/build.py`.
 
 use crate::shell::is_dark;
+use crate::shell::size::px;
 use gtk::cairo::Surface;
 use gtk::gdk::prelude::*;
 use gtk::gdk_pixbuf::{InterpType, Pixbuf};
@@ -24,17 +25,20 @@ pub fn cursor() -> Option<Surface> {
     picture(CURSOR).create_surface(1, None::<&gtk::gdk::Window>)
 }
 
-fn dense(picture: &Pixbuf) -> Option<Surface> {
-    picture.create_surface(DENSITY, None::<&gtk::gdk::Window>)
+/// The picture, that many points wide. Its height follows.
+fn wide(picture: Pixbuf, points: i32) -> Option<Surface> {
+    let width = px(points) * DENSITY;
+    let height = width * picture.height() / picture.width();
+    // Without memory for a copy of this size the picture is shown as it is.
+    let sized = (width != picture.width())
+        .then(|| picture.scale_simple(width, height, InterpType::Bilinear));
+    let shown = sized.flatten().unwrap_or(picture);
+    shown.create_surface(DENSITY, None::<&gtk::gdk::Window>)
 }
 
 /// Stands for a tab that shows nothing yet.
 pub fn icon(size: i32) -> gtk::Image {
-    let icon = picture(FAVICON);
-    let size = size * DENSITY;
-    // Without memory for a small copy the picture is shown as it is.
-    let small = icon.scale_simple(size, size, InterpType::Bilinear);
-    gtk::Image::from_surface(dense(&small.unwrap_or(icon)).as_ref())
+    gtk::Image::from_surface(wide(picture(FAVICON), size).as_ref())
 }
 
 /// Names a window and gives it the logo. Desktops that know the program take it from their
@@ -64,7 +68,7 @@ impl Welcome {
         };
         welcome.hint.set_line_wrap(true);
         welcome.hint.set_justify(gtk::Justification::Center);
-        let middle = gtk::Box::new(gtk::Orientation::Vertical, 28);
+        let middle = gtk::Box::new(gtk::Orientation::Vertical, px(28));
         middle.set_halign(gtk::Align::Center);
         middle.set_valign(gtk::Align::Center);
         middle.add(&welcome.logo);
@@ -97,7 +101,10 @@ fn draw(logo: &gtk::Image, drawn: &Cell<Option<bool>>, is_wanted: bool) {
     let wanted = is_wanted.then(is_dark);
     if drawn.replace(wanted) != wanted {
         let file = wanted.map(|is_dark| if is_dark { LOGO_ON_DARK } else { LOGO });
-        let surface = file.and_then(|file| dense(&picture(file)));
+        let surface = file.map(picture).and_then(|logo| {
+            let points = logo.width() / DENSITY;
+            wide(logo, points)
+        });
         logo.set_from_surface(surface.as_ref());
     }
 }

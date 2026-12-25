@@ -61,6 +61,9 @@ FunctionEnd
 
 Section
   !insertmacro WAIT_UNTIL_CLOSED
+  ; Only the first time: a person who took it off the desktop does not want it back.
+  IfFileExists "$INSTDIR\Browai.exe" +2 0
+  CreateShortcut "$DESKTOP\Browai.lnk" "$INSTDIR\Browai.exe"
   ; What an older version left would otherwise stay among the new files.
   RMDir /r "$INSTDIR\share"
   Delete "$INSTDIR\*.dll"
@@ -88,6 +91,7 @@ SectionEnd
 Section "Uninstall"
   !insertmacro WAIT_UNTIL_CLOSED
   Delete "$SMPROGRAMS\Browai.lnk"
+  Delete "$DESKTOP\Browai.lnk"
   !insertmacro PATH_OF_TERMINALS "-Remove"
   RMDir /r "$INSTDIR\share"
   Delete "$INSTDIR\*.dll"

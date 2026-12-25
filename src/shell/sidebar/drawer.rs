@@ -3,6 +3,7 @@
 
 use crate::shell::GAP;
 use crate::shell::move_to;
+use crate::shell::size::px;
 use crate::shell::widgets::{call, mark_pointed};
 use gtk::gdk;
 use gtk::glib::Propagation;
@@ -45,13 +46,13 @@ impl Drawer {
     pub fn new(sidebar: &impl IsA<gtk::Widget>, address: &gtk::Button) -> Self {
         let line = gtk::Box::new(gtk::Orientation::Vertical, 0);
         line.style_context().add_class("line");
-        line.set_size_request(LINE.0, LINE.1);
+        line.set_size_request(px(LINE.0), px(LINE.1));
         line.set_halign(gtk::Align::Center);
         line.set_valign(gtk::Align::Center);
         let edge = gtk::EventBox::new();
         edge.style_context().add_class("grip");
         edge.set_halign(gtk::Align::Start);
-        edge.set_size_request(EDGE, -1);
+        edge.set_size_request(px(EDGE), -1);
         edge.add(&line);
         call(&edge, "Show the sidebar (Ctrl+Alt+C)");
         mark_pointed(&edge, &edge);
@@ -60,7 +61,7 @@ impl Drawer {
         slide.set_transition_type(gtk::RevealerTransitionType::SlideRight);
         slide.set_transition_duration(SLIDE_MS);
         slide.set_halign(gtk::Align::Start);
-        slide.set_border_width(GAP as u32 / 2);
+        slide.set_border_width(px(GAP) as u32 / 2);
         slide.style_context().add_class("drawer");
         let drawer = Self {
             dock: gtk::Box::new(gtk::Orientation::Horizontal, 0),
@@ -126,7 +127,7 @@ impl Drawer {
     }
 
     pub fn follow(&self, width_of_window: i32) {
-        self.narrow.set(width_of_window < NARROW);
+        self.narrow.set(width_of_window < px(NARROW));
         self.arrange();
     }
 

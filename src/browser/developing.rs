@@ -7,6 +7,7 @@ use crate::format::PageSize;
 use crate::page::Page;
 use crate::settings::options::DeveloperBar;
 use crate::settings::policy;
+use crate::shell::size;
 use crate::sight::perceive;
 use anyhow::{Context as _, Result};
 use gtk::glib;
@@ -79,7 +80,7 @@ impl Browser {
     /// The widest a page can be in this window without being shown smaller than it is set.
     pub(crate) fn widest(&self) -> i32 {
         let zoom = self.current().map_or(1.0, |page| page.zoom());
-        (f64::from(self.shell.room().0) / zoom) as i32
+        (size::points(self.shell.room().0) / zoom) as i32
     }
 
     /// How much of its size a page has in percent, if the window has no room for all of it.

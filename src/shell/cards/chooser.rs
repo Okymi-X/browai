@@ -3,6 +3,7 @@
 use crate::browser::Browser;
 use crate::engine::web;
 use crate::format::devices::{Kind, Model};
+use crate::shell::size::{points, px};
 use crate::shell::widgets::fields::{choice, field, in_order, switch};
 use crate::shell::widgets::{clear, color, filling_label, row, set_class, short_label};
 use gtk::cairo::Context;
@@ -84,7 +85,7 @@ impl Chooser {
             browser: RefCell::default(),
             holds: Cell::default(),
         };
-        let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let card = gtk::Box::new(gtk::Orientation::Vertical, px(6));
         card.pack_start(&chooser.scroller, true, true, 0);
         card.pack_start(&chooser.foot, false, false, 0);
         // The card grows upwards, so only here the groups stay under the pointer.
@@ -153,11 +154,11 @@ impl Chooser {
 
         let (width, height) = browser.shell.window_size();
         // The last line is cut in half, which shows that there are more.
-        let lines = (f64::from(height) * LIST_PART) as i32 / LINE;
+        let lines = (f64::from(height) * LIST_PART) as i32 / px(LINE);
         self.scroller
-            .set_max_content_height(lines * LINE + LINE / 2);
+            .set_max_content_height(lines * px(LINE) + px(LINE) / 2);
         self.scroller
-            .set_size_request(WIDTH.min(width - MARGIN), -1);
+            .set_size_request(px(WIDTH).min(width - px(MARGIN)), -1);
         self.popover.set_relative_to(Some(at));
         self.popover.set_position(if in_sidebar {
             gtk::PositionType::Right
@@ -335,7 +336,7 @@ pub fn size((width, height): (i32, i32)) -> String {
 /// A device in outline, a foldable closed and open. All of a list have the same scale.
 fn outlines(model: &'static Model) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::new();
-    area.set_size_request(OUTLINES.0, OUTLINES.1);
+    area.set_size_request(px(OUTLINES.0), px(OUTLINES.1));
     area.connect_draw(move |area, context| {
         // A device without its picture still has its name.
         let _ = draw_outlines(area, context, model);
@@ -370,11 +371,12 @@ fn draw_outlines(
     let gaps = APART * (sizes.len() - 1) as f64;
     let all: f64 = sizes.iter().map(|(width, _)| width).sum::<f64>() + gaps;
     let ink = color(area, "ink");
+    context.scale(web::scale(), web::scale());
     context.set_source_rgba(ink.red(), ink.green(), ink.blue(), 0.75);
     context.set_line_width(1.5);
     let mut x = ((f64::from(OUTLINES.0) - all) / 2.0).round();
     for (width, height) in sizes {
-        let y = ((f64::from(area.allocated_height()) - height) / 2.0).round();
+        let y = ((points(area.allocated_height()) - height) / 2.0).round();
         rounded(context, (x, y), (width, height), 2.5);
         context.stroke()?;
         x += width + APART;

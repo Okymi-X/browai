@@ -1,6 +1,8 @@
 //! A frame around a part of the page that a fault is about, for the eyes of the person.
 
+use crate::engine::web::scale;
 use crate::engine::web::{self, WebView};
+use crate::shell::size::corner_on;
 use crate::shell::widgets::color;
 use crate::sight::vision::Rect;
 use gtk::cairo;
@@ -68,10 +70,10 @@ impl Spot {
     fn area(&self) -> Option<Rect> {
         let target = self.target.borrow();
         let (view, area) = target.as_ref()?;
-        let (left, top) = view.translate_coordinates(&self.widget, 0, 0)?;
+        let (left, top) = corner_on(&self.widget, view)?;
         Some(Rect {
-            x: area.x + f64::from(left),
-            y: area.y + f64::from(top),
+            x: area.x + left,
+            y: area.y + top,
             ..*area
         })
     }
@@ -97,6 +99,7 @@ fn paint(
         (x + CORNER, y + height - CORNER, quarter),
         (x + CORNER, y + CORNER, 2.0 * quarter),
     ];
+    context.scale(scale(), scale());
     context.new_path();
     for (x, y, from) in turns {
         context.arc(x, y, CORNER, from, from + quarter);

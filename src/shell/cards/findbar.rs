@@ -2,6 +2,7 @@
 
 use crate::browser::Browser;
 use crate::engine::web::{FindController, FindControllerExt, FindOptions, WebViewExt};
+use crate::shell::size::px;
 use crate::shell::widgets::{Icon, floating, hinted, icon_button, row};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
@@ -33,8 +34,8 @@ impl FindBar {
         let widget = floating(&line);
         widget.set_halign(gtk::Align::End);
         widget.set_valign(gtk::Align::Start);
-        widget.set_margin_top(12);
-        widget.set_margin_end(12);
+        widget.set_margin_top(px(12));
+        widget.set_margin_end(px(12));
         widget.show_all();
         widget.hide();
         widget.set_no_show_all(true);

@@ -10,6 +10,7 @@ use crate::format::Format;
 use crate::format::devices::Kind;
 use crate::settings::policy::is_this_computer;
 use crate::shell::cards::chooser;
+use crate::shell::size::px;
 use crate::shell::widgets::brand;
 use crate::shell::widgets::{
     Icon, call, clear, filling_label, host, icon, icon_button, no_help_after_click, point_together,
@@ -69,7 +70,7 @@ impl Sidebar {
         address.add(&place);
 
         let new_tab = gtk::Button::new();
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, px(10));
         let plus = icon(Icon::Plus);
         line.pack_start(&plus, false, false, 0);
         line.pack_start(&filling_label("New tab"), true, true, 0);
@@ -99,9 +100,9 @@ impl Sidebar {
             place,
             key: icon_button(Icon::Key, ENTER),
             star: icon_button(Icon::Star, "Bookmark this page"),
-            pins: gtk::Box::new(gtk::Orientation::Vertical, 6),
+            pins: gtk::Box::new(gtk::Orientation::Vertical, px(6)),
             space: SpaceName::new(),
-            tabs: gtk::Box::new(gtk::Orientation::Vertical, 2),
+            tabs: gtk::Box::new(gtk::Orientation::Vertical, px(2)),
             new_tab,
             device,
             device_name,
@@ -110,7 +111,7 @@ impl Sidebar {
             turn: icon_button(Icon::Turn, "Turn on its side"),
             fold: icon_button(Icon::Unfold, "Unfold"),
             settings: icon_button(Icon::Settings, "Settings (Ctrl+comma)"),
-            spaces: gtk::Box::new(gtk::Orientation::Horizontal, 2),
+            spaces: gtk::Box::new(gtk::Orientation::Horizontal, px(2)),
             drawn: RefCell::default(),
             loading: Cell::default(),
         };
@@ -119,9 +120,9 @@ impl Sidebar {
     }
 
     fn build(&self) {
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let column = gtk::Box::new(gtk::Orientation::Vertical, px(8));
         column.style_context().add_class("sidebar");
-        column.set_size_request(WIDTH, -1);
+        column.set_size_request(px(WIDTH), -1);
 
         let top = row(2, "tools");
         top.pack_start(&self.controls.widget, false, false, 0);
@@ -134,7 +135,7 @@ impl Sidebar {
         address.pack_end(&self.key, false, false, 0);
         self.key.set_no_show_all(true);
 
-        let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let list = gtk::Box::new(gtk::Orientation::Vertical, px(2));
         list.pack_start(&self.tabs, false, false, 0);
         self.new_tab.style_context().add_class("new-tab");
         list.pack_start(&self.new_tab, false, false, 0);
@@ -358,11 +359,11 @@ impl Sidebar {
     fn show_pins(&self, browser: &Browser, pinned: &[TabInfo], person: bool) {
         clear(&self.pins);
         for some in pinned.chunks(PINS_PER_ROW) {
-            let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, px(6));
             line.set_homogeneous(true);
             for tab in some {
                 let button = gtk::Button::new();
-                let marks = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+                let marks = gtk::Box::new(gtk::Orientation::Horizontal, px(6));
                 marks.set_halign(gtk::Align::Center);
                 marks.add(&tab_icon(tab, 18));
                 if tab.records {
@@ -427,7 +428,7 @@ fn tab_row(browser: &Browser, tab: &TabInfo, person: bool) -> gtk::Box {
     mark_state(&holder, tab);
     holder.set_sensitive(person);
     let title = title(tab);
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, px(10));
     line.pack_start(&tab_icon(tab, 16), false, false, 0);
     line.pack_start(&filling_label(title), true, true, 0);
     let select = gtk::Button::new();
@@ -453,7 +454,7 @@ fn tab_row(browser: &Browser, tab: &TabInfo, person: bool) -> gtk::Box {
         holder.pack_start(&stop, false, false, 0);
     }
     if tab.asks_unseen() {
-        holder.pack_start(&question_mark(), false, false, 6);
+        holder.pack_start(&question_mark(), false, false, px(6) as u32);
     }
     let close = format!("Close {title}");
     let close = act_on(browser, tab.id, Icon::Close, &close, Browser::remove_tab);

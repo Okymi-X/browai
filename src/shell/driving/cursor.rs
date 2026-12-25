@@ -5,7 +5,9 @@
 
 use super::figure::{Figure, Pose};
 use super::life::Life;
+use crate::engine::web::scale;
 use crate::engine::web::{self, WebView};
+use crate::shell::size::{corner_on, points, px};
 use crate::shell::widgets::color;
 use crate::sight::vision::Rect;
 use gtk::cairo::{Context, Error, LineJoin};
@@ -240,8 +242,8 @@ impl Cursor {
     }
 
     fn over(&self, view: &WebView, (x, y): (f64, f64)) -> Option<(f64, f64)> {
-        let (left, top) = view.translate_coordinates(&self.widget, 0, 0)?;
-        Some((f64::from(left) + x, f64::from(top) + y))
+        let (left, top) = corner_on(&self.widget, view)?;
+        Some((left + x, top + y))
     }
 
     fn change(&self, change: impl FnOnce(&mut State)) {
@@ -279,6 +281,7 @@ impl Cursor {
     }
 
     fn redraw_around(&self, (x, y): (f64, f64), (width, height): (f64, f64)) {
+        let [x, y, width, height] = [x, y, width, height].map(|points| points * scale());
         let (left, top) = (x.floor() as i32, y.floor() as i32);
         let (width, height) = (width.ceil() as i32 + 1, height.ceil() as i32 + 1);
         let area = Rectangle::new(left, top, width, height);
@@ -287,6 +290,7 @@ impl Cursor {
 
     fn draw(&self, cr: &Context) -> Result<(), Error> {
         let state = self.state.borrow();
+        cr.scale(scale(), scale());
         cr.set_line_join(LineJoin::Round);
         if let Some(area) = state.target {
             let edge = 3.0 + self.distance_to_target(&state);
@@ -353,14 +357,15 @@ impl Cursor {
         let layout = self.widget.create_pango_layout(Some(text));
         layout.set_ellipsize(EllipsizeMode::End);
         layout.set_single_paragraph_mode(true);
-        if layout.pixel_size().0 > TAG_WIDTH {
-            layout.set_width(TAG_WIDTH * gtk::pango::SCALE);
+        // The letters have the size that the style gives them, which is larger already.
+        if layout.pixel_size().0 > px(TAG_WIDTH) {
+            layout.set_width(px(TAG_WIDTH) * gtk::pango::SCALE);
         }
         let (width, height) = layout.pixel_size();
-        let size = (f64::from(width) + 16.0, f64::from(height) + 8.0);
+        let size = (points(width) + 16.0, points(height) + 8.0);
         let room = (
-            f64::from(self.widget.allocated_width()),
-            f64::from(self.widget.allocated_height()),
+            points(self.widget.allocated_width()),
+            points(self.widget.allocated_height()),
         );
         // At the right and lower edge the tag hangs on the other side.
         let beside = |tip: f64, gap: f64, size: f64, room: f64| {
@@ -378,14 +383,11 @@ impl Cursor {
         cr.stroke_preserve()?;
         self.use_color(cr, "ai", 1.0);
         cr.fill()?;
-        gtk::render_layout(
-            &self.widget.style_context(),
-            cr,
-            left + 8.0,
-            top + 4.0,
-            &layout,
-        );
-        Ok(())
+        cr.save()?;
+        cr.translate(left + 8.0, top + 4.0);
+        cr.scale(1.0 / scale(), 1.0 / scale());
+        gtk::render_layout(&self.widget.style_context(), cr, 0.0, 0.0, &layout);
+        cr.restore()
     }
 
     /// Violet between two white lines can be seen on every page.

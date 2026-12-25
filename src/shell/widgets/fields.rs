@@ -1,5 +1,6 @@
 //! The pieces a panel of settings is made of. Each shows its own state and tells changes.
 
+use crate::shell::size::px;
 use crate::shell::widgets::{Icon, call, clear, icon_button, row, short_label};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
@@ -23,9 +24,9 @@ pub fn group() -> gtk::Box {
 
 /// A row: what is set, why one would, and the control.
 pub fn field(name: &str, hint: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let words = gtk::Box::new(gtk::Orientation::Vertical, px(2));
     words.set_valign(gtk::Align::Center);
-    words.set_size_request(WORDS, -1);
+    words.set_size_request(px(WORDS), -1);
     let label = wrapping(name);
     words.add(&label);
     if !hint.is_empty() {
@@ -45,7 +46,7 @@ pub fn field(name: &str, hint: &str, control: &impl IsA<gtk::Widget>) -> gtk::Bo
 
 /// A row whose control is too wide to stand beside its name.
 pub fn below(name: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let field = gtk::Box::new(gtk::Orientation::Vertical, SPACE_BELOW);
+    let field = gtk::Box::new(gtk::Orientation::Vertical, px(SPACE_BELOW));
     field.style_context().add_class("field");
     field.style_context().add_class("below");
     field.add(&wrapping(name));
@@ -71,8 +72,8 @@ fn wrapping(text: &str) -> gtk::Label {
 fn line_up(controls: &[impl IsA<gtk::Widget>], class: &str, space: i32) -> gtk::Grid {
     let line = gtk::Grid::new();
     line.style_context().add_class(class);
-    line.set_column_spacing(space as u32);
-    line.set_row_spacing(space as u32);
+    line.set_column_spacing(px(space) as u32);
+    line.set_row_spacing(px(space) as u32);
     for (place, control) in controls.iter().enumerate() {
         line.attach(control, place as i32, 0, 1, 1);
     }
@@ -131,11 +132,11 @@ pub fn fit(holder: &gtk::Box, room: i32) {
 /// Puts a control below its name when there is no room beside it.
 fn stack(field: &gtk::Box, control: &gtk::Widget, fits: impl Fn() -> bool) {
     field.set_orientation(gtk::Orientation::Horizontal);
-    field.set_spacing(SPACE);
+    field.set_spacing(px(SPACE));
     control.set_halign(gtk::Align::Fill);
     if !fits() {
         field.set_orientation(gtk::Orientation::Vertical);
-        field.set_spacing(SPACE_BELOW);
+        field.set_spacing(px(SPACE_BELOW));
         control.set_halign(gtk::Align::Start);
     }
 }
