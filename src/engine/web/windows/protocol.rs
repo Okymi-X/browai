@@ -236,5 +236,5 @@ impl Protocol {
 /// What the engine says about a command that failed.
 fn told(answer: &str) -> Option<String> {
     let answer: Value = serde_json::from_str(answer).ok()?;
-    Some(answer["message"].as_str()?.to_owned())
+    Some(answer["error"]["message"].as_str()?.to_owned())
 }

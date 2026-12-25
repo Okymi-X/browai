@@ -2,6 +2,7 @@
 
 use super::calls::{Hooks, tried};
 use super::download::Download;
+use super::protocol::Protocol;
 use anyhow::{Context as _, Result};
 use futures_channel::oneshot;
 use gtk::gio::Cancellable;
@@ -35,8 +36,8 @@ struct Shared {
     start: Cell<Option<(PathBuf, String)>>,
     engine: OnceCell<ICoreWebView2Environment>,
     for_engine: Waiting<ICoreWebView2Environment>,
-    /// Known from the first page on.
-    profile: OnceCell<ICoreWebView2Profile>,
+    /// Every page brings the same one, which it takes away again when it is closed.
+    profiles: RefCell<Vec<(Protocol, ICoreWebView2Profile)>>,
     for_profile: Waiting<ICoreWebView2Profile>,
     private: Option<Private>,
     downloads: Hooks<dyn Fn(&WebContext, &Download)>,
@@ -89,7 +90,7 @@ impl WebContext {
             start: Cell::new(Some((folder.to_owned(), arguments))),
             engine: OnceCell::new(),
             for_engine: RefCell::default(),
-            profile: OnceCell::new(),
+            profiles: RefCell::default(),
             for_profile: RefCell::default(),
             private,
             downloads: Hooks::default(),
@@ -149,19 +150,25 @@ impl WebContext {
         self.0.engine.get()
     }
 
+    /// Does something with what all pages share. Without a page it waits for the next one.
     pub(super) fn with_profile(&self, run: impl FnOnce(&ICoreWebView2Profile) + 'static) {
-        match self.0.profile.get() {
-            Some(profile) => run(profile),
+        let mut profiles = self.0.profiles.borrow_mut();
+        profiles.retain(|(page, _)| !page.is_closed());
+        let profile = profiles.last().map(|(_, profile)| profile.clone());
+        drop(profiles);
+        match profile {
+            Some(profile) => run(&profile),
             None => self.0.for_profile.borrow_mut().push(Box::new(run)),
         }
     }
 
-    /// The first page brings the profile, which all of them share.
-    pub(super) fn meet_profile(&self, profile: ICoreWebView2Profile) {
-        let profile = self.0.profile.get_or_init(|| profile);
+    pub(super) fn meet_profile(&self, page: &Protocol, profile: ICoreWebView2Profile) {
         for run in self.0.for_profile.take() {
-            run(profile);
+            run(&profile);
         }
+        let mut profiles = self.0.profiles.borrow_mut();
+        profiles.retain(|(page, _)| !page.is_closed());
+        profiles.push((page.clone(), profile));
     }
 
     pub(super) fn announce(&self, download: &Download) {

@@ -144,7 +144,7 @@ fn set_up(view: &WebView, context: &WebContext, controller: ICoreWebView2Control
         .cast::<ICoreWebView2_13>()
         .and_then(|view| com!(view.Profile()))
     {
-        context.meet_profile(profile);
+        context.meet_profile(&core.protocol, profile);
     }
     view.meet(core);
     Ok(())
@@ -201,6 +201,10 @@ fn connect_way(view: &WebView, core: &Core) -> Result<()> {
         };
         if !value(|is_new| com!(change.IsNewDocument(is_new))).as_bool() {
             show_place(&view, &engine);
+            if view.imp().loading.going.get().is_none() {
+                // The address that was asked for turned out to be in the same document.
+                view.set_loading(false);
+            }
         }
         Ok(())
     }));
@@ -513,7 +517,9 @@ fn open(view: &WebView, window: ICoreWebView2NewWindowRequestedEventArgs) -> Res
             tried(com!(waits.Complete()), "refuse a window");
             return;
         };
-        made.set_uri(NOWHERE);
+        let goal = text(|goal| com!(window.Uri(goal)));
+        made.set_loading(!goal.is_empty() && goal != NOWHERE);
+        made.set_uri(if goal.is_empty() { NOWHERE } else { &goal });
         made.with_core(move |_, core| {
             let given = com!(window.SetNewWindow(&core.view));
             tried(given.and_then(|()| com!(waits.Complete())), "open a window");

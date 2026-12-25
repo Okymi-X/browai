@@ -890,6 +890,8 @@ async fn sessions_report_and_debug(fixture: &Fixture) {
         let file = saved.trim_start_matches("saved ");
         let size = std::fs::metadata(file).unwrap().len();
         assert!(size > 1000, "{format} has {size} bytes");
+        // Only the desktop of Linux hears of what is printed.
+        #[cfg(target_os = "linux")]
         if format == "pdf" {
             stays_off_the_recent_files(file).await;
         }
@@ -912,6 +914,7 @@ async fn sessions_report_and_debug(fixture: &Fixture) {
 }
 
 /// The desktop lists every printed file as recent, except those of a private window.
+#[cfg(target_os = "linux")]
 async fn stays_off_the_recent_files(file: &str) {
     let address = glib::filename_to_uri(file, None).unwrap();
     let recent = gtk::RecentManager::default().unwrap();

@@ -91,7 +91,12 @@ pub struct WebResource(Rc<Resource>);
 
 struct Resource {
     id: String,
-    session: Session,
+    address: String,
+    frame: String,
+    /// What a frame shows, not what is in it.
+    is_document: bool,
+    /// The process that has it. A frame of another site starts in that of the page.
+    session: RefCell<Session>,
     protocol: Protocol,
     response: RefCell<Option<URIResponse>>,
     failed: Hooks<dyn Fn(&WebResource, &glib::Error)>,
@@ -111,13 +116,31 @@ impl WebResource {
         self.0.finished.add(Rc::new(hook));
     }
 
+    fn finish(&self) {
+        self.0.finished.all().iter().for_each(|told| told(self));
+    }
+
     pub async fn data_future(&self) -> Result<Vec<u8>, glib::Error> {
-        let what = json!({"requestId": self.0.id});
-        let protocol = &self.0.protocol;
-        let answer = protocol.ask_in(&self.0.session, "Network.getResponseBody", &what);
+        let (session, protocol) = (self.0.session.borrow().clone(), &self.0.protocol);
         let failed = |why: &str| glib::Error::new(NetworkError::Failed, why);
-        let answer = answer.await.map_err(|error| failed(&error))?;
-        let body = answer["body"].as_str().unwrap_or_default();
+        let what = json!({"requestId": self.0.id});
+        let mut answer = protocol
+            .ask_in(&session, "Network.getResponseBody", &what)
+            .await;
+        // What a page or frame is made of is still in it, in whatever process that is now.
+        let what = json!({"frameId": self.0.frame, "url": self.0.address});
+        for session in protocol.sessions() {
+            if answer.is_err() {
+                let method = "Page.getResourceContent";
+                answer = protocol.ask_in(&session, method, &what).await;
+            }
+        }
+        let Ok(answer) = answer else {
+            // The engine did not keep it, for which the one on Linux has this sign.
+            return Ok(vec![0]);
+        };
+        let body = answer.get("body").or_else(|| answer.get("content"));
+        let body = body.and_then(Value::as_str).unwrap_or_default();
         if answer["base64Encoded"] == true {
             BASE64
                 .decode(body)
@@ -128,7 +151,8 @@ impl WebResource {
     }
 }
 
-type Open = Rc<RefCell<HashMap<(Session, String), WebResource>>>;
+/// What is being loaded, by the number the engine gives it.
+type Open = Rc<RefCell<HashMap<String, WebResource>>>;
 
 /// Watches everything the page and its frames load.
 pub fn watch(view: &WebView, protocol: &Protocol) -> windows::core::Result<()> {
@@ -140,38 +164,45 @@ pub fn watch(view: &WebView, protocol: &Protocol) -> windows::core::Result<()> {
         }
     })?;
     let resources = open.clone();
-    protocol.on("Network.responseReceived", move |session, event| {
-        if let Some(resource) = resources.borrow().get(&key(session, event)) {
+    protocol.on("Network.responseReceived", move |_, event| {
+        if let Some(resource) = resources.borrow().get(number(event)) {
             let response = Rc::new(event["response"].clone());
             resource.0.response.replace(Some(URIResponse(response)));
         }
     })?;
     let resources = open.clone();
     protocol.on("Network.loadingFinished", move |session, event| {
-        let resource = resources.borrow_mut().remove(&key(session, event));
+        let resource = resources.borrow_mut().remove(number(event));
         if let Some(resource) = resource {
-            resource
-                .0
-                .finished
-                .all()
-                .iter()
-                .for_each(|told| told(&resource));
+            resource.0.session.replace(session.clone());
+            resource.finish();
         }
     })?;
-    protocol.on("Network.loadingFailed", move |session, event| {
-        let resource = open.borrow_mut().remove(&key(session, event));
+    let resources = open.clone();
+    protocol.on("Network.loadingFailed", move |_, event| {
+        let resource = resources.borrow_mut().remove(number(event));
         if let Some(resource) = resource {
             let error = failure(event);
             for told in resource.0.failed.all() {
                 told(&resource, &error);
             }
-            resource
-                .0
-                .finished
-                .all()
-                .iter()
-                .for_each(|told| told(&resource));
+            resource.finish();
         }
+    })?;
+    // A frame may be through before the engine tells anything about its process.
+    let resources = open.clone();
+    protocol.on("Page.frameStoppedLoading", move |session, event| {
+        finish_all(&resources, |resource| {
+            let is_it = resource.is_document && event["frameId"] == resource.frame;
+            if is_it {
+                resource.session.replace(session.clone());
+            }
+            is_it
+        });
+    })?;
+    protocol.on("Target.detachedFromTarget", move |_, event| {
+        let gone = event["sessionId"].as_str();
+        finish_all(&open, |resource| Some(&**resource.session.borrow()) == gone);
     })?;
     protocol.everywhere(|protocol, session| {
         // The engine keeps bodies for a while, so that the AI can read them.
@@ -181,23 +212,34 @@ pub fn watch(view: &WebView, protocol: &Protocol) -> windows::core::Result<()> {
     Ok(())
 }
 
-fn key(session: &Session, event: &Value) -> (Session, String) {
-    let id = event["requestId"].as_str().unwrap_or_default();
-    (session.clone(), id.to_owned())
+fn finish_all(open: &Open, is_over: impl Fn(&Resource) -> bool) {
+    let over: Vec<_> = open
+        .borrow_mut()
+        .extract_if(|_, one| is_over(&one.0))
+        .collect();
+    // Whoever hears of it may load something else.
+    over.iter().for_each(|(_, resource)| resource.finish());
+}
+
+fn number(event: &Value) -> &str {
+    event["requestId"].as_str().unwrap_or_default()
 }
 
 fn sent(view: &WebView, protocol: &Protocol, open: &Open, session: &Session, event: &Value) {
     let request = &event["request"];
     let address = request["url"].as_str().unwrap_or_default();
-    let key = key(session, event);
+    let number = number(event);
     // A redirect goes on under the same number, and what is written into the page itself
     // is not loaded from anywhere.
-    if address.starts_with("data:") || open.borrow().contains_key(&key) {
+    if address.starts_with("data:") || open.borrow().contains_key(number) {
         return;
     }
     let resource = WebResource(Rc::new(Resource {
-        id: key.1.clone(),
-        session: session.clone(),
+        id: number.to_owned(),
+        address: address.to_owned(),
+        frame: event["frameId"].as_str().unwrap_or_default().to_owned(),
+        is_document: event["type"] == "Document",
+        session: RefCell::new(session.clone()),
         protocol: protocol.clone(),
         response: RefCell::default(),
         failed: Hooks::default(),
@@ -210,7 +252,8 @@ fn sent(view: &WebView, protocol: &Protocol, open: &Open, session: &Session, eve
     if is_page {
         view.imp().main.replace(Some(resource.clone()));
     }
-    open.borrow_mut().insert(key, resource.clone());
+    open.borrow_mut()
+        .insert(number.to_owned(), resource.clone());
     let request = URIRequest {
         method: request["method"].as_str().unwrap_or("GET").into(),
         address: address.into(),

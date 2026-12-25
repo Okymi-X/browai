@@ -29,6 +29,8 @@ struct Inside {
     /// The name the engine gives itself.
     own_agent: RefCell<String>,
     calls: Cell<bool>,
+    /// Pages run no scripts of their own.
+    is_still: Cell<bool>,
     /// The scripts that take calls away.
     no_calls: Rc<RefCell<Vec<(Session, String)>>>,
 }
@@ -39,6 +41,11 @@ pub fn new_settings() -> Settings {
 }
 
 impl Inside {
+    fn quieten(&self, protocol: &Protocol, session: &Session) {
+        let what = json!({"value": self.is_still.get()});
+        drop(protocol.send(session, "Emulation.setScriptExecutionDisabled", &what));
+    }
+
     /// Tells sites languages that were chosen after the engine had started. They are only to
     /// be had together with the name.
     fn speak(&self, protocol: &Protocol, session: &Session, languages: &str) {
@@ -89,6 +96,7 @@ impl Settings {
         core.protocol.everywhere(move |protocol, session| {
             if let Some(inside) = inside.upgrade() {
                 inside.speak(protocol, session, &languages.later_languages());
+                inside.quieten(protocol, session);
             }
         });
         let inside = Rc::downgrade(&self.0);
@@ -142,11 +150,16 @@ impl Settings {
         });
     }
 
+    /// The switch of the engine itself only counts from some page on, which may be the next
+    /// one or the one after it.
     pub fn set_enable_javascript_markup(&self, runs: bool) {
-        self.with_core(move |_, _, core| {
-            let set = com!(core.view.Settings())
-                .and_then(|settings| com!(settings.SetIsScriptEnabled(runs)));
-            tried(set, "change whether scripts run");
+        if self.0.is_still.replace(!runs) == !runs {
+            return;
+        }
+        self.with_core(|settings, _, core| {
+            for session in core.protocol.sessions() {
+                settings.0.quieten(&core.protocol, &session);
+            }
         });
     }
 
