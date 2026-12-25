@@ -9,7 +9,6 @@ const browaiSignIn = ({ walk, isShown, announce, notify }) => {
 
 // Which field is for what.
 const browaiSignInFields = ({ walk, isShown }) => {
-  const NAMES = new Set(["text", "email", "tel", ""]);
   const isUsable = (field) => isShown(field) && !field.disabled && !field.readOnly;
   const inputs = () => [...walk(document)].filter((element) => element.tagName === "INPUT");
   const passwords = () => inputs().filter((field) => field.type === "password" && isUsable(field));
@@ -21,6 +20,13 @@ const browaiSignInFields = ({ walk, isShown }) => {
     const twice = all.length > 1 && all.at(-1).value === all.at(-2).value ? all.at(-1) : null;
     return fresh || twice || all[0];
   }
+
+  const names = browaiSignInNames({ inputs, isUsable, hints });
+  return { inputs, passwords, passwordIn, isUsable, ...names };
+};
+
+const browaiSignInNames = ({ inputs, isUsable, hints }) => {
+  const NAMES = new Set(["text", "email", "tel", ""]);
 
   // The field for the name: the one that says so, or the last one before the password.
   // Sites that ask in two steps keep the name in a field nobody sees.
@@ -37,7 +43,8 @@ const browaiSignInFields = ({ walk, isShown }) => {
   const nameAlone = () => inputs().find((field) => /username|email/.test(hints(field)) && isUsable(field))
     || inputs().find((field) => field.type === "email" && isUsable(field));
 
-  return { inputs, passwords, passwordIn, nameFor, nameAlone, isUsable };
+  return { nameFor, nameAlone };
+};
 };
 
 // Notices when the person sends a sign-in they have typed.
