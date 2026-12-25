@@ -79,13 +79,16 @@ impl Palette {
                 palette.go(&browser, Some(row.index()));
             }
         });
-        let palette = Rc::downgrade(self);
+        let (palette, owner) = (Rc::downgrade(self), browser.clone());
         self.entry.connect_key_press_event(move |_, event| {
-            let Some(palette) = palette.upgrade() else {
+            let Some((palette, browser)) = palette.upgrade().zip(owner.upgrade()) else {
                 return Propagation::Proceed;
             };
             match event.keyval().name().as_deref() {
-                Some("Escape") => palette.close(),
+                Some("Escape") => {
+                    palette.close();
+                    browser.shell.focus_page(&browser);
+                }
                 Some("Down") => palette.step(1),
                 Some("Up") => palette.step(-1),
                 _ => return Propagation::Proceed,

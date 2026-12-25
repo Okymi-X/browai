@@ -2,6 +2,7 @@
 //! only while someone uses it.
 
 use super::Shell;
+use super::question::Question;
 use crate::browser::Browser;
 
 use gtk::prelude::*;
@@ -39,13 +40,38 @@ pub fn outline_for_keys(window: &gtk::Window) -> gtk::Gesture {
 }
 
 impl Shell {
+    /// The open question of this page, if it is on screen.
+    fn question_over(&self, view: &WebView) -> Option<&Question> {
+        let mut frames = self.frames.iter();
+        let frame = frames.find(|frame| view.is_ancestor(&frame.page))?;
+        Some(&*frame.question).filter(|question| question.is_open())
+    }
+
+    /// Gives the keyboard to the page in front, or to what that page asks the person.
+    pub(crate) fn focus_page(&self, browser: &Browser) {
+        let Some(page) = browser.current() else {
+            return;
+        };
+        let question = self.question_over(&page.view);
+        match question.filter(|_| browser.person_in_control()) {
+            Some(question) => question.focus(),
+            None => page.view.grab_focus(),
+        }
+    }
+
     /// Takes the keyboard to the next part of the window, or to the one before.
     pub(crate) fn step_part(&self, browser: &Browser, is_back: bool) {
         let Some(page) = browser.current() else {
             return;
         };
         let sidebar: &gtk::Widget = self.sidebar.widget.upcast_ref();
-        let mut parts: Vec<&gtk::Widget> = vec![page.view.upcast_ref(), sidebar];
+        let question = self.question_over(&page.view);
+        let mut parts: Vec<&gtk::Widget> = Vec::new();
+        if !page.is_frozen() {
+            parts.push(page.view.upcast_ref());
+        }
+        parts.extend(question.map(|question| question.widget.upcast_ref::<gtk::Widget>()));
+        parts.push(sidebar);
         let bars: [&gtk::Widget; 3] = [
             self.rail.widget.upcast_ref(),
             self.inspectors.widget.upcast_ref(),
@@ -68,6 +94,8 @@ impl Shell {
         self.drawer.slide_back();
         if next.is::<WebView>() {
             next.grab_focus();
+        } else if let Some(question) = question.filter(|question| question.widget == *next) {
+            question.focus();
         } else {
             next.child_focus(gtk::DirectionType::TabForward);
         }

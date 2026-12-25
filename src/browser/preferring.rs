@@ -2,7 +2,7 @@
 //! the whole browser, and it is put to use at the next start.
 
 use super::Browser;
-use crate::options::{PageOptions, Scope};
+use crate::options::{PageOptions, Permission, Scope};
 use crate::policy;
 use gtk::glib;
 use gtk::prelude::*;
@@ -48,6 +48,19 @@ impl Browser {
         self.dress_all();
     }
 
+    /// Refuses this for a site from now on. It can be taken back in the settings.
+    pub(crate) fn refuse_for_site(&self, address: &str, kinds: &[Permission]) {
+        let mut refuse = self.options.at(address).refuse.unwrap_or_default();
+        refuse.retain(|known| !kinds.contains(known));
+        refuse.extend(kinds);
+        let change = PageOptions {
+            refuse: Some(refuse),
+            ..PageOptions::default()
+        };
+        self.tell(self.options.choose(Scope::Site, address, change));
+        self.dress_all();
+    }
+
     pub(crate) fn forget_site(&self) {
         let address = self.site().unwrap_or_default();
         self.tell(self.options.reset(Scope::Site, &address));
@@ -87,8 +100,8 @@ impl Browser {
     /// Takes the sidebar away that lies over the page. Returns false if there is none.
     pub(crate) fn slide_sidebar_back(&self) -> bool {
         let was_out = self.shell.drawer.slide_back();
-        if was_out && let Some(page) = self.current() {
-            page.view.grab_focus();
+        if was_out {
+            self.shell.focus_page(self);
         }
         was_out
     }

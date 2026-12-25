@@ -5,6 +5,7 @@ mod support;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use support::Scratch;
 
 struct Client {
     child: Child,
@@ -20,13 +21,10 @@ struct Answer {
 }
 
 impl Client {
-    fn start(arguments: &[&str]) -> Self {
+    fn start(scratch: &Scratch, arguments: &[&str]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_browai"))
             .args(["--hidden"])
-            .env(
-                "XDG_DATA_HOME",
-                std::env::temp_dir().join(format!("browai-data-{}", std::process::id())),
-            )
+            .env("XDG_DATA_HOME", scratch.join("data"))
             .args(arguments)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -120,7 +118,8 @@ fn number(text: &str, element: &str) -> u64 {
 #[test]
 fn an_ai_browses_over_stdio() {
     let site = format!("http://127.0.0.1:{}", support::serve());
-    let mut client = Client::start(&["--profile", "single"]);
+    let scratch = Scratch::new("stdio");
+    let mut client = Client::start(&scratch, &["--profile", "single"]);
     let tools = client.request("tools/list", json!({}));
     assert_eq!(tools["tools"].as_array().unwrap().len(), 23);
 
@@ -163,7 +162,8 @@ fn an_ai_browses_over_stdio() {
 
 #[test]
 fn mistakes_are_explained_and_local_files_stay_closed() {
-    let mut client = Client::start(&["--private"]);
+    let scratch = Scratch::new("mistakes");
+    let mut client = Client::start(&scratch, &["--private"]);
     for (tool, arguments, problem) in [
         (
             "navigate",
@@ -192,8 +192,9 @@ fn mistakes_are_explained_and_local_files_stay_closed() {
 #[test]
 fn a_profile_serves_one_browser_at_a_time() {
     let arguments = ["--profile", "shared"];
-    let mut first = Client::start(&arguments);
-    let mut second = Client::start(&arguments);
+    let scratch = Scratch::new("shared");
+    let mut first = Client::start(&scratch, &arguments);
+    let mut second = Client::start(&scratch, &arguments);
     assert!(
         second
             .call("tabs", json!({"do": "new", "show": "brief"}))

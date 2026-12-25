@@ -4,6 +4,7 @@ mod configuring;
 mod developing;
 mod preferring;
 mod tabbing;
+mod trusting;
 
 use crate::activity::Activity;
 use crate::blocking::Blocker;
@@ -29,7 +30,8 @@ use std::cell::{Cell, RefCell};
 use std::fs::File;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
-use webkit2gtk::{WebContext, WebContextExt, WebViewExt};
+use trusting::Doubts;
+use webkit2gtk::{WebContext, WebViewExt};
 
 const PROFILE_IN_USE: &str = "another Browai window uses the profile, so this one is private: it has no saved sign-ins and forgets everything when it closes";
 const HINT: Duration = Duration::from_secs(8);
@@ -78,6 +80,8 @@ pub struct Browser {
     closed: Cell<bool>,
     /// Held while this browser uses the profile.
     _profile: Option<File>,
+    /// Certificates that were refused.
+    doubts: Doubts,
     /// Things to tell the AI that no page is responsible for.
     notices: RefCell<Vec<String>>,
     this: Weak<Self>,
@@ -94,6 +98,9 @@ impl Browser {
             .flatten();
         if profile.is_none() && config.profile_dir.take().is_some() {
             notices.push(PROFILE_IN_USE.to_owned());
+        }
+        if config.profile_dir.is_none() {
+            engine::forget_recent_files();
         }
         let context = engine::web_context(&config)?;
         let browser = Rc::new_cyclic(|this| Self {
@@ -130,6 +137,7 @@ impl Browser {
             ai: Cell::default(),
             driven_since: Cell::default(),
             closed: Cell::default(),
+            doubts: Doubts::default(),
             _profile: profile,
             notices: RefCell::new(notices),
             this: this.clone(),
@@ -153,9 +161,14 @@ impl Browser {
             // What the person did is not told.
             for page in self.tabs.borrow().iter().filter_map(Tab::page) {
                 page.timeline.restart();
+                page.take_notes();
             }
         }
         for page in self.tabs.borrow().iter().filter_map(Tab::page) {
+            if to_person && matches!(page.prompt().as_deref(), Some(Prompt::Options(_))) {
+                // The person opens the list again with a click and has the usual one then.
+                self.tell(self.answer(&page, &Answer::default()));
+            }
             // Nobody inherits a button that is held down. A page that is gone needs no release.
             let _ = hand::let_go(&page, ModifierType::empty());
         }
@@ -301,19 +314,21 @@ impl Browser {
         self.this.clone()
     }
 
-    pub(crate) fn answer_for_person(&self, accept: bool) {
-        let Some(page) = self.current() else { return };
-        let answer = Answer {
-            accept,
-            ..Answer::default()
-        };
-        match self.answer(&page, &answer) {
-            Ok(()) => self.refresh(),
-            Err(error) => self.set_status(&error.to_string()),
+    /// The person's answer to a question they have seen. By now the page may ask another.
+    pub(crate) fn answer_for_person(&self, page: &Page, asked: &Rc<Prompt>, answer: &Answer) {
+        if page.prompt().is_some_and(|now| Rc::ptr_eq(&now, asked)) {
+            self.person_acts();
+            self.tell(self.answer(page, answer));
+            page.view.grab_focus();
+            self.refresh();
         }
     }
 
     pub fn navigate(&self, page: &Page, to: &str) -> Result<()> {
+        if page.is_frozen() {
+            // Who leaves a page does not answer its dialog first.
+            self.answer(page, &Answer::default())?;
+        }
         match to.trim() {
             "back" if page.view.can_go_back() => page.view.go_back(),
             "forward" if page.view.can_go_forward() => page.view.go_forward(),
@@ -332,7 +347,10 @@ impl Browser {
             .prompt()
             .ok_or_else(|| anyhow!("nothing is waiting for an answer"))?;
         prompt.resolve(answer)?;
-        page.clear_prompt();
+        page.next_prompt();
+        if prompt.is_about_leaving() && !answer.accept {
+            page.stay();
+        }
         if let (
             Prompt::Certificate {
                 address,
@@ -343,9 +361,7 @@ impl Browser {
             true,
         ) = (&*prompt, answer.accept)
         {
-            self.context
-                .allow_tls_certificate_for_host(certificate, host);
-            page.visit(address);
+            self.trust(page, address, host, certificate);
         }
         Ok(())
     }

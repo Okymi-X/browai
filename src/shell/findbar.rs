@@ -88,8 +88,8 @@ impl FindBar {
         if let Some(finder) = finder(browser) {
             finder.search_finish();
         }
-        if let Some(page) = browser.upgrade().and_then(|browser| browser.current()) {
-            page.view.grab_focus();
+        if let Some(browser) = browser.upgrade() {
+            browser.shell.focus_page(&browser);
         }
     }
 }

@@ -12,8 +12,10 @@ mod focus;
 mod frame;
 mod grip;
 pub mod inspector;
+mod naming;
 mod offstage;
 mod palette;
+mod question;
 pub mod rail;
 mod request;
 mod settings;
@@ -36,6 +38,7 @@ use gtk::prelude::*;
 use inspector::Inspectors;
 use offstage::Offstage;
 use palette::Palette;
+use question::Question;
 use rail::Rail;
 use settings::Settings;
 use sidebar::Sidebar;
@@ -43,7 +46,7 @@ use spot::Spot;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
 use webkit2gtk::{PrintOperation, PrintOperationExt, WebView, WebViewExt};
-use widgets::{color, row, set_class, short_label};
+use widgets::{color, row, set_class};
 
 const STYLE: &str = include_str!("shell.css");
 /// The colours of the logo and what follows from them; docs/DESIGN.md has the rules.
@@ -105,6 +108,7 @@ struct Frame {
     ring: gtk::Box,
     page: gtk::Overlay,
     welcome: Welcome,
+    question: Rc<Question>,
 }
 
 impl Shell {
@@ -374,6 +378,9 @@ impl Shell {
                     }
                     shell.inspectors.fit();
                     shell.fit();
+                    for frame in &shell.frames {
+                        frame.question.fit();
+                    }
                 }
             });
         });
@@ -458,6 +465,9 @@ impl Shell {
                 browser.refresh();
             }
         });
+        for frame in &self.frames {
+            frame.question.connect(&owner);
+        }
         self.palette.connect(&owner);
         self.settings.connect(&owner);
         self.developer.connect(&owner);
@@ -480,6 +490,11 @@ impl Shell {
         ];
         for ((frame, is_active), view) in self.frames.iter().zip([!is_aside, is_aside]).zip(shown) {
             set_class(&frame.ring, "driven", is_driven && is_active);
+            let page = view.as_ref().and_then(|view| browser.page_in(view));
+            let takes_keyboard = is_active && self.has_keyboard(frame);
+            frame
+                .question
+                .update(browser, page.as_ref(), takes_keyboard);
             frame.welcome.update(view.is_some_and(is_empty), is_driven);
         }
         self.cursor.widget.set_visible(is_driven);
@@ -492,6 +507,12 @@ impl Shell {
             self.palette.close();
             self.settings.close();
         }
+    }
+
+    /// Whether the keyboard is on this page, or nowhere.
+    fn has_keyboard(&self, frame: &Frame) -> bool {
+        let focused = self.window.focused_widget();
+        focused.is_none_or(|widget| widget.is_ancestor(&frame.page))
     }
 
     fn update_tools(&self, browser: &Browser) {
@@ -552,33 +573,6 @@ impl Shell {
             PrintOperation::new(&page.view).run_dialog(Some(&self.window));
         }
     }
-
-    /// Asks the person for a line of text.
-    pub(crate) fn ask_text(&self, question: &str, value: &str) -> Option<String> {
-        let dialog = gtk::Dialog::with_buttons(
-            Some("Browai"),
-            Some(&self.window),
-            gtk::DialogFlags::MODAL,
-            &[
-                ("Cancel", gtk::ResponseType::Cancel),
-                ("OK", gtk::ResponseType::Ok),
-            ],
-        );
-        dialog.set_default_response(gtk::ResponseType::Ok);
-        let entry = gtk::Entry::new();
-        entry.set_text(value);
-        entry.set_activates_default(true);
-        let content = dialog.content_area();
-        content.set_border_width(12);
-        content.set_spacing(8);
-        content.add(&short_label(question));
-        content.add(&entry);
-        content.show_all();
-        let accepted = dialog.run() == gtk::ResponseType::Ok;
-        let text = entry.text().to_string();
-        dialog.close();
-        accepted.then_some(text)
-    }
 }
 
 /// Puts a page into a frame with round corners. The engine always draws rectangles, so
@@ -593,6 +587,8 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
     let welcome = Welcome::new();
     frame.add_overlay(&welcome.widget);
     frame.set_overlay_pass_through(&welcome.widget, true);
+    let question = Question::new();
+    frame.add_overlay(&question.widget);
     for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
         let corner = gtk::DrawingArea::new();
         let align = |end| {
@@ -621,6 +617,7 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
         ring,
         page: frame,
         welcome,
+        question,
     }
 }
 

@@ -3,8 +3,11 @@
 use crate::config::Config;
 use crate::raw;
 use anyhow::{Context as _, Result};
+use gtk::glib;
+use gtk::prelude::*;
 use std::fs::{File, TryLockError};
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 use webkit2gtk::{
     CacheModel, CookieManagerExt, CookiePersistentStorage, MemoryPressureSettings,
     NetworkProxyMode, NetworkProxySettings, WebContext, WebContextExt, WebsiteDataManager,
@@ -15,6 +18,8 @@ use webkit2gtk::{
 const DRIVERS: &str = "__EGL_VENDOR_LIBRARY_FILENAMES";
 const MESA: &str = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
 const NVIDIA: &str = "0x10de";
+
+const PRIVATE_NAME: &str = "Browai, private";
 
 /// Has to run first, before GTK starts.
 pub fn prepare(hidden: bool) {
@@ -103,6 +108,31 @@ pub fn web_context(config: &Config) -> Result<WebContext> {
     }
     context.set_sandbox_enabled(sandbox_tools_exist());
     Ok(context)
+}
+
+/// GTK puts every page that is printed to a file on the desktop's list of recent files. What
+/// a private window has done does not belong there. Its own name tells its entries from those
+/// of other windows.
+pub fn forget_recent_files() {
+    if glib::application_name().as_deref() == Some(PRIVATE_NAME) {
+        return;
+    }
+    glib::set_application_name(PRIVATE_NAME);
+    let start = SystemTime::now().duration_since(UNIX_EPOCH);
+    let start = start.map_or(0, |time| time.as_secs() as i64);
+    let Some(files) = gtk::RecentManager::default() else {
+        return;
+    };
+    files.connect_changed(move |files| {
+        for file in files.items() {
+            let entry = file.application_info(PRIVATE_NAME);
+            let is_ours = entry.is_some_and(|(_, _, time)| time >= start);
+            if let Some(address) = file.uri().filter(|_| is_ours) {
+                // The only possible failure is that it is gone already.
+                let _ = files.remove_item(&address);
+            }
+        }
+    });
 }
 
 fn private_folder(folder: &Path) -> Result<()> {

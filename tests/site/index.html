@@ -16,6 +16,7 @@
 <section style="left:420px;top:300px">
 <button onclick="log('confirm '+confirm('Delete it?'))">Ask</button>
 <button onclick="log('prompt '+prompt('Your age?','30'))">Ask age</button>
+<button onclick="window.addEventListener('beforeunload', e => e.preventDefault())">Guard</button>
 <label>File <input type=file id=file onchange="this.files[0].text().then(t=>log('file '+this.files[0].name+' '+t))"></label>
 <a href="/report.bin">Download report</a> <a href="mailto:a@b.test">Mail</a>
 <button onclick="navigator.geolocation.getCurrentPosition(()=>log('geo ok'),e=>log('geo '+e.code))">Where am I</button>

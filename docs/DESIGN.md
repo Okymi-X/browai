@@ -41,7 +41,7 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 - Person in control: every tool except `handoff` is refused, a running action stops, and requests are not recorded.
 - Window closed by the person: its tabs are gone and the next call says so once; the one after opens the window again.
 - Page crashed: loaded again once and reported, because typed text is lost. If it crashes again within a minute it is left alone until someone reloads it.
-- Question left open when the person takes over: shown in the bar with OK and Cancel.
+- Question left open when the person takes over: its card stays over the page and gets its buttons. Given back unanswered, it is the AI's again.
 - Human check: one in front of the whole page gets 12 seconds to pass by itself. If it stays, the reply says HUMAN CHECK, its controls carry no numbers, and `handoff` with `check` gives the window to the person until it is passed. The clearance is an ordinary cookie, so a profile remembers it and a private session does not.
 - Human check with standing permission: the window comes to the person at once, with a notification, and the action continues when the check is passed. If nobody touches the browser in about half a minute, the AI gets control back and goes on elsewhere; the same page is not brought a second time.
 - Stale ref: refused with the advice to look again; never guessed.
@@ -60,7 +60,7 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 | The person tried the page | AI is driving | "Take over first to use the page yourself", for 2.6 s |
 | The person drives | You are driving | that the AI waits |
 | The AI asks for something | The AI needs you | nothing; the request stands below as a message, and the bar has a violet outline |
-| A question was left open | The page is still asking | the question, with OK and Cancel |
+
 
 - A request of the AI is a message to read, not a status line. It starts where the title does and uses the width under it, in lines of at most 68 characters with a height of 1.3. The first sentence says what to do (15 px, ink); the explanation or the steps follow (14 px, quiet). It is never cut: a reason of more than 500 characters goes back to the AI to be said shorter. Line breaks stay, and the text can be selected, for a code or an address.
 - Motion in the bar means that the browser is carrying out a step, nothing else. With the desktop's animations off the ring stands still.
@@ -72,7 +72,9 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 - Every part of the window without a use for the mouse moves it, a double click there enlarges it, and the edges resize it. Where the desktop arranges windows itself, the frame has square corners and leaves edges to it.
 - Hide minimizes the window. Hyprland has no such thing; there the window goes to the scratchpad, and the AI can go on working in it.
 - Sidebar (244 px), top to bottom: the dots, compact mode, back, forward, reload; address and bookmark star; pinned tabs as an icon grid that is the same in every space; the space's name with its menu; its tabs; New tab; spaces, once there are two; desktop, tablet and phone format, and turning the device on its side; settings.
-- Right click on a tab: pin, show next to this page, move to another space, close. Middle click closes.
+- Right click or the menu key on a tab: pin, show next to this page, move to another space, close. Middle click closes.
+- The name of a space is typed where it stands: Enter keeps it, Escape drops it. The sidebar stays out while a menu or this field is open.
+- A tab in the background whose page waits for an answer has a question mark. A tab that uses the camera, the microphone or the screen has a record button that ends this use.
 - The address palette opens addresses, searches, and offers open tabs, bookmarks and visited pages. Only the person sees that history.
 - Compact mode hides the sidebar. It slides over the page in 150 ms while the pointer is at the left edge, where a thin handle (3 x 44 px) shows that something is there. A window narrower than 680 px does this by itself. Ctrl+Alt+C then slides it out with the keyboard in it, and Escape sends it back.
 - Everything in the window fits from 420 x 360 px on. Settings go into fewer columns, a control goes below its name, and the bars leave out words before buttons.
@@ -100,6 +102,16 @@ The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a shee
 - What cannot be undone asks in its own button ("Forget history", then "Really forget?"), without a second window.
 - The sheet closes with Escape, Ctrl+comma, its button or a click beside it. Other shortcuts wait while it is open. While the AI drives it is closed and cannot be opened.
 - The controls use ink, never violet: they are the person's. Between the possibilities of one choice the arrow keys move.
+
+### Questions of pages
+Dialogs, sign-in, untrusted certificates, permissions, files and lists: what a page asks lies over that page as a card of at most 420 px in its upper part, one at a time and in the order they came. A dialog goes first, because the page stands still until it is answered.
+- The first line is Browai's and names the site ("example.org wants to know your location"). What the page says stands below it as plain text and scrolls when it is longer than a third of the page.
+- Behind the card the page steps back, except for a permission: there it goes on.
+- The filled button is the usual answer. Where something is allowed or lost ("Allow", "Open anyway", "Leave"), the filled one is the careful answer, and the other works only after half a second, because a page chooses the moment of its question and could have the person's click land there. Escape is always the careful answer.
+- "Never on this site" is remembered with the settings of the site and can be taken back there. A site asks for a certificate again each time it was refused.
+- After a wrong password the name stays, and the keyboard is in the password.
+- A tab with entered text asks before it closes, also in the background. A page that asks without end can still be closed.
+- While the AI drives, the card has no buttons and says that the AI answers. What the person is asked and answers is not told to the AI.
 
 ### For people who build websites
 A bar of one line below the page, 40 px high: the size of the page, how long it took to load with how many requests, the problems, `Check page`, `Inspect`, and reload without stored files. It is there on pages of this computer, because that is where websites are made; the settings and Ctrl+Shift+D show it always or never.

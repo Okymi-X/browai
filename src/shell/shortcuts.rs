@@ -68,6 +68,8 @@ fn run(browser: &Browser, shell: &Shell, state: ModifierType, key: &str) -> bool
 /// Keys without any other key.
 fn alone(browser: &Browser, key: &str) -> bool {
     match key {
+        // A name being typed there is dropped first.
+        "escape" if browser.shell.sidebar.space.is_open() => return false,
         "escape" => return browser.slide_sidebar_back(),
         "f12" => browser.inspect(),
         _ => return false,

@@ -480,7 +480,6 @@ impl Session {
                 let flags = [
                     (tab.pinned, " (pinned)"),
                     (tab.beside, " (next to the current tab)"),
-                    (tab.asleep, " (asleep)"),
                     (tab.playing, " (playing sound)"),
                 ];
                 let marker = if tab.active { "*" } else { " " };
@@ -491,8 +490,11 @@ impl Session {
                     .collect();
                 let _ = writeln!(
                     list,
-                    "{marker} {}: \"{}\" {}{flags}",
-                    tab.id, tab.title, tab.address
+                    "{marker} {}: \"{}\" {}{flags}{}",
+                    tab.id,
+                    tab.title,
+                    tab.address,
+                    tab.states()
                 );
             }
         }

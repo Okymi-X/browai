@@ -4,7 +4,7 @@
 use super::brand;
 use super::request::Request;
 use super::widgets::{call, clear, color, no_help_after_click, row, set_class, short_label};
-use crate::activity::{Step, sentence};
+use crate::activity::Step;
 use crate::browser::Browser;
 use gtk::cairo::{self, LineCap};
 use gtk::glib::{self, ControlFlow, Propagation};
@@ -44,9 +44,7 @@ pub struct Rail {
     switch: gtk::Button,
     switch_text: gtk::Label,
     switch_key: gtk::Label,
-    /// Answer a question the AI left open when the person took over.
-    yes: gtk::Button,
-    no: gtk::Button,
+
     /// Counts the reminders, so that the timer of an old one leaves a new one alone.
     reminder: Cell<u64>,
     is_reminding: Cell<bool>,
@@ -78,8 +76,7 @@ impl Rail {
             switch: gtk::Button::new(),
             switch_text: gtk::Label::new(None),
             switch_key: gtk::Label::new(Some("Esc")),
-            yes: gtk::Button::with_label("OK"),
-            no: gtk::Button::with_label("Cancel"),
+
             reminder: Cell::default(),
             is_reminding: Cell::default(),
             is_counting: Cell::default(),
@@ -112,14 +109,7 @@ impl Rail {
         self.row.pack_start(&words, true, true, 0);
         self.row.pack_end(&self.switch, false, false, 0);
         self.row.pack_end(&self.steps.button, false, false, 0);
-        for answer in [&self.yes, &self.no] {
-            answer.style_context().add_class("answer");
-            answer.set_no_show_all(true);
-            self.row.pack_end(answer, false, false, 0);
-        }
-        for button in [&self.switch, &self.yes, &self.no] {
-            button.set_valign(gtk::Align::Center);
-        }
+        self.switch.set_valign(gtk::Align::Center);
         self.steps.button.set_valign(gtk::Align::Center);
         self.widget.style_context().add_class("rail");
         self.widget.pack_start(&self.row, false, false, 0);
@@ -128,14 +118,6 @@ impl Rail {
     }
 
     pub fn connect(&self, browser: &Weak<Browser>) {
-        for (button, accept) in [(&self.yes, true), (&self.no, false)] {
-            let owner = browser.clone();
-            button.connect_clicked(move |_| {
-                if let Some(browser) = owner.upgrade() {
-                    browser.answer_for_person(accept);
-                }
-            });
-        }
         let owner = browser.clone();
         self.switch.connect_clicked(move |_| {
             if let Some(browser) = owner.upgrade() {
@@ -157,12 +139,6 @@ impl Rail {
         self.who.set_text(words.who);
         self.say(&words);
         self.steps.update(browser);
-
-        let question = browser.current().and_then(|page| page.prompt());
-        let question = question.filter(|_| person);
-        let takes_yes = question.as_ref().is_some_and(|q| q.takes_plain_yes());
-        self.yes.set_visible(takes_yes);
-        self.no.set_visible(question.is_some());
 
         self.switch.set_visible(ai);
         self.switch_key.set_visible(!person);
@@ -202,13 +178,7 @@ impl Rail {
                 ..Words::default()
             };
         }
-        if let Some(prompt) = browser.current().and_then(|page| page.prompt()) {
-            return Words {
-                who: "The page is still asking",
-                what: sentence(&prompt.question()),
-                ..Words::default()
-            };
-        }
+
         let request = browser.request();
         if !request.is_empty() {
             return Words {

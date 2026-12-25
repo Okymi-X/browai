@@ -2,23 +2,28 @@
 
 use super::brand;
 use super::frame::Controls;
+use super::naming::{Goal, SpaceName};
 use super::widgets::{
-    call, clear, filling_label, host, icon_button, point_together, row, set_class, site_icon,
+    call, clear, filling_label, host, icon, icon_button, point_together, row, set_class, site_icon,
 };
 use crate::browser::Browser;
 use crate::format::{Device, Format};
 use crate::policy::is_this_computer;
 use crate::tabs::{Space, TabInfo};
+use gtk::gdk;
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
-use std::rc::Weak;
+use std::rc::{Rc, Weak};
 use webkit2gtk::{WebView, WebViewExt};
 
 pub const WIDTH: i32 = 244;
 const PINS_PER_ROW: usize = 4;
 const RIGHT_BUTTON: u32 = 3;
 const MIDDLE_BUTTON: u32 = 2;
+/// A page uses the camera, the microphone or the screen.
+const RECORDS: &str = "media-record-symbolic";
+const STOP: &str = "Stop using the camera, the microphone and the screen";
 
 pub struct Sidebar {
     pub widget: gtk::EventBox,
@@ -31,8 +36,7 @@ pub struct Sidebar {
     place: gtk::Label,
     star: gtk::Button,
     pins: gtk::Box,
-    space: gtk::Button,
-    space_name: gtk::Label,
+    pub space: Rc<SpaceName>,
     tabs: gtk::Box,
     new_tab: gtk::Button,
     devices: Vec<(Device, gtk::Button)>,
@@ -49,9 +53,7 @@ impl Sidebar {
         let place = filling_label("");
         let address = gtk::Button::new();
         address.add(&place);
-        let space_name = filling_label("");
-        let space = gtk::Button::new();
-        space.add(&space_name);
+
         let new_tab = gtk::Button::new();
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         let plus = gtk::Image::from_icon_name(Some("list-add-symbolic"), gtk::IconSize::Button);
@@ -75,8 +77,7 @@ impl Sidebar {
             place,
             star: icon_button("non-starred-symbolic", "Bookmark this page"),
             pins: gtk::Box::new(gtk::Orientation::Vertical, 6),
-            space,
-            space_name,
+            space: SpaceName::new(),
             tabs: gtk::Box::new(gtk::Orientation::Vertical, 2),
             new_tab,
             devices: devices.into_iter().map(device).collect(),
@@ -111,7 +112,6 @@ impl Sidebar {
         let scroller = gtk::ScrolledWindow::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
         scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         scroller.add(&list);
-        self.space.style_context().add_class("space");
 
         let bottom = row(2, "tools");
         for (_, button) in &self.devices {
@@ -129,7 +129,7 @@ impl Sidebar {
         ] {
             column.pack_start(part, false, false, 0);
         }
-        column.pack_start(&self.space, false, false, 0);
+        column.pack_start(&self.space.widget, false, false, 0);
         column.pack_start(&scroller, true, true, 0);
         column.pack_start(&self.spaces, false, false, 0);
         column.pack_start(&bottom, false, false, 0);
@@ -153,7 +153,7 @@ impl Sidebar {
         on(&self.back, |browser| browser.go("back"));
         on(&self.forward, |browser| browser.go("forward"));
         on(&self.reload, |browser| {
-            let loading = browser.current().is_some_and(|page| page.view.is_loading());
+            let loading = browser.current().is_some_and(|page| page.is_loading());
             browser.go(if loading { "stop" } else { "reload" });
         });
         on(&self.address, |browser| {
@@ -181,8 +181,9 @@ impl Sidebar {
                 }
             });
         }
+        self.space.connect(browser);
         let owner = browser.clone();
-        self.space.connect_clicked(move |button| {
+        self.space.button.connect_clicked(move |button| {
             if let Some(browser) = owner.upgrade() {
                 space_menu(&browser, button);
             }
@@ -199,10 +200,13 @@ impl Sidebar {
         self.forward
             .set_sensitive(can(|view| view.can_go_forward()));
         self.reload.set_sensitive(can(|_| true));
-        self.show_loading(page.as_ref().is_some_and(|page| page.view.is_loading()));
+        self.show_loading(page.as_ref().is_some_and(|page| page.is_loading()));
         self.show_address(browser, person);
         self.show_format(browser.format(), person);
-        self.space.set_sensitive(person);
+        self.space.button.set_sensitive(person);
+        if !person {
+            self.space.end(browser, false);
+        }
         self.new_tab.set_sensitive(person);
         self.settings.set_sensitive(person);
 
@@ -284,10 +288,19 @@ impl Sidebar {
             line.set_homogeneous(true);
             for tab in some {
                 let button = gtk::Button::new();
-                button.add(&tab_icon(tab, 18));
+                let marks = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+                marks.set_halign(gtk::Align::Center);
+                marks.add(&tab_icon(tab, 18));
+                if tab.records {
+                    marks.add(&icon(RECORDS));
+                }
+                if tab.asks_unseen() {
+                    marks.add(&question_mark());
+                }
+                button.add(&marks);
                 button.style_context().add_class("pin");
                 mark_state(&button, tab);
-                call(&button, title(tab));
+                call(&button, &format!("{}{}", title(tab), tab.states()));
                 button.set_sensitive(person);
                 connect_tab(&button, browser, tab);
                 line.pack_start(&button, true, true, 0);
@@ -300,8 +313,7 @@ impl Sidebar {
 
     fn show_spaces(&self, browser: &Browser, spaces: &[Space], current: u32, person: bool) {
         let name = spaces.iter().find(|space| space.id == current);
-        self.space_name
-            .set_text(name.map_or("", |space| &space.name));
+        self.space.show(name.map_or("", |space| &space.name));
         clear(&self.spaces);
         for space in spaces {
             let letter: String = space.name.chars().take(1).collect();
@@ -346,8 +358,7 @@ fn tab_row(browser: &Browser, tab: &TabInfo, person: bool) -> gtk::Box {
     line.pack_start(&filling_label(title), true, true, 0);
     let select = gtk::Button::new();
     select.add(&line);
-    let state = if tab.asleep { " (asleep)" } else { "" };
-    select.set_tooltip_text(Some(&format!("{title}{state}")));
+    select.set_tooltip_text(Some(&format!("{title}{}", tab.states())));
     connect_tab(&select, browser, tab);
     holder.pack_start(&select, true, true, 0);
     if tab.playing || tab.muted {
@@ -363,6 +374,13 @@ fn tab_row(browser: &Browser, tab: &TabInfo, person: bool) -> gtk::Box {
             0,
         );
     }
+    if tab.records {
+        let stop = act_on(browser, tab.id, RECORDS, STOP, Browser::stop_recording);
+        holder.pack_start(&stop, false, false, 0);
+    }
+    if tab.asks_unseen() {
+        holder.pack_start(&question_mark(), false, false, 6);
+    }
     let close = format!("Close {title}");
     let close = act_on(
         browser,
@@ -375,6 +393,14 @@ fn tab_row(browser: &Browser, tab: &TabInfo, person: bool) -> gtk::Box {
     holder.pack_end(&close, false, false, 0);
     point_together(&holder);
     holder
+}
+
+/// The page waits for the person, who looks at another one.
+fn question_mark() -> gtk::Label {
+    let mark = gtk::Label::new(Some("?"));
+    mark.style_context().add_class("mark");
+    mark.set_valign(gtk::Align::Center);
+    mark
 }
 
 fn act_on(
@@ -400,7 +426,7 @@ fn tab_icon(tab: &TabInfo, size: i32) -> gtk::Widget {
     site_icon(tab.icon.as_ref(), host(&tab.address), size)
 }
 
-/// Click shows the tab, middle click closes it, right click opens its menu.
+/// Click shows the tab, middle click closes it, right click or the menu key opens its menu.
 fn connect_tab(button: &gtk::Button, browser: &Browser, tab: &TabInfo) {
     let (owner, id) = (browser.weak(), tab.id);
     button.connect_clicked(move |_| {
@@ -408,11 +434,21 @@ fn connect_tab(button: &gtk::Button, browser: &Browser, tab: &TabInfo) {
             browser.show_tab(id);
         }
     });
-    let (owner, tab) = (browser.weak(), tab.clone());
+    let open_menu = {
+        let (owner, tab) = (browser.weak(), tab.clone());
+        move |button: &gtk::Button| {
+            if let Some(browser) = owner.upgrade() {
+                tab_menu(&browser, &tab, button);
+            }
+            true
+        }
+    };
+    button.connect_popup_menu(open_menu.clone());
+    let owner = browser.weak();
     button.connect_button_press_event(move |button, event| {
         match (owner.upgrade(), event.button()) {
-            (Some(browser), MIDDLE_BUTTON) => browser.remove_tab(tab.id),
-            (Some(browser), RIGHT_BUTTON) => tab_menu(&browser, &tab, button),
+            (Some(browser), MIDDLE_BUTTON) => browser.remove_tab(id),
+            (Some(_), RIGHT_BUTTON) => drop(open_menu(button)),
             _ => return Propagation::Proceed,
         }
         Propagation::Stop
@@ -429,12 +465,27 @@ fn add_item(menu: &gtk::Menu, browser: &Browser, name: &str, act: impl Fn(&Brows
     menu.append(&item);
 }
 
-fn show_menu(menu: &gtk::Menu, at: &impl IsA<gtk::Widget>) {
+/// Opens the menu at the pointer after a click with the right button, otherwise under the
+/// part it belongs to.
+fn show_menu(menu: &gtk::Menu, browser: &Browser, at: &impl IsA<gtk::Widget>) {
+    let owner = browser.weak();
+    menu.connect_hide(move |_| {
+        if let Some(browser) = owner.upgrade() {
+            browser.shell.drawer.release();
+        }
+    });
+    browser.shell.drawer.hold();
     menu.set_attach_widget(Some(at));
     // Nothing in these menus can be checked.
     menu.set_reserve_toggle_size(false);
     menu.show_all();
-    menu.popup_at_pointer(gtk::current_event().as_ref());
+    let event = gtk::current_event();
+    if event.as_ref().and_then(|event| event.button()) == Some(RIGHT_BUTTON) {
+        menu.popup_at_pointer(event.as_ref());
+    } else {
+        let (below, above) = (gdk::Gravity::SouthWest, gdk::Gravity::NorthWest);
+        menu.popup_at_widget(at, below, above, event.as_ref());
+    }
 }
 
 fn tab_menu(browser: &Browser, tab: &TabInfo, at: &gtk::Button) {
@@ -460,29 +511,29 @@ fn tab_menu(browser: &Browser, tab: &TabInfo, at: &gtk::Button) {
             });
         }
     }
+    if tab.records {
+        add_item(&menu, browser, STOP, move |b| b.stop_recording(id));
+    }
     add_item(&menu, browser, "Close", move |b| b.remove_tab(id));
-    show_menu(&menu, at);
+    show_menu(&menu, browser, at);
 }
 
 fn space_menu(browser: &Browser, at: &gtk::Button) {
     let (menu, current) = (gtk::Menu::new(), browser.current_space());
     add_item(&menu, browser, "New space...", |browser| {
-        if let Some(name) = browser.shell.ask_text("Name of the new space", "") {
-            browser.tell(browser.open_space(&name));
-        }
+        browser.shell.sidebar.space.ask(browser, Goal::New);
     });
     add_item(&menu, browser, "Rename...", move |browser| {
-        let spaces = browser.spaces();
-        let name = spaces.iter().find(|space| space.id == current);
-        let old = name.map_or("", |space| &space.name);
-        if let Some(name) = browser.shell.ask_text("Name of this space", old) {
-            browser.tell(browser.rename_space(current, &name));
-        }
+        browser
+            .shell
+            .sidebar
+            .space
+            .ask(browser, Goal::Rename(current));
     });
     if browser.spaces().len() > 1 {
         add_item(&menu, browser, "Remove, and keep its tabs", move |b| {
             b.tell(b.remove_space(current));
         });
     }
-    show_menu(&menu, at);
+    show_menu(&menu, browser, at);
 }
