@@ -17,12 +17,13 @@ use network::Network;
 use prompt::Prompt;
 use pulse::Pulse;
 
+use crate::devtools::camera::Camera;
 use crate::engine::web::{
-    self, AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, Filter, LoadEvent,
-    NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType,
-    PermissionRequest, PermissionRequestExt, PolicyDecision, PolicyDecisionExt, PolicyDecisionType,
-    ResponsePolicyDecision, ResponsePolicyDecisionExt, SettingsExt, SnapshotOptions,
-    SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
+    self, AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, Filter, FirstScript,
+    LoadEvent, NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt,
+    NavigationType, PermissionRequest, PermissionRequestExt, PolicyDecision, PolicyDecisionExt,
+    PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, SettingsExt,
+    SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
     UserContentManagerExt, UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt, WebView,
     WebViewExt, WebsitePolicies, Wish,
 };
@@ -72,6 +73,7 @@ pub struct Page {
     pub seen: Cell<Option<View>>,
     crashed: Cell<Option<Instant>>,
     options: RefCell<PageOptions>,
+    simulated: RefCell<Option<Simulated>>,
     /// The AI may operate human checks on pages of this computer.
     pub owns_checks: bool,
     /// Calls go from computer to computer and would show the address that a proxy hides.
@@ -97,6 +99,13 @@ pub struct Page {
     sized: Cell<((i32, i32), Instant)>,
     /// Why the last address did not open, and the note that says so.
     failure: RefCell<Option<(String, String)>>,
+}
+
+/// A camera that is none, and the site it is for.
+struct Simulated {
+    camera: Rc<Camera>,
+    origin: String,
+    script: FirstScript,
 }
 
 /// What a new page is created from.
@@ -141,6 +150,7 @@ impl Page {
             seen: Cell::default(),
             crashed: Cell::default(),
             options: RefCell::default(),
+            simulated: RefCell::default(),
             owns_checks: config.own_checks,
             is_proxied: config.proxy.is_some(),
             prompts: RefCell::default(),
@@ -235,6 +245,29 @@ impl Page {
         }
         self.options.replace(options);
         true
+    }
+
+    /// Gives the site at this origin another camera than the real one, or that one again.
+    pub fn simulate(&self, camera: Option<(Rc<Camera>, String)>) {
+        let mut simulated = self.simulated.borrow_mut();
+        let is_same = match (&*simulated, &camera) {
+            (Some(old), Some((camera, origin))) => {
+                Rc::ptr_eq(&old.camera, camera) && old.origin == *origin
+            }
+            (None, None) => true,
+            _ => false,
+        };
+        if is_same {
+            return;
+        }
+        if let Some(old) = simulated.take() {
+            old.script.take(&self.view);
+        }
+        *simulated = camera.map(|(camera, origin)| Simulated {
+            script: FirstScript::give(&self.view, &camera.script(&origin)),
+            camera,
+            origin,
+        });
     }
 
     /// Tells sites what kind of browser this is; empty is the normal way.

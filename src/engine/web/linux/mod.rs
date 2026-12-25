@@ -4,6 +4,7 @@ mod asking;
 mod channel;
 mod doing;
 mod filter;
+mod first;
 mod start;
 mod touch;
 
@@ -14,6 +15,7 @@ pub use doing::{
     on_shortcut, on_silence, print_to, redraw, run_script, save_page,
 };
 pub use filter::{Filter, set_filter};
+pub use first::FirstScript;
 pub use gtk::gio::TlsCertificate;
 pub use start::{can_call, new_settings, prepare, web_context};
 pub use touch::{be_touched, point_by_finger};

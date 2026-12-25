@@ -3,6 +3,7 @@
 use super::Browser;
 use crate::ai::actions::{Pace, Settings};
 use crate::browser::tabs::Tab;
+use crate::devtools::camera::Camera;
 use crate::engine::web::{
     self, WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
 };
@@ -10,6 +11,7 @@ use crate::format::devices::{Device, Kind};
 use crate::format::{Format, PageSize};
 use crate::page::Page;
 use crate::settings::options::{PageOptions, Scope, ZOOM};
+use crate::settings::policy;
 use anyhow::{Context as _, Result, bail};
 use gtk::glib;
 use gtk::prelude::*;
@@ -25,7 +27,7 @@ impl Browser {
         change.page.check()?;
         if change.page.is_for_the_person() {
             bail!(
-                "only the person can allow calls and sign-ins, in the settings of the site; hand off"
+                "only the person can allow calls, sign-ins and a simulated camera, in the settings of the site; hand off"
             );
         }
         let exact = change.size.as_deref().filter(|size| *size != "auto");
@@ -44,6 +46,9 @@ impl Browser {
         {
             // Now, so that mistakes are told and the next page is already covered.
             self.blocker.prepare(hosts).await?;
+        }
+        if let Some(file) = &change.camera {
+            self.set_camera(file)?;
         }
         let address = self.current().map(|page| page.address());
         let address = address.unwrap_or_default();
@@ -74,6 +79,40 @@ impl Browser {
         Ok(())
     }
 
+    fn set_camera(&self, file: &str) -> Result<()> {
+        let camera = if file.is_empty() {
+            None
+        } else {
+            let file = policy::upload(file, &self.config.upload_roots)?;
+            Some(Rc::new(Camera::open(&file)?))
+        };
+        self.camera.replace(camera);
+        Ok(())
+    }
+
+    /// Whether a site gets the simulated camera when there is one.
+    fn may_simulate(&self, address: &str) -> bool {
+        policy::is_this_computer(address) || self.options.at(address).simulated_camera == Some(true)
+    }
+
+    /// Which camera pages get. Empty for the real one.
+    pub(crate) fn describe_camera(&self) -> String {
+        let Some(camera) = self.camera.borrow().clone() else {
+            return String::new();
+        };
+        let site = self.site().filter(|site| !self.may_simulate(site));
+        let missing = site.and_then(|site| policy::host(&site)).map(|host| {
+            format!(
+                " {host} does not get it: only the person can allow that, in the settings of the site."
+            )
+        });
+        format!(
+            "Simulated camera: {}, for pages of this computer and sites the person allows.{}",
+            camera.name,
+            missing.unwrap_or_default()
+        )
+    }
+
     fn change_view(&self, change: &Settings, exact: Option<(i32, i32)>) {
         if change.size.is_some() {
             self.width.set(None);
@@ -93,7 +132,7 @@ impl Browser {
             self.awake_tabs.set(count);
         }
         if let Some(languages) = &change.languages {
-            crate::settings::policy::languages(languages)?;
+            policy::languages(languages)?;
             self.options.set_languages(languages.clone());
             self.speak(languages);
         }
@@ -152,6 +191,10 @@ impl Browser {
         let agent = self.agent.borrow();
         if !agent.is_empty() {
             let _ = writeln!(text, "user_agent={agent}");
+        }
+        let camera = self.describe_camera();
+        if !camera.is_empty() {
+            let _ = writeln!(text, "{camera}");
         }
         text.push_str(&self.options.describe());
         text.push_str(if self.brings_checks() {
@@ -252,6 +295,9 @@ impl Browser {
         page.touch.set(is_touch);
         web::be_touched(&page.view, is_touch);
         page.identify(&self.agent.borrow());
+        let camera = self.camera.borrow().clone();
+        let camera = camera.filter(|_| self.may_simulate(address));
+        page.simulate(camera.zip(policy::safe_origin(address)));
         let options = self.options.at(address);
         let hosts = options.block.clone().unwrap_or_default();
         if !page.wear(options) {

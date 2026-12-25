@@ -89,6 +89,11 @@ pub struct PageOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
     pub ai_signs_in: Option<bool>,
+    /// Whether the AI may show the site a picture or a film as the camera. Pages of this
+    /// computer need no permission for that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub simulated_camera: Option<bool>,
 }
 
 impl PageOptions {
@@ -106,12 +111,20 @@ impl PageOptions {
             calls: self.calls.or(base.calls),
             keep_sign_ins: self.keep_sign_ins.or(base.keep_sign_ins),
             ai_signs_in: self.ai_signs_in.or(base.ai_signs_in),
+            simulated_camera: self.simulated_camera.or(base.simulated_camera),
         }
     }
 
     /// Whether it changes what only the person decides.
     pub fn is_for_the_person(&self) -> bool {
-        self.calls.is_some() || self.keep_sign_ins.is_some() || self.ai_signs_in.is_some()
+        [
+            self.calls,
+            self.keep_sign_ins,
+            self.ai_signs_in,
+            self.simulated_camera,
+        ]
+        .iter()
+        .any(Option::is_some)
     }
 
     pub fn check(&self) -> Result<()> {

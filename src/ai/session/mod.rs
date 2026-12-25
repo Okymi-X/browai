@@ -409,11 +409,15 @@ impl Session {
                 if settings == a::Settings::default() {
                     return Ok(Done::Told(self.browser.describe_settings().into()));
                 }
+                let has_camera = settings.camera.is_some();
                 self.browser.configure(settings).await?;
-                Ok(Done::Acted(
-                    "changed the settings; pages that are open follow after the next load".into(),
-                    Show::Brief,
-                ))
+                let changed =
+                    "changed the settings; pages that are open follow after the next load";
+                let mut told = changed.to_owned();
+                if has_camera {
+                    let _ = write!(told, ". {}", self.browser.describe_camera());
+                }
+                Ok(Done::Acted(told, Show::Brief))
             }
             _ => bail!("this action cannot run here"),
         }

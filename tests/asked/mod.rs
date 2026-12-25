@@ -12,6 +12,7 @@ pub async fn run(fixture: &Fixture) {
     a_name_is_waited_for_and_never_guessed(fixture).await;
     a_page_is_seen_from_top_to_bottom(fixture).await;
     a_page_is_seen_on_several_screens(fixture).await;
+    a_site_gets_another_camera(fixture).await;
 }
 
 const RED: [u8; 3] = [200, 0, 0];
@@ -209,4 +210,68 @@ async fn a_name_is_waited_for_and_never_guessed(fixture: &Fixture) {
     assert!(told.contains("\"No such thing\""), "{told}");
     assert!(started.elapsed() < Duration::from_secs(8), "{told}");
     println!("ok a_name_is_waited_for_and_never_guessed");
+}
+
+fn is_near(color: &Value, wanted: [u8; 3]) -> bool {
+    let mut parts = color.as_array().unwrap().iter().zip(wanted);
+    parts.all(|(a, b)| a.as_u64().unwrap().abs_diff(b.into()) < 24)
+}
+
+async fn a_site_gets_another_camera(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let folder = &fixture.browser.config.upload_roots[0];
+    let picture = Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, false, 8, 300, 400).unwrap();
+    picture.fill(0xc800_00ff);
+    picture.new_subpixbuf(150, 0, 150, 400).fill(0x0082_00ff);
+    let (face, film) = (folder.join("face.png"), folder.join("film.webm"));
+    picture.savev(&face, "png", &[]).unwrap();
+    std::fs::write(&film, include_bytes!("../site/film.webm")).unwrap();
+    let choose = |file: &str| brief(json!({"action": "settings", "camera": file}));
+    let take = |wishes: &str| {
+        let script = format!("return await start({wishes})");
+        act(&session, json!({"action": "evaluate", "script": script}))
+    };
+    let taken = |text: String| {
+        let line = text.lines().find(|line| line.starts_with('{'));
+        serde_json::from_str::<Value>(line.unwrap_or(&text)).unwrap()
+    };
+
+    let told = act(&session, choose(face.to_str().unwrap())).await.unwrap();
+    assert!(told.contains("Simulated camera: face.png"), "{told}");
+    fixture.open("/camera.html").await;
+    let first = taken(take("").await.unwrap());
+    assert_eq!(first["cameras"], json!(["Simulated camera (Browai)"]));
+    assert_eq!(first["label"], "Simulated camera (Browai)");
+    assert_eq!(first["size"], json!([300, 400]));
+    assert_eq!(
+        (&first["facing"], &first["sound"]),
+        (&json!("user"), &json!(0))
+    );
+    assert!(
+        is_near(&first["left"], RED) && is_near(&first["right"], GREEN),
+        "{first}"
+    );
+
+    // It is held upright, as the picture is, and brings silence along.
+    let wishes = "{width: {ideal: 640}, height: {ideal: 480}, facingMode: 'environment'}, true";
+    let second = taken(take(wishes).await.unwrap());
+    assert_eq!(second["size"], json!([480, 640]));
+    assert_eq!(second["facing"], "environment");
+    assert_eq!(second["sound"], 1);
+    assert!(fixture.browser.page().prompt().is_none(), "nobody is asked");
+
+    act(&session, choose(film.to_str().unwrap())).await.unwrap();
+    fixture.open("/camera.html").await;
+    let moving = taken(take("").await.unwrap());
+    assert_eq!(moving["size"], json!([320, 240]));
+    assert!(is_near(&moving["left"], BLUE), "{moving}");
+
+    let refused = act(&session, choose("/etc/hostname")).await.unwrap_err();
+    assert!(refused.to_string().contains("outside"), "{refused}");
+    act(&session, choose("")).await.unwrap();
+    fixture.open("/camera.html").await;
+    let script = "return String(navigator.mediaDevices.getUserMedia)";
+    let real = act(&session, json!({"action": "evaluate", "script": script}));
+    assert!(real.await.unwrap().contains("native code"));
+    println!("ok a_site_gets_another_camera");
 }

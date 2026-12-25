@@ -15,6 +15,7 @@ mod trusting;
 
 use crate::ai::activity::Activity;
 use crate::control::hand;
+use crate::devtools::camera::Camera;
 use crate::devtools::console::Console;
 use crate::engine;
 use crate::engine::blocking::Blocker;
@@ -100,6 +101,8 @@ pub struct Browser {
     wrong_pins: Cell<u32>,
     /// Passwords that were entered for the AI, which is not to see them.
     hidden: RefCell<Vec<String>>,
+    /// What pages get in the place of the camera.
+    camera: RefCell<Option<Rc<Camera>>>,
     /// Tells the person on the desktop that they are needed.
     notice: Notice,
     /// Things to tell the AI that no page is responsible for.
@@ -163,6 +166,7 @@ impl Browser {
             vault: Vault::open(config.profile_dir.as_deref()),
             wrong_pins: Cell::default(),
             hidden: RefCell::default(),
+            camera: RefCell::default(),
             notice: Notice::default(),
             _profile: profile,
             notices: RefCell::new(notices),

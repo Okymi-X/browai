@@ -141,9 +141,25 @@ fn read(action: &str, words: Vec<String>, known: &[Field]) -> Result<Map<String,
                 (field, &word[..])
             }
         };
-        arguments.insert(field.name.clone(), value_of(field, value));
+        let value = match &field.name[..] {
+            "files" | "camera" => from_here(value_of(field, value)),
+            _ => value_of(field, value),
+        };
+        arguments.insert(field.name.clone(), value);
     }
     Ok(arguments)
+}
+
+/// Files are meant from the folder of whoever types, and the window may be in another one.
+fn from_here(files: Value) -> Value {
+    match files {
+        Value::Array(files) => files.into_iter().map(from_here).collect(),
+        Value::String(file) if !file.is_empty() => match std::path::absolute(&file) {
+            Ok(whole) => whole.to_string_lossy().into(),
+            Err(_) => file.into(),
+        },
+        other => other,
+    }
 }
 
 fn value_of(field: &Field, text: &str) -> Value {
@@ -180,6 +196,17 @@ mod tests {
         let script = json!({"script": "x = 1"});
         assert_eq!(from("evaluate", &["x = 1"]), script);
         assert_eq!(from("look", &["{\"whole\": true}"]), json!({"whole": true}));
+    }
+
+    #[test]
+    fn files_are_meant_from_here() {
+        let here = std::env::current_dir().unwrap();
+        let whole = |name: &str| here.join(name).to_string_lossy().into_owned();
+        let settings = from("settings", &["camera=face.jpg"]);
+        assert_eq!(settings["camera"], whole("face.jpg"));
+        assert_eq!(from("settings", &["camera="])["camera"], "");
+        let answer = from("answer", &["accept=true", "files=a.txt,b.txt"]);
+        assert_eq!(answer["files"], json!([whole("a.txt"), whole("b.txt")]));
     }
 
     #[test]

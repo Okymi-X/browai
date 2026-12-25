@@ -396,6 +396,12 @@ pub struct Settings {
     pub tracking_protection: Option<bool>,
     /// How many tabs stay in memory; the others sleep. More is faster, less saves memory.
     pub awake_tabs: Option<usize>,
+    /// A picture or film (jpg, png, mp4, webm) from the allowed folders that pages get in the
+    /// place of the camera, to try what needs one. The real camera stays off, and sound that is
+    /// asked for with it is silence. Pages of this computer get it; other sites only if the
+    /// person allows it in the settings of the site. Load the page again after changing it.
+    /// Until the browser closes; empty for none.
+    pub camera: Option<String>,
     /// How fast your cursor moves in the window. In a hidden browser it is always fast.
     pub cursor: Option<Pace>,
     /// Forget cookies, storage and cache of all sites. This signs the person out everywhere.

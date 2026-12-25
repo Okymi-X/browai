@@ -1,6 +1,7 @@
 //! Developer tools: scripts, console, network, saving pages and memory use.
 
 pub mod audit;
+pub mod camera;
 pub mod console;
 pub mod resizing;
 

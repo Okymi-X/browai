@@ -5,6 +5,7 @@ use super::kept;
 use crate::browser::{Browser, links};
 use crate::engine;
 use crate::settings::options::{ADS, Autoplay, DeveloperBar, PageOptions, Permission, Scope};
+use crate::settings::policy;
 use crate::shell::widgets::fields::{
     below, careful, chips, choice, close_button, done_once, explanation, field, fill, fit, fold,
     group, in_order, stepper, switch,
@@ -284,6 +285,13 @@ impl Settings {
         if is_site && can_call(browser) {
             parts.push(self.calling(&options).upcast());
         }
+        // Pages of this computer are given one without asking, and others need encryption.
+        let site = browser
+            .site()
+            .filter(|site| !policy::is_this_computer(site));
+        if is_site && site.is_some_and(|site| policy::safe_origin(&site).is_some()) {
+            parts.push(self.simulating(&options).upcast());
+        }
         if is_site {
             let owner = Rc::downgrade(self);
             let back = careful(
@@ -357,6 +365,23 @@ impl Settings {
             "Voice and video calls",
             "The site then sees the network addresses of this computer.",
             &calls,
+        ));
+        group
+    }
+
+    fn simulating(self: &Rc<Self>, options: &PageOptions) -> gtk::Box {
+        let change = self.chooser(Scope::Site);
+        let simulated = switch(options.simulated_camera.unwrap_or_default(), move |is_on| {
+            change(PageOptions {
+                simulated_camera: Some(is_on),
+                ..PageOptions::default()
+            });
+        });
+        let group = group();
+        group.add(&field(
+            "Simulated camera",
+            "The AI may show this site a picture or a film as the camera.",
+            &simulated,
         ));
         group
     }
