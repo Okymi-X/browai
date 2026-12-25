@@ -211,3 +211,11 @@
 - Allow: risky src/control/input.rs - moved unchanged; each unsafe block states its safety argument
 - Allow: srp src/page/scripts/news.js - moved unchanged; the counted function is the wrapper of the module
 - Allow: srp src/page/scripts/audit.js - moved unchanged; the counted function is the wrapper of the module
+
+## T-026 The page check always includes the device in use
+- Status: planned
+- Type: fix
+- Branch: pending
+- Depends: T-025
+- Acceptance: with the Galaxy Z Fold7 unfolded (750 px) in a window with 826 px for the page, the check runs at 360, 750 and 826 px
+- Verification: pending
