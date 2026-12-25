@@ -239,9 +239,9 @@
 - Verification: page test (typing after the focus is taken away, and into fields as before), cargo test, clippy with -D warnings; live: a focused search field keeps the short reply
 
 ## T-029 Calls and newer media
-- Status: todo
+- Status: doing
 - Type: feat
-- Branch: pending
+- Branch: feat/T-029-calls-and-media
 - Depends: T-028
 - Acceptance: with an engine that has it, two pages connect with RTCPeerConnection and exchange pictures and data; with a proxy set, calls are off, because they would go around it; the camera, the microphone and the screen are allowed by the person only; AV1 video plays with its plugin; requestIdleCallback exists; older engines behave as before
 - Verification: pending
