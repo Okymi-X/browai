@@ -13,7 +13,8 @@ use browai::engine;
 use browai::format::Format;
 use browai::settings::config::{self, Command, Config, Places};
 use browai::shell::Shell;
-use browai::shell::developer::inspector;
+#[cfg(target_os = "linux")]
+use browai::shell::developer::looks;
 use futures_channel::mpsc;
 use futures_util::StreamExt;
 use gtk::glib;
@@ -48,7 +49,8 @@ fn main() -> ExitCode {
 
 fn run(config: Config) -> Result<()> {
     engine::prepare(config.hidden);
-    inspector::dress();
+    #[cfg(target_os = "linux")]
+    looks::dress();
     let serving = pipes::client_is_connected()?;
     if let (false, Some(profile)) = (serving || config.hidden, &config.profile_dir)
         && links::pass_on(profile, config.open.as_deref())

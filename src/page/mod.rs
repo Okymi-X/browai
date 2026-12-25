@@ -590,6 +590,11 @@ impl Page {
     /// While the AI drives, the person's mouse and keys do not reach the page.
     fn connect_guard(&self, browser: &Weak<Browser>) {
         let owner = browser.clone();
+        web::on_shortcut(&self.view, move |state, key| {
+            let browser = owner.upgrade();
+            browser.is_some_and(|browser| browser.shell.key_in_page(&browser, state, key))
+        });
+        let owner = browser.clone();
         self.view.connect_event(move |_, event| {
             use gtk::gdk::EventType::{
                 ButtonPress, ButtonRelease, KeyPress, KeyRelease, MotionNotify, Scroll, TouchBegin,

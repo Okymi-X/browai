@@ -9,7 +9,7 @@ mod widgets;
 mod window;
 
 use crate::browser::Browser;
-use crate::engine::web::{PrintOperation, PrintOperationExt, WebView, WebViewExt};
+use crate::engine::web::{self, PrintOperation, PrintOperationExt, WebView, WebViewExt};
 use crate::format::PageSize;
 use crate::page::Page;
 use cards::chooser::Chooser;
@@ -23,7 +23,7 @@ use developer::spot::Spot;
 use driving::cursor::Cursor;
 use driving::rail::Rail;
 use gtk::cairo;
-use gtk::gdk::{self, RGBA};
+use gtk::gdk::{self, ModifierType, RGBA};
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
 use sidebar::Sidebar;
@@ -222,6 +222,14 @@ impl Shell {
             layers.add_overlay(layer);
         }
         self.window.add(&layers);
+        for card in [
+            self.findbar.widget.upcast_ref::<gtk::Widget>(),
+            self.drawer.slide.upcast_ref(),
+            self.palette.widget.upcast_ref(),
+            self.settings.widget.upcast_ref(),
+        ] {
+            web::lie_over_pages(card);
+        }
         layers.show_all();
     }
 
@@ -584,6 +592,11 @@ impl Shell {
         self.window.size()
     }
 
+    /// The person pressed a key in a page. True when it was a shortcut.
+    pub(crate) fn key_in_page(&self, browser: &Browser, state: ModifierType, key: &str) -> bool {
+        shortcuts::in_page(browser, state, key)
+    }
+
     pub(crate) fn has_settings_open(&self) -> bool {
         self.settings.is_open()
     }
@@ -633,6 +646,8 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
     frame.set_overlay_pass_through(&welcome.widget, true);
     let question = Question::new();
     frame.add_overlay(&question.widget);
+    web::lie_over_pages(&welcome.widget);
+    web::lie_over_pages(&question.widget);
     for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
         let corner = gtk::DrawingArea::new();
         let align = |end| {
@@ -652,6 +667,7 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
         });
         frame.add_overlay(&corner);
         frame.set_overlay_pass_through(&corner, true);
+        web::lie_over_pages(&corner);
     }
     let (cell, ring) = (row(0, "cell"), row(0, "ring"));
     ring.pack_start(&frame, true, true, 0);

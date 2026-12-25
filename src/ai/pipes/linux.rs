@@ -1,7 +1,7 @@
 //! On Linux the engine prints what pages say, to the same outputs.
 
 use crate::devtools::console::Console;
-use crate::shell::developer::inspector;
+use crate::shell::developer::looks;
 use anyhow::Result;
 use futures_channel::mpsc;
 use rustix::fs::FileType;
@@ -60,7 +60,7 @@ impl Outputs {
             let line = String::from_utf8_lossy(&line).into_owned();
             let delivered = if Console::is_page_message(&line) {
                 console.unbounded_send(line).is_ok()
-            } else if line.contains(inspector::NOTICE) {
+            } else if line.contains(looks::NOTICE) {
                 true
             } else {
                 writeln!(errors, "{line}").is_ok()

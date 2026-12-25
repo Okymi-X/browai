@@ -3,6 +3,7 @@
 
 use crate::ai::activity::Step;
 use crate::browser::Browser;
+use crate::engine::web;
 use crate::shell::driving::request::Request;
 use crate::shell::widgets::brand;
 use crate::shell::widgets::{call, clear, color, no_help_after_click, row, set_class, short_label};
@@ -381,6 +382,7 @@ impl Steps {
         let popover = gtk::Popover::new(Some(&steps.button));
         popover.style_context().add_class("steps");
         popover.add(&room);
+        web::lie_over_pages(&popover);
         room.show_all();
         steps.button.set_popover(Some(&popover));
         steps

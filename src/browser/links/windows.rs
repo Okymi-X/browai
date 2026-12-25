@@ -69,6 +69,12 @@ fn write(folder: &Path, address: &str) -> std::io::Result<PathBuf> {
     Ok(link)
 }
 
+fn watch(folder: &Path) -> Result<gio::FileMonitor> {
+    fs::create_dir(folder)?;
+    let (how, nothing) = (gio::FileMonitorFlags::NONE, gio::Cancellable::NONE);
+    Ok(gio::File::for_path(folder).monitor_directory(how, nothing)?)
+}
+
 /// Takes links from now on. Not being able to is no reason not to start.
 pub fn receive(browser: &Rc<Browser>) {
     let Some(profile) = &browser.config.profile_dir else {
@@ -77,14 +83,10 @@ pub fn receive(browser: &Rc<Browser>) {
     let folder = profile.join(FOLDER);
     // Left over from a window that did not end well.
     let _ = fs::remove_dir_all(&folder);
-    let watched = fs::create_dir(&folder).map_err(Into::into).and_then(|()| {
-        let nothing = gio::Cancellable::NONE;
-        gio::File::for_path(&folder).monitor_directory(gio::FileMonitorFlags::NONE, nothing)
-    });
-    let monitor = match watched {
+    let monitor = match watch(&folder) {
         Ok(monitor) => monitor,
         Err(error) => {
-            eprintln!("browai: links of other programs open in a new window: {error}");
+            eprintln!("browai: links of other programs open in a new window: {error:#}");
             return;
         }
     };

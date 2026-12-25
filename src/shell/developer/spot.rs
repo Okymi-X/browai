@@ -1,6 +1,6 @@
 //! A frame around a part of the page that a fault is about, for the eyes of the person.
 
-use crate::engine::web::WebView;
+use crate::engine::web::{self, WebView};
 use crate::shell::widgets::color;
 use crate::sight::vision::Rect;
 use gtk::cairo;
@@ -44,6 +44,7 @@ impl Spot {
                 window.set_pass_through(true);
             }
         });
+        web::float_over_pages(&spot.widget);
         spot.widget.hide();
         spot.widget.set_no_show_all(true);
         spot
@@ -52,7 +53,7 @@ impl Spot {
     pub fn show(self: &Rc<Self>, view: &WebView, area: Rect) {
         self.target.replace(Some((view.clone(), area)));
         self.widget.show();
-        self.widget.queue_draw();
+        web::redraw(&self.widget, None);
         let turn = self.turn.get() + 1;
         self.turn.set(turn);
         let owner = Rc::downgrade(self);

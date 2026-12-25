@@ -18,7 +18,7 @@ use crate::control::hand;
 use crate::devtools::console::Console;
 use crate::engine;
 use crate::engine::blocking::Blocker;
-use crate::engine::web::{WebContext, WebViewExt};
+use crate::engine::web::{self, WebContext, WebViewExt};
 use crate::format::Format;
 use crate::keys::vault::Vault;
 use crate::page::Page;
@@ -188,6 +188,7 @@ impl Browser {
             }
         }
         for page in self.tabs.borrow().iter().filter_map(Tab::page) {
+            web::let_person_in(&page.view, to_person);
             if to_person && matches!(page.prompt().as_deref(), Some(Prompt::Options(_))) {
                 // The person opens the list again with a click and has the usual one then.
                 self.tell(self.answer(&page, &Answer::default()));

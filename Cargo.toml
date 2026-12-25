@@ -36,6 +36,7 @@ webkit2gtk = { version = "3.1", features = ["v2_40"] }
 webkit2gtk-sys = { version = "3.1", features = ["v2_42"] }
 
 [target.'cfg(windows)'.dependencies]
+cairo-rs = { version = "0.22", features = ["png"] }
 glib = { version = "0.22", features = ["v2_66"] }
 psl = "2"
 webview2-com = "0.39"

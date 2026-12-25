@@ -9,7 +9,8 @@ mod start;
 pub use asking::{sign_in, wish};
 pub use channel::{Reply, open_channel};
 pub use doing::{
-    is_public_suffix, let_person_in, lie_over_pages, on_focus, print_to, run_script, save_page,
+    float_over_pages, is_public_suffix, let_person_in, lie_over_pages, on_focus, on_shortcut,
+    print_to, redraw, run_script, save_page,
 };
 pub use filter::{Filter, set_filter};
 pub use gtk::gio::TlsCertificate;

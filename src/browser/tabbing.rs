@@ -3,7 +3,7 @@
 use super::{Browser, FIRST_SPACE, no_tab};
 use crate::browser::library::{SavedTab, SavedTabs};
 use crate::browser::tabs::{Body, Closed, Sleeper, Space, Tab, TabInfo};
-use crate::engine::web::{BackForwardListExt, MediaCaptureState, WebView, WebViewExt};
+use crate::engine::web::{self, BackForwardListExt, MediaCaptureState, WebView, WebViewExt};
 use crate::page::{Origin, Page};
 use anyhow::{Result, anyhow, bail};
 use gtk::glib;
@@ -53,6 +53,7 @@ impl Browser {
     fn build_page(&self, origin: &Origin<'_>) -> Rc<Page> {
         let page = Page::new(origin, self.shell.cursor.clone(), &self.this, &self.config);
         self.dress(&page, "");
+        web::let_person_in(&page.view, self.person_in_control());
         page.view.show();
         self.shell.add(&page.view);
         page

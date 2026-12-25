@@ -3,7 +3,7 @@
 //! has its own session.
 
 use futures_channel::oneshot;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -18,20 +18,90 @@ use windows::core::{Interface, PWSTR};
 /// Names a frame process. The page itself has an empty one.
 pub type Session = Rc<str>;
 
-type Listener = Rc<dyn Fn(&Session, &Value)>;
+type Preparation = Rc<dyn Fn(&Protocol, &Session)>;
 
 #[derive(Clone)]
 pub struct Protocol {
     view: ICoreWebView2_11,
-    listeners: Rc<RefCell<Vec<Listener>>>,
+    /// The page and every frame process, as they come and go.
+    sessions: Rc<RefCell<Vec<Session>>>,
+    preparations: Rc<RefCell<Vec<Preparation>>>,
 }
 
 impl Protocol {
     pub fn new(view: &ICoreWebView2) -> windows::core::Result<Self> {
-        Ok(Self {
+        let protocol = Self {
             view: view.cast()?,
-            listeners: Rc::default(),
-        })
+            sessions: Rc::new(RefCell::new(vec!["".into()])),
+            preparations: Rc::default(),
+        };
+        let line = Rc::downgrade(&protocol.sessions);
+        let (view, preparations) = (protocol.view.clone(), protocol.preparations.clone());
+        protocol.on("Target.attachedToTarget", move |_, event| {
+            let Some((session, sessions)) = event["sessionId"].as_str().zip(line.upgrade()) else {
+                return;
+            };
+            let session: Session = session.into();
+            sessions.borrow_mut().push(session.clone());
+            let protocol = Self {
+                view: view.clone(),
+                sessions,
+                preparations: preparations.clone(),
+            };
+            for prepare in preparations.borrow().iter() {
+                prepare(&protocol, &session);
+            }
+            protocol.enter(&session);
+        })?;
+        let sessions = Rc::downgrade(&protocol.sessions);
+        protocol.on("Target.detachedFromTarget", move |_, event| {
+            if let Some(sessions) = sessions.upgrade() {
+                let gone = event["sessionId"].as_str();
+                sessions.borrow_mut().retain(|one| Some(&**one) != gone);
+            }
+        })?;
+        protocol.enter(&"".into());
+        Ok(protocol)
+    }
+
+    /// Asks for the frames below this one that have a process of their own. They are not made
+    /// to wait: WebView2 140 then never lets them go on.
+    fn enter(&self, session: &Session) {
+        let how = json!({"autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true});
+        drop(self.send(session, "Target.setAutoAttach", &how));
+        drop(self.send(session, "Runtime.runIfWaitingForDebugger", &json!({})));
+    }
+
+    /// Does something in the page and in every frame process, now and whenever one comes.
+    pub fn everywhere(&self, prepare: impl Fn(&Self, &Session) + 'static) {
+        for session in self.sessions() {
+            prepare(self, &session);
+        }
+        self.preparations.borrow_mut().push(Rc::new(prepare));
+    }
+
+    pub fn sessions(&self) -> Vec<Session> {
+        self.sessions.borrow().clone()
+    }
+
+    /// Sends a command to the page itself, whose answer nobody needs.
+    pub fn tell(&self, method: &str, parameters: &Value) {
+        drop(self.send(&"".into(), method, parameters));
+    }
+
+    /// Sends a command to the page itself and waits for the answer.
+    pub async fn ask(&self, method: &str, parameters: &Value) -> Result<Value, String> {
+        self.ask_in(&"".into(), method, parameters).await
+    }
+
+    pub async fn ask_in(
+        &self,
+        session: &Session,
+        method: &str,
+        parameters: &Value,
+    ) -> Result<Value, String> {
+        let answer = self.send(session, method, parameters).await;
+        answer.unwrap_or_else(|_| Err("the page is gone".into()))
     }
 
     /// Sends a command. Commands arrive in the order they are sent. The answer may be left
@@ -58,7 +128,7 @@ impl Protocol {
             },
         ));
         let [session, method, parameters] =
-            [&**session, method, &parameters.to_string()].map(|text| CoTaskMemPWSTR::from(text));
+            [&**session, method, &parameters.to_string()].map(CoTaskMemPWSTR::from);
         // SAFETY: the texts live until the call returns, which copies them, and the engine
         // holds its own reference to the handler.
         let sent = unsafe {
@@ -81,8 +151,6 @@ impl Protocol {
         event: &str,
         listener: impl Fn(&Session, &Value) + 'static,
     ) -> windows::core::Result<()> {
-        let listener: Listener = Rc::new(listener);
-        self.listeners.borrow_mut().push(listener.clone());
         let heard = DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, event| {
             let Some(event) = event else { return Ok(()) };
             let mut text = PWSTR::null();

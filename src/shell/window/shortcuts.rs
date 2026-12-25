@@ -37,6 +37,12 @@ pub fn connect(window: &gtk::Window, browser: &Weak<Browser>) {
     });
 }
 
+/// The same for a key that was pressed in a page, where the window does not hear of it.
+pub fn in_page(browser: &Browser, state: ModifierType, key: &str) -> bool {
+    browser.person_acts();
+    browser.person_in_control() && run(browser, &browser.shell, state, key)
+}
+
 fn run(browser: &Browser, shell: &Shell, state: ModifierType, key: &str) -> bool {
     if shell.has_settings_open() {
         return on_settings(shell, state, key);

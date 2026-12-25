@@ -9,12 +9,16 @@ use browai::browser::Browser;
 use browai::browser::downloads::State;
 use browai::control::{self, At, Click, Typing};
 use browai::devtools;
+use browai::engine::web;
+#[cfg(target_os = "linux")]
+use browai::engine::web::{WebInspectorExt, WebViewExt};
 use browai::page::Page;
 use browai::page::prompt::Answer;
 use browai::settings::config::Config;
 use browai::settings::options::{PageOptions, Scope};
 use browai::settings::policy;
-use browai::shell::developer::inspector;
+#[cfg(target_os = "linux")]
+use browai::shell::developer::looks;
 use browai::shell::{Shell, style_sheet};
 use browai::sight::perceive::{self, Survey};
 use gtk::glib;
@@ -24,7 +28,6 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use support::Scratch;
-use webkit2gtk::{SettingsExt, WebInspectorExt, WebViewExt};
 
 struct Fixture {
     browser: Rc<Browser>,
@@ -159,6 +162,8 @@ fn main() {
         the_person_can_follow_the_steps(&fixture).await;
         faults_are_found_at_every_width(&fixture).await;
         errors_of_the_person_stay_theirs(&fixture).await;
+        #[cfg(target_os = "linux")]
+        the_inspector_has_its_look();
         the_inspector_stays_in_the_window(&fixture).await;
         questions_go_to_the_person(&fixture).await;
         closing_the_window_asks(&fixture).await;
@@ -750,11 +755,26 @@ async fn a_page_cannot_borrow_a_name(fixture: &Fixture) {
 
 /// Follows a redirect to a page of another host that takes its time.
 fn hop(page: &Page) {
-    let nothing = None::<&gtk::gio::Cancellable>;
-    let script = "location.href = '/hop'";
-    page.view
-        .evaluate_javascript(script, None, None, nothing, |_| ());
+    begin_script(page, "location.href = '/hop'");
 }
+
+/// Runs a script in the page and does not wait for it.
+fn begin_script(page: &Page, script: &'static str) {
+    let view = page.view.clone();
+    glib::spawn_future_local(async move { web::run_script(&view, script).await });
+}
+
+/// Gives pages a camera and a screen that the engine draws itself.
+#[cfg(target_os = "linux")]
+fn pretend_devices(page: &Page) {
+    use webkit2gtk::SettingsExt;
+    let settings = WebViewExt::settings(&page.view).unwrap();
+    settings.set_enable_mock_capture_devices(true);
+}
+
+/// Here the engine is told so when it starts.
+#[cfg(windows)]
+fn pretend_devices(_: &Page) {}
 
 /// Its settings are also on when a redirect leads there, which nobody knows beforehand.
 async fn a_site_is_prepared_before_it_arrives(fixture: &Fixture) {
@@ -1301,9 +1321,7 @@ async fn the_ai_gives_no(name: &str, fixture: &Fixture) {
     let session = Session::new(fixture.browser.clone());
     fixture.open("/call.html").await;
     let page = fixture.browser.page();
-    // A camera and a screen that the engine draws itself.
-    let settings = webkit2gtk::WebViewExt::settings(&page.view).unwrap();
-    settings.set_enable_mock_capture_devices(true);
+    pretend_devices(&page);
     fixture.click(name).await;
     comes_true("the question", || page.prompt().is_some()).await;
     let allow = json!({"action": "answer", "accept": true});
@@ -1388,7 +1406,6 @@ async fn watching_shows_the_moments(fixture: &Fixture) {
 }
 
 async fn crashed_pages_come_back(fixture: &Fixture) {
-    use webkit2gtk::WebViewExt;
     let session = Session::new(fixture.browser.clone());
     fixture.open("/second.html").await;
     let page = fixture.browser.page();
@@ -1606,11 +1623,7 @@ async fn allowed_checks_come_by_themselves(fixture: &Fixture) {
     assert!(!browser.person_in_control(), "it is in nobody's way yet");
     person_does(|person| {
         let solve = "document.querySelector('.cf-turnstile button').click()";
-        let nothing = gtk::gio::Cancellable::NONE;
-        person
-            .page()
-            .view
-            .evaluate_javascript(solve, None, None, nothing, |_| {});
+        begin_script(&person.page(), solve);
     });
     let click = json!({"action": "click", "x": 100, "y": 60, "show": "text"});
     let passed = act(&session, click).await.unwrap();
@@ -1887,13 +1900,17 @@ async fn questions_go_to_the_person(fixture: &Fixture) {
     println!("ok questions_go_to_the_person");
 }
 
-/// A window of its own would lie over the page and the bar below it.
-async fn the_inspector_stays_in_the_window(fixture: &Fixture) {
-    let style = inspector::original_style().unwrap();
+#[cfg(target_os = "linux")]
+fn the_inspector_has_its_look() {
+    let style = looks::original_style().unwrap();
     let style = String::from_utf8_lossy(&style);
     for part in ["--tab-bar-height", ".tab-bar", "#main", ".scope-bar"] {
         assert!(style.contains(part), "inspector.css is made for {part}");
     }
+}
+
+/// A window of its own would lie over the page and the bar below it.
+async fn the_inspector_stays_in_the_window(fixture: &Fixture) {
     if fixture.browser.shell.hidden {
         return;
     }

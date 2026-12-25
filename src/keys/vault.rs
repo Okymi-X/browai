@@ -19,6 +19,7 @@ const ACCOUNT: &str = "account";
 /// Whom a passkey belongs to, as the site knows them, and as the person does.
 const USER: &str = "user";
 const NAME: &str = "name";
+#[cfg(target_os = "linux")]
 pub(super) const NAMES: [&str; 6] = [PROFILE, KIND, PLACE, ACCOUNT, USER, NAME];
 
 const SIGN_IN: &str = "sign-in";

@@ -2,11 +2,12 @@
 //! what it is about to use, when it presses and what it is doing. It is part of the
 //! window, not of the page, so neither the page nor the AI's captures contain it.
 
-use crate::engine::web::WebView;
+use crate::engine::web::{self, WebView};
 use crate::shell::widgets::brand::Pointer;
 use crate::shell::widgets::color;
 use crate::sight::vision::Rect;
 use gtk::cairo::{Context, Error, LineJoin};
+use gtk::gdk::Rectangle;
 use gtk::glib::{self, ControlFlow, Propagation};
 use gtk::pango::EllipsizeMode;
 use gtk::prelude::*;
@@ -60,6 +61,7 @@ impl Cursor {
         });
         cursor.widget.style_context().add_class("hand");
         cursor.widget.set_no_show_all(true);
+        web::float_over_pages(&cursor.widget);
         let owner = Rc::downgrade(&cursor);
         cursor.widget.connect_draw(move |_, context| {
             if let Some(cursor) = owner.upgrade() {
@@ -125,7 +127,7 @@ impl Cursor {
         }
         let started = Instant::now();
         self.widget.add_tick_callback(move |widget, _| {
-            widget.queue_draw();
+            web::redraw(widget, None);
             if started.elapsed() < SPREADING {
                 ControlFlow::Continue
             } else {
@@ -167,12 +169,9 @@ impl Cursor {
         let state = self.state.borrow();
         let around = |x: f64, y: f64, width: f64, height: f64| {
             let (left, top) = (x.floor() as i32, y.floor() as i32);
-            self.widget.queue_draw_area(
-                left,
-                top,
-                width.ceil() as i32 + 1,
-                height.ceil() as i32 + 1,
-            );
+            let (width, height) = (width.ceil() as i32 + 1, height.ceil() as i32 + 1);
+            let area = Rectangle::new(left, top, width, height);
+            web::redraw(&self.widget, Some(&area));
         };
         if let Some((x, y)) = state.tip {
             let reach = f64::from(TAG_WIDTH) + 60.0;

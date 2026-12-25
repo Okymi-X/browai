@@ -1,6 +1,8 @@
 //! The bar below the page for people who build it: size, loading, problems and a check.
 
 pub mod inspector;
+#[cfg(target_os = "linux")]
+pub mod looks;
 pub mod spot;
 
 use crate::browser::Browser;

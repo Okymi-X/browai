@@ -2,6 +2,7 @@
 
 use anyhow::{Result, anyhow};
 use futures_channel::oneshot;
+use gtk::gdk::{self, ModifierType};
 use gtk::gio;
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
@@ -68,6 +69,21 @@ pub fn let_person_in(_: &WebView, _: bool) {}
 /// Says that a part of the window can lie over pages. Here the window is one surface, and
 /// every part of it lies where it is put.
 pub fn lie_over_pages(_: &impl IsA<gtk::Widget>) {}
+
+/// Says that a part of the window is only drawn over pages, and nobody uses it with the mouse.
+pub fn float_over_pages(_: &impl IsA<gtk::Widget>) {}
+
+/// Draws such a part again, or a piece of it.
+pub fn redraw(widget: &impl IsA<gtk::Widget>, area: Option<&gdk::Rectangle>) {
+    match area {
+        Some(area) => widget.queue_draw_area(area.x(), area.y(), area.width(), area.height()),
+        None => widget.queue_draw(),
+    }
+}
+
+/// Tells when the person presses keys in the page that may be a shortcut of the browser. Here
+/// the window hears of every key by itself.
+pub fn on_shortcut(_: &WebView, _: impl Fn(ModifierType, &str) -> bool + 'static) {}
 
 /// Whether anyone can have a site below this name, as with "co.uk".
 pub fn is_public_suffix(host: &str) -> bool {

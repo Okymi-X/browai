@@ -1,0 +1,242 @@
+//! Parts of the browser over pages. A page has a window of its own that lies over everything
+//! else in the browser. So it gets holes in the shape of the cards that belong above it, and
+//! what is only drawn, like the cursor of the AI, is on a pane of glass over the page.
+
+use super::view::WebView;
+use gtk::cairo::{self, ImageSurface, RectangleInt, Region};
+use gtk::gdk;
+use gtk::glib::{self, Propagation};
+use gtk::prelude::*;
+use std::cell::{Cell, RefCell};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TRANSPARENT,
+};
+
+#[derive(Default)]
+struct Layers {
+    cards: RefCell<Vec<Card>>,
+    pages: RefCell<Vec<glib::WeakRef<WebView>>>,
+    panes: RefCell<Vec<Pane>>,
+    is_due: Cell<bool>,
+}
+
+struct Card {
+    widget: glib::WeakRef<gtk::Widget>,
+    /// Its shape at this size.
+    shape: RefCell<Option<((i32, i32), Region)>>,
+}
+
+struct Pane {
+    shows: glib::WeakRef<gtk::Widget>,
+    glass: gtk::Window,
+}
+
+thread_local! {
+    static LAYERS: Layers = Layers::default();
+}
+
+/// Says that a part of the window can lie over pages, which leave it free.
+pub fn lie_over_pages(widget: &impl IsA<gtk::Widget>) {
+    let card = Card {
+        widget: widget.upcast_ref().downgrade(),
+        shape: RefCell::default(),
+    };
+    LAYERS.with(|layers| layers.cards.borrow_mut().push(card));
+    widget.connect_size_allocate(|_, _| changed());
+    widget.connect_map(|_| changed());
+    widget.connect_unmap(|_| changed());
+}
+
+/// A page that is in a window from now on.
+pub fn watch(view: &WebView) {
+    LAYERS.with(|layers| {
+        let mut pages = layers.pages.borrow_mut();
+        pages.retain(|page| page.upgrade().is_some_and(|page| page != *view));
+        pages.push(view.downgrade());
+    });
+    changed();
+}
+
+/// Fits the pages to what lies over them, once everything has its place.
+pub fn changed() {
+    if LAYERS.with(|layers| layers.is_due.replace(true)) {
+        return;
+    }
+    // After the sizes are handed out and before the window is drawn.
+    glib::idle_add_local_full(glib::Priority::HIGH_IDLE, || {
+        LAYERS.with(|layers| {
+            layers.is_due.set(false);
+            layers.cut();
+            layers.panes.borrow().iter().for_each(Pane::place);
+        });
+        glib::ControlFlow::Break
+    });
+}
+
+impl Layers {
+    fn cut(&self) {
+        self.cards
+            .borrow_mut()
+            .retain(|card| card.widget.upgrade().is_some());
+        for page in self.pages.borrow().iter().filter_map(|page| page.upgrade()) {
+            let Some(window) = page.window().filter(|_| page.is_mapped()) else {
+                continue;
+            };
+            let room = page.allocation();
+            let whole = RectangleInt::new(0, 0, room.width(), room.height());
+            let region = Region::create_rectangle(&whole);
+            for card in self.cards.borrow().iter() {
+                if let Some((left, top, shape)) = card.over(&page) {
+                    shape.translate(left, top);
+                    // Fails only when there is no memory left.
+                    let _ = region.subtract(&shape);
+                }
+            }
+            window.shape_combine_region(Some(&region), 0, 0);
+        }
+    }
+}
+
+impl Card {
+    /// The shape of this card and where it is on a page.
+    fn over(&self, page: &WebView) -> Option<(i32, i32, Region)> {
+        let widget = self.widget.upgrade().filter(WidgetExt::is_mapped)?;
+        if widget.toplevel() != page.toplevel() {
+            return None;
+        }
+        let (left, top) = widget.translate_coordinates(page, 0, 0)?;
+        let size = (widget.allocated_width(), widget.allocated_height());
+        let known = self.shape.borrow().clone();
+        let shape = match known.filter(|(known, _)| *known == size) {
+            Some((_, shape)) => shape,
+            None => {
+                let shape = shape_of(&widget, size)?;
+                self.shape.replace(Some((size, shape.clone())));
+                shape
+            }
+        };
+        Some((left, top, shape.copy()))
+    }
+}
+
+/// Everything of a widget that is more there than not.
+fn shape_of(widget: &gtk::Widget, (width, height): (i32, i32)) -> Option<Region> {
+    let picture = ImageSurface::create(cairo::Format::ARgb32, width, height).ok()?;
+    widget.draw(&cairo::Context::new(&picture).ok()?);
+    picture.create_region()
+}
+
+/// The ground under a page, seen where the page leaves something free.
+pub fn draw_ground(view: &WebView, context: &cairo::Context) {
+    let (width, height) = (view.allocated_width(), view.allocated_height());
+    let style = view.style_context();
+    gtk::render_background(&style, context, 0.0, 0.0, width.into(), height.into());
+}
+
+/// Says that a part of the window is only drawn over pages, and nobody uses it with the mouse.
+pub fn float_over_pages(widget: &impl IsA<gtk::Widget>) {
+    let widget = widget.upcast_ref::<gtk::Widget>();
+    let glass = gtk::Window::new(gtk::WindowType::Popup);
+    glass.set_app_paintable(true);
+    glass.set_accept_focus(false);
+    glass.set_type_hint(gdk::WindowTypeHint::Notification);
+    let visual = WidgetExt::screen(&glass).and_then(|screen| screen.rgba_visual());
+    glass.set_visual(visual.as_ref());
+    let shown = widget.downgrade();
+    glass.connect_draw(move |_, context| {
+        context.set_operator(cairo::Operator::Clear);
+        // Nothing to be done about a failed drawing but to draw again next time.
+        let _ = context.paint();
+        context.set_operator(cairo::Operator::Over);
+        if let Some(widget) = shown.upgrade() {
+            widget.draw(context);
+        }
+        Propagation::Stop
+    });
+    glass.connect_realize(|glass| {
+        if let Some(window) = glass.window() {
+            let window = super::view::handle(&window);
+            // The mouse goes through it. SAFETY: a window of this thread that is there now.
+            unsafe {
+                let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+                let through = (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE).0 as isize;
+                SetWindowLongPtrW(window, GWL_EXSTYLE, style | through);
+            }
+        }
+    });
+    let pane = Pane {
+        shows: widget.downgrade(),
+        glass,
+    };
+    LAYERS.with(|layers| layers.panes.borrow_mut().push(pane));
+    widget.connect_size_allocate(|_, _| changed());
+    widget.connect_map(|widget| {
+        follow(widget);
+        changed();
+    });
+    widget.connect_unmap(|_| changed());
+}
+
+/// Moves with the window the widget is in. GTK tells its widgets nothing about that.
+fn follow(widget: &gtk::Widget) {
+    const FOLLOWED: &str = "browai-followed";
+    let Some(window) = widget.toplevel().and_downcast::<gtk::Window>() else {
+        return;
+    };
+    if window.widget_name() == FOLLOWED {
+        return;
+    }
+    window.set_widget_name(FOLLOWED);
+    window.connect_configure_event(|_, _| {
+        changed();
+        false
+    });
+}
+
+/// Draws such a part again. The window itself draws nothing where a page is.
+pub fn redraw(widget: &impl IsA<gtk::Widget>, area: Option<&gdk::Rectangle>) {
+    let widget = widget.upcast_ref::<gtk::Widget>();
+    LAYERS.with(|layers| {
+        let panes = layers.panes.borrow();
+        let pane = panes
+            .iter()
+            .find(|pane| pane.shows.upgrade().as_ref() == Some(widget));
+        if let Some(pane) = pane {
+            match area {
+                Some(area) => {
+                    let (x, y) = (area.x(), area.y());
+                    pane.glass
+                        .queue_draw_area(x, y, area.width(), area.height());
+                }
+                None => pane.glass.queue_draw(),
+            }
+        }
+    });
+}
+
+impl Pane {
+    /// Puts the glass exactly over what it shows.
+    fn place(&self) {
+        let widget = self.shows.upgrade().filter(WidgetExt::is_mapped);
+        let top = widget.as_ref().and_then(WidgetExt::toplevel);
+        let top = top.and_downcast::<gtk::Window>();
+        let (Some(widget), Some(top)) = (widget, top) else {
+            self.glass.hide();
+            return;
+        };
+        let place = widget.translate_coordinates(&top, 0, 0);
+        let (Some((left, up)), Some(window)) = (place, top.window()) else {
+            return;
+        };
+        let (_, x, y) = window.origin();
+        self.glass.set_transient_for(Some(&top));
+        self.glass.move_(x + left, y + up);
+        self.glass.resize(
+            widget.allocated_width().max(1),
+            widget.allocated_height().max(1),
+        );
+        self.glass.show();
+        self.glass.queue_draw();
+    }
+}

@@ -1,6 +1,7 @@
 //! The card to choose what pages are shown on: a width, or one of the devices.
 
 use crate::browser::Browser;
+use crate::engine::web;
 use crate::format::devices::{Kind, Model};
 use crate::shell::widgets::fields::{choice, field, in_order, switch};
 use crate::shell::widgets::{clear, color, filling_label, row, set_class, short_label};
@@ -91,6 +92,7 @@ impl Chooser {
         card.show_all();
         chooser.popover.style_context().add_class("chooser");
         chooser.popover.add(&card);
+        web::lie_over_pages(&chooser.popover);
         Rc::new(chooser)
     }
 
