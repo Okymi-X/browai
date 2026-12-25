@@ -490,6 +490,8 @@ impl WebView {
 
     pub fn load_uri(&self, uri: &str) {
         let uri = uri.to_owned();
+        self.set_uri(&uri);
+        self.set_loading(true);
         self.with_core(move |view, core| {
             if let Err(error) = com!(core.view.Navigate(&HSTRING::from(uri.as_str()))) {
                 loading::refused(view, &uri, &error);

@@ -44,6 +44,7 @@ pub use download::Download;
 pub use filter::{Filter, set_filter};
 pub use finding::{FindController, FindOptions};
 pub use history::WebViewSessionState;
+pub use input::notch_length;
 pub use inspector::{WebInspector, WebViewBase};
 pub use keys::on_shortcut;
 pub use over::{float_over_pages, lie_over_pages, redraw};

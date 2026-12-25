@@ -35,7 +35,8 @@ pub fn web_context(config: &Config) -> Result<WebContext> {
         Some(folder) => folder.join("engine"),
         None => private_folder()?,
     };
-    let mut arguments = format!("--disable-features={LEFT_OUT}");
+    // As on Linux: whoever scrolls sees at once where that led.
+    let mut arguments = format!("--disable-features={LEFT_OUT} --disable-smooth-scrolling");
     if let Some(proxy) = &config.proxy {
         // Calls would go around it and show the address it hides.
         arguments.push_str(&format!(

@@ -3,7 +3,20 @@
 (() => {
   const send = globalThis.__browaiSend, waiting = new Map();
   let last = 0;
-  globalThis.__browaiAnswer = (turn, text) => { waiting.get(turn)?.(text); waiting.delete(turn); };
+  // After a turn of the wheel the page glides on for a moment. Whoever looks waits for that.
+  let wheeled = -Infinity, moved = -Infinity;
+  addEventListener('wheel', () => { wheeled = moved = performance.now(); }, { capture: true, passive: true });
+  addEventListener('scroll', () => { moved = performance.now(); }, { capture: true, passive: true });
+  const still = async () => {
+    while (performance.now() - wheeled < 1000 && performance.now() - moved < 60) {
+      await new Promise((later) => setTimeout(later, 15));
+    }
+  };
+  globalThis.__browaiAnswer = async (turn, text) => {
+    await still();
+    waiting.get(turn)?.(text);
+    waiting.delete(turn);
+  };
   const postMessage = (text) => new Promise((done) => {
     waiting.set(++last, done);
     send(JSON.stringify([last, text]));

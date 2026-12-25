@@ -89,3 +89,8 @@ pub fn on_shortcut(_: &WebView, _: impl Fn(ModifierType, &str) -> bool + 'static
 pub fn is_public_suffix(host: &str) -> bool {
     soup::tld_domain_is_public_suffix(host)
 }
+
+/// How far one step of the wheel moves a page of this height.
+pub fn notch_length(height: f64) -> f64 {
+    height.powf(2.0 / 3.0)
+}

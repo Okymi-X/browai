@@ -3,9 +3,11 @@
 //! has its own session.
 
 use futures_channel::oneshot;
+use gtk::glib;
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2, ICoreWebView2_11, ICoreWebView2DevToolsProtocolEventReceivedEventArgs2,
 };
@@ -14,6 +16,9 @@ use webview2_com::{
     DevToolsProtocolEventReceivedEventHandler,
 };
 use windows::core::{Interface, PWSTR};
+
+const PATIENCE: Duration = Duration::from_millis(500);
+const POLL: Duration = Duration::from_millis(5);
 
 /// Names a frame process. The page itself has an empty one.
 pub type Session = Rc<str>;
@@ -26,6 +31,8 @@ pub struct Protocol {
     /// The page and every frame process, as they come and go.
     sessions: Rc<RefCell<Vec<Session>>>,
     preparations: Rc<RefCell<Vec<Preparation>>>,
+    /// Clicks and keys that are on their way into the page.
+    inputs: Rc<Cell<usize>>,
 }
 
 impl Protocol {
@@ -34,9 +41,11 @@ impl Protocol {
             view: view.cast()?,
             sessions: Rc::new(RefCell::new(vec!["".into()])),
             preparations: Rc::default(),
+            inputs: Rc::default(),
         };
         let line = Rc::downgrade(&protocol.sessions);
         let (view, preparations) = (protocol.view.clone(), protocol.preparations.clone());
+        let inputs = protocol.inputs.clone();
         protocol.on("Target.attachedToTarget", move |_, event| {
             let Some((session, sessions)) = event["sessionId"].as_str().zip(line.upgrade()) else {
                 return;
@@ -47,6 +56,7 @@ impl Protocol {
                 view: view.clone(),
                 sessions,
                 preparations: preparations.clone(),
+                inputs: inputs.clone(),
             };
             for prepare in preparations.borrow().iter() {
                 prepare(&protocol, &session);
@@ -87,6 +97,33 @@ impl Protocol {
     /// Sends a command to the page itself, whose answer nobody needs.
     pub fn tell(&self, method: &str, parameters: &Value) {
         drop(self.send(&"".into(), method, parameters));
+    }
+
+    /// Sends a click, a key or the like. The engine answers when the page has it.
+    pub fn input(&self, method: &str, parameters: &Value) {
+        let (answer, inputs) = (
+            self.send(&"".into(), method, parameters),
+            self.inputs.clone(),
+        );
+        inputs.set(inputs.get() + 1);
+        glib::spawn_future_local(async move {
+            // Whether the page did something with it shows in the page.
+            let _ = answer.await;
+            inputs.set(inputs.get() - 1);
+        });
+    }
+
+    pub fn has_inputs(&self) -> bool {
+        self.inputs.get() > 0
+    }
+
+    /// Waits until the page has every input so far. One that shows a question takes them only
+    /// after the answer.
+    pub async fn inputs_done(&self) {
+        let started = Instant::now();
+        while self.has_inputs() && started.elapsed() < PATIENCE {
+            glib::timeout_future(POLL).await;
+        }
     }
 
     /// Sends a command to the page itself and waits for the answer.

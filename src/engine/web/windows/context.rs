@@ -40,7 +40,11 @@ struct Shared {
     for_profile: Waiting<ICoreWebView2Profile>,
     private: Option<Private>,
     downloads: Hooks<dyn Fn(&WebContext, &Download)>,
-    languages: RefCell<Vec<String>>,
+    /// Separated by commas, the first one is wanted most.
+    languages: RefCell<String>,
+    /// Chosen when the engine was running already, so that pages have to be told.
+    later_languages: RefCell<String>,
+    for_languages: Hooks<dyn Fn()>,
     prevents_tracking: Cell<bool>,
     /// Hosts and the certificates they may have in spite of everything.
     trusted: RefCell<HashSet<(String, TlsCertificate)>>,
@@ -90,6 +94,8 @@ impl WebContext {
             private,
             downloads: Hooks::default(),
             languages: RefCell::default(),
+            later_languages: RefCell::default(),
+            for_languages: Hooks::default(),
             prevents_tracking: Cell::default(),
             trusted: RefCell::default(),
         })))
@@ -97,14 +103,6 @@ impl WebContext {
 
     fn start(&self, folder: &Path, mut arguments: String) -> windows::core::Result<()> {
         let languages = self.0.languages.borrow();
-        // One with other signs would end up as an argument of its own.
-        let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-';
-        let languages: Vec<_> = languages
-            .iter()
-            .filter(|name| name.chars().all(is_name))
-            .map(String::as_str)
-            .collect();
-        let languages = languages.join(",");
         if !languages.is_empty() {
             arguments.push_str(&format!(" --accept-lang={languages}"));
         }
@@ -112,6 +110,8 @@ impl WebContext {
         com!(options.set_additional_browser_arguments(arguments));
         // The sign-in of the person at Windows is not for sites.
         com!(options.set_allow_single_sign_on_using_os_primary_account(false));
+        // What goes wrong is not told to Microsoft either.
+        com!(options.set_is_custom_crash_reporting_enabled(true));
         let options = ICoreWebView2EnvironmentOptions::from(options);
         let owner = Rc::downgrade(&self.0);
         let ready =
@@ -174,10 +174,27 @@ impl WebContext {
         self.0.downloads.add(Rc::new(hook));
     }
 
-    /// The first one is wanted most. The engine only learns them when it starts.
+    /// The first one is wanted most. The engine takes them when it starts, and pages later.
     pub fn set_preferred_languages(&self, languages: &[&str]) {
-        let languages = languages.iter().map(|name| (*name).to_owned());
-        self.0.languages.replace(languages.collect());
+        // One with other signs would end up as an argument of its own.
+        let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        let languages = languages.iter().copied();
+        let languages: Vec<_> = languages.filter(|name| name.chars().all(is_name)).collect();
+        let languages = languages.join(",");
+        let has_started = self.0.engine.get().is_some();
+        if has_started && *self.0.languages.borrow() != languages {
+            self.0.later_languages.replace(languages.clone());
+        }
+        self.0.languages.replace(languages);
+        self.0.for_languages.all().iter().for_each(|told| told());
+    }
+
+    pub(super) fn later_languages(&self) -> String {
+        self.0.later_languages.borrow().clone()
+    }
+
+    pub(super) fn connect_languages(&self, told: impl Fn() + 'static) {
+        self.0.for_languages.add(Rc::new(told));
     }
 
     pub fn allow_tls_certificate_for_host(&self, certificate: &TlsCertificate, host: &str) {

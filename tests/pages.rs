@@ -85,6 +85,7 @@ fn number(survey: &Survey, name: &str) -> Option<u32> {
 fn main() {
     let scratch = Scratch::new("pages");
     signing::use_own_keyring(&scratch.join(""));
+    prepare_devices();
     let port = support::serve();
     // The same scenarios run in the visible window, for example under Xvfb.
     let hidden = std::env::var_os("BROWAI_TEST_WINDOW").is_none();
@@ -772,9 +773,16 @@ fn pretend_devices(page: &Page) {
     settings.set_enable_mock_capture_devices(true);
 }
 
-/// Here the engine is told so when it starts.
+/// Here the engine is told so when it starts; see `prepare_devices`.
 #[cfg(windows)]
 fn pretend_devices(_: &Page) {}
+
+/// Before any thread starts.
+fn prepare_devices() {
+    let name = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+    // SAFETY: among the first things `main` does, so nothing else reads the environment yet.
+    unsafe { std::env::set_var(name, "--use-fake-device-for-media-stream") }
+}
 
 /// Its settings are also on when a redirect leads there, which nobody knows beforehand.
 async fn a_site_is_prepared_before_it_arrives(fixture: &Fixture) {

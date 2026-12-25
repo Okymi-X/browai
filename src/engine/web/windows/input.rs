@@ -22,8 +22,6 @@ pub const EVENTS: EventMask = EventMask::BUTTON_PRESS_MASK
 /// Presses that follow each other this soon and near belong together.
 const TOGETHER: Duration = Duration::from_millis(500);
 const NEAR: f64 = 5.0;
-/// How far one step of the wheel goes.
-const STEP: f64 = 100.0;
 
 /// The last press, to know a double click.
 #[derive(Default)]
@@ -66,7 +64,7 @@ fn pass(view: &WebView, event: &gdk::Event, method: &str, what: Value) -> Propag
     if event.is_send_event()
         && let Some(core) = view.core()
     {
-        core.protocol.tell(method, &what);
+        core.protocol.input(method, &what);
     }
     Propagation::Stop
 }
@@ -126,10 +124,16 @@ pub fn button(view: &WebView, event: &gdk::EventButton, is_down: bool) -> Propag
     mouse(view, event, what)
 }
 
+/// How far one step of the wheel moves a page, whatever its height.
+pub fn notch_length(_: f64) -> f64 {
+    100.0
+}
+
 pub fn wheel(view: &WebView, event: &gdk::EventScroll) -> Propagation {
     let ((x, y), (dx, dy)) = (event.position(), event.delta());
-    let what = json!({"type": "mouseWheel", "x": x, "y": y, "deltaX": dx * STEP,
-        "deltaY": dy * STEP, "modifiers": modifiers(event.state())});
+    let step = notch_length(0.0);
+    let what = json!({"type": "mouseWheel", "x": x, "y": y, "deltaX": dx * step,
+        "deltaY": dy * step, "modifiers": modifiers(event.state())});
     mouse(view, event, what)
 }
 

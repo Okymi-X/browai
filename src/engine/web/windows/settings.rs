@@ -1,6 +1,8 @@
 //! How pages behave.
 
 use super::calls::{text, tried};
+use super::context::WebContext;
+use super::protocol::{Protocol, Session};
 use super::view::{Core, WebView};
 use gtk::glib;
 use gtk::prelude::*;
@@ -9,7 +11,7 @@ use serde_json::json;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2Settings2, ICoreWebView2Settings3, ICoreWebView2Settings4,
+    ICoreWebView2Settings2, ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2Settings8,
 };
 use windows::core::{HSTRING, Interface, Result};
 
@@ -28,12 +30,25 @@ struct Inside {
     own_agent: RefCell<String>,
     calls: Cell<bool>,
     /// The scripts that take calls away.
-    no_calls: Rc<RefCell<Vec<(super::protocol::Session, String)>>>,
+    no_calls: Rc<RefCell<Vec<(Session, String)>>>,
 }
 
 /// How pages are to behave, before anything is set for their site.
 pub fn new_settings() -> Settings {
     Settings::default()
+}
+
+impl Inside {
+    /// Tells sites languages that were chosen after the engine had started. They are only to
+    /// be had together with the name.
+    fn speak(&self, protocol: &Protocol, session: &Session, languages: &str) {
+        if !languages.is_empty() {
+            let agent = self.agent.borrow().clone();
+            let agent = agent.unwrap_or_else(|| self.own_agent.borrow().clone());
+            let what = json!({"userAgent": agent, "acceptLanguage": languages});
+            drop(protocol.send(session, "Emulation.setUserAgentOverride", &what));
+        }
+    }
 }
 
 impl Settings {
@@ -49,7 +64,7 @@ impl Settings {
     }
 
     /// Leaves out what the engine would show of itself, as the browser has its own.
-    pub(super) fn begin(&self, core: &Core) -> Result<()> {
+    pub(super) fn begin(&self, core: &Core, context: &WebContext) -> Result<()> {
         let settings = com!(core.view.Settings())?;
         com!(settings.SetAreDefaultScriptDialogsEnabled(false))?;
         com!(settings.SetIsStatusBarEnabled(false))?;
@@ -62,12 +77,38 @@ impl Settings {
         let forms = settings.cast::<ICoreWebView2Settings4>()?;
         com!(forms.SetIsPasswordAutosaveEnabled(false))?;
         com!(forms.SetIsGeneralAutofillEnabled(false))?;
+        // It would send the addresses the person visits to Microsoft.
+        let checks = settings.cast::<ICoreWebView2Settings8>()?;
+        com!(checks.SetIsReputationCheckingRequired(false))?;
         let named = settings.cast::<ICoreWebView2Settings2>()?;
         self.0
             .own_agent
             .replace(text(|agent| com!(named.UserAgent(agent))));
         self.forbid_calls(core);
+        let (inside, languages) = (Rc::downgrade(&self.0), context.clone());
+        core.protocol.everywhere(move |protocol, session| {
+            if let Some(inside) = inside.upgrade() {
+                inside.speak(protocol, session, &languages.later_languages());
+            }
+        });
+        let inside = Rc::downgrade(&self.0);
+        context.connect_languages(move || {
+            if let Some(inside) = inside.upgrade() {
+                Self(inside).speak_everywhere();
+            }
+        });
         Ok(())
+    }
+
+    fn speak_everywhere(&self) {
+        self.with_core(|settings, view, core| {
+            if let Some(context) = view.engine_context() {
+                let languages = context.later_languages();
+                for session in core.protocol.sessions() {
+                    settings.0.speak(&core.protocol, &session, &languages);
+                }
+            }
+        });
     }
 
     pub fn set_user_agent(&self, agent: Option<&str>) {
@@ -81,6 +122,7 @@ impl Settings {
                 .and_then(|all| all.cast::<ICoreWebView2Settings2>())
                 .and_then(|all| com!(all.SetUserAgent(&HSTRING::from(agent))));
             tried(set, "change its name");
+            settings.speak_everywhere();
         });
     }
 

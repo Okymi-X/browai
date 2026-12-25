@@ -2,7 +2,8 @@
 //! Windows, so the keyboard is in one or the other, and shortcuts have to be asked for.
 
 use super::calls::{tried, value};
-use super::view::{Core, WebView};
+use super::start::is_hidden;
+use super::view::{Core, WebView, handle};
 use gtk::gdk::{self, ModifierType};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -12,8 +13,9 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::{AcceleratorKeyPressedEventHandler, FocusChangedEventHandler};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_RMENU, VK_SHIFT,
+    GetFocus, GetKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_RMENU, VK_SHIFT,
 };
+use windows::Win32::UI::WindowsAndMessaging::IsChild;
 use windows::core::Result;
 
 pub fn connect(view: &WebView, core: &Core) -> Result<()> {
@@ -90,12 +92,21 @@ pub fn on_shortcut(view: &WebView, told: impl Fn(ModifierType, &str) -> bool + '
     view.connect_shortcut(told);
 }
 
-/// Gives the keyboard back to the window, so that its own parts can have it.
+/// Gives the keyboard back to the window if the page has it, so that its own parts can have it.
 pub fn take_back(view: &WebView) {
+    if is_hidden() {
+        return;
+    }
     let window = view.toplevel().and_then(|top| top.window());
-    if let Some(window) = window.filter(gdk::Window::has_native) {
-        // SAFETY: a window of this thread. Without the right to the keyboard nothing happens.
-        let given = unsafe { SetFocus(Some(super::view::handle(&window))) };
-        tried(given.map(drop), "give the keyboard back");
+    if let Some((window, page)) = window.zip(view.own_window()) {
+        // SAFETY: calls about windows of this thread and the engine's in them.
+        unsafe {
+            if IsChild(page, GetFocus()).as_bool() {
+                tried(
+                    SetFocus(Some(handle(&window))).map(drop),
+                    "give the keyboard back",
+                );
+            }
+        }
     }
 }

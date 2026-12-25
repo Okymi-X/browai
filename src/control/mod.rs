@@ -6,7 +6,7 @@ pub mod input;
 
 use crate::ai::actions::MouseAct;
 use crate::browser::Browser;
-use crate::engine::web::WebViewExt;
+use crate::engine::web::{self, WebViewExt};
 use crate::page::Page;
 use crate::sight::perceive::{self, Target};
 use crate::sight::vision::{Rect, View};
@@ -222,7 +222,7 @@ pub async fn scroll(
         _ => "scrolling sideways",
     });
     hand::glide(page, point, ModifierType::empty()).await?;
-    let notch = notch_length(height);
+    let notch = web::notch_length(height);
     let steps = (dx.abs().max(dy.abs()) / notch).ceil().clamp(1.0, 60.0);
     for _ in 0..steps as u32 {
         input::wheel(&page.view, point, (dx / notch / steps, dy / notch / steps))?;
@@ -244,11 +244,6 @@ fn way(dx: f64, dy: f64) -> String {
     } else {
         parts.join(" and ")
     }
-}
-
-/// WebKitGTK moves this far per wheel notch, depending on the page height.
-fn notch_length(height: f64) -> f64 {
-    height.powf(2.0 / 3.0)
 }
 
 #[derive(Debug, Clone, Default)]

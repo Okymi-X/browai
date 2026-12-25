@@ -4,6 +4,7 @@
 use super::filter::{Fence, Filter};
 use super::protocol::{Protocol, Session};
 use super::settings::UserStyleSheet;
+use gtk::glib;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -26,8 +27,16 @@ impl Reply {
     pub fn send(self, text: &str) {
         let expression = format!("__browaiAnswer({}, {})", self.turn, json!(text));
         let what = json!({"expression": expression, "contextId": self.context});
-        // A frame that is gone needs no answer.
-        drop(self.protocol.send(&self.session, "Runtime.evaluate", &what));
+        if !self.protocol.has_inputs() {
+            // A frame that is gone needs no answer.
+            drop(self.protocol.send(&self.session, "Runtime.evaluate", &what));
+            return;
+        }
+        // What was clicked or typed before is there first, as the person would expect.
+        glib::spawn_future_local(async move {
+            self.protocol.inputs_done().await;
+            drop(self.protocol.send(&self.session, "Runtime.evaluate", &what));
+        });
     }
 }
 

@@ -36,6 +36,8 @@ pub struct State {
     /// It became a file.
     is_file: Cell<bool>,
     autoplay: Cell<Option<AutoplayPolicy>>,
+    /// The way that is being gone now. One it has replaced also tells that it is over.
+    going: Cell<Option<u64>>,
     /// The address that asked for a name and password last.
     gate: RefCell<String>,
 }
@@ -114,7 +116,7 @@ fn set_up(view: &WebView, context: &WebContext, controller: ICoreWebView2Control
 
     let inside = view.imp();
     if let Some(settings) = inside.settings.get() {
-        settings.begin(&core)?;
+        settings.begin(&core, context)?;
     }
     traffic::watch(view, &core.protocol)?;
     if let Some(manager) = inside.manager.get() {
@@ -324,10 +326,19 @@ fn set_out(view: &WebView, way: &ICoreWebView2NavigationStartingEventArgs) -> Re
         modifiers: 0,
     });
     match decide(view, &decision, PolicyDecisionType::NavigationAction) {
-        Outcome::Stay => return com!(way.SetCancel(true)),
+        Outcome::Stay => {
+            if state.going.get().is_none() {
+                view.set_loading(false);
+                view.set_uri(&view.imp().shown.borrow());
+            }
+            return com!(way.SetCancel(true));
+        }
         Outcome::Go => state.autoplay.set(None),
         Outcome::GoWith(policy) => state.autoplay.set(Some(policy)),
     }
+    state
+        .going
+        .set(Some(value(|id| com!(way.NavigationId(id)))));
     let kind = way.cast::<ICoreWebView2NavigationStartingEventArgs3>()?;
     let kind = value(|kind_| com!(kind.NavigationKind(kind_)));
     if kind == COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT {
@@ -354,10 +365,14 @@ fn set_out(view: &WebView, way: &ICoreWebView2NavigationStartingEventArgs) -> Re
 }
 
 fn arrive(view: &WebView, way: &ICoreWebView2NavigationCompletedEventArgs) -> Result<()> {
+    let state = &view.imp().loading;
+    if state.going.get() != Some(value(|id| com!(way.NavigationId(id)))) {
+        return Ok(());
+    }
+    state.going.set(None);
     let is_success = value(|is| com!(way.IsSuccess(is))).as_bool();
     let answer = way.cast::<ICoreWebView2NavigationCompletedEventArgs2>()?;
     let status = value(|status| com!(answer.HttpStatusCode(status)));
-    let state = &view.imp().loading;
     // The engine also calls it a failure when a site answers that there is no such page.
     if !is_success && status == 0 {
         let why = value(|why| com!(way.WebErrorStatus(why)));
@@ -422,6 +437,7 @@ pub fn refused(view: &WebView, address: &str, why: &windows::core::Error) {
     let error = glib::Error::new(NetworkError::Failed, &why.message());
     fail(view, address, &error);
     tell(view, LoadEvent::Finished);
+    view.set_loading(false);
 }
 
 /// A certificate nobody trusts. What it belongs to is not loaded before someone does.
