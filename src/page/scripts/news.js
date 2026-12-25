@@ -22,7 +22,8 @@ const browaiNews = ({ walk, clean, short, isShown, isInteractive, describe, role
   const isThere = (element) => isShown(element) || getComputedStyle(element).display === "contents";
 
     const isMedia = (element) => element.tagName === "VIDEO" || element.tagName === "AUDIO";
-  const clock = (seconds) => Number.isFinite(seconds)
+  // Live pictures have no end; some players say so with a length of centuries.
+  const clock = (seconds) => seconds < 1e7
     ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}` : "an open end";
   function playState(media) {
     const run = media.error ? "broken" : media.ended ? "ended" : media.paused ? "paused" : media.readyState < 3 ? "waiting for data" : "playing";

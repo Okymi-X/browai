@@ -66,6 +66,13 @@ pub async fn look(page: &Page) -> Result<Option<Check>> {
         // The person tests their own site, so its checks are theirs to operate.
         return Ok(None);
     }
+    if page.is_challenge() {
+        return Ok(Some(Check {
+            by: "Cloudflare".into(),
+            whole: true,
+            boxes: Vec::new(),
+        }));
+    }
     let Some(main) = page.frames.main() else {
         bail!("the page is not ready yet");
     };

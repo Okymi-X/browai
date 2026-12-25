@@ -67,6 +67,19 @@ pub fn host(address: &str) -> Option<String> {
     Some(host.to_lowercase())
 }
 
+/// The address without the name and password that can stand in front of the host. They are for
+/// the site only, and what looks like a host there can pretend to be another site.
+pub fn without_sign_in(address: &str) -> String {
+    let Some((scheme, rest)) = address.split_once("://") else {
+        return address.to_owned();
+    };
+    let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
+    match rest[..end].rfind('@') {
+        Some(at) => format!("{scheme}://{}", &rest[at + 1..]),
+        None => address.to_owned(),
+    }
+}
+
 /// Whether a page is served by this computer.
 pub fn is_this_computer(address: &str) -> bool {
     host(address).is_some_and(|host| {
@@ -194,6 +207,17 @@ pub fn is_secret_header(name: &str) -> bool {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn a_sign_in_is_not_part_of_the_address() {
+        let bare = "https://shop.example/a?b=c@d#e@f";
+        assert_eq!(without_sign_in(bare), bare);
+        let whole = "https://ann:p@ss@shop.example/a?b=c@d#e@f";
+        assert_eq!(without_sign_in(whole), bare);
+        assert_eq!(without_sign_in("about:blank"), "about:blank");
+        let trick = "https://evil.example\\@shop.example/";
+        assert_eq!(without_sign_in(trick), trick);
+    }
 
     #[test]
     fn addresses_hosts_and_words() {

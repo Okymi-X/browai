@@ -17,7 +17,7 @@ With an address, such as localhost:47318, that page opens at once.
   --private            Keep nothing on disk; everything is forgotten on exit
   --hidden             No window, except while the AI needs the person to do something
   --size <WxH>         Window or page size (default: 1440x900, hidden: 1280x800)
-    --device <name>      Show pages as on a phone, foldable or tablet, or on one by name,
+  --device <name>      Show pages as on a phone, foldable or tablet, or on one by name,
                        such as 'iPhone 17 Pro' (default: desktop)
   --files <dir>        Folder the AI may upload from; repeatable (default: current folder)
   --downloads <dir>    Where downloads go (default: ~/Downloads/browai)

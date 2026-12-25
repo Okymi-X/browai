@@ -116,7 +116,8 @@
       case "TEXTAREA": return "textbox";
       case "INPUT": return INPUT_ROLES[element.type] || (element.type === "text" ? "textbox" : `${element.type} input`);
       case "AUDIO": case "VIDEO": return element.tagName.toLowerCase();
-      default: return element.isContentEditable ? "textbox" : "clickable";
+      default: return element.isContentEditable ? "textbox" : isInteractive(element) ? "clickable"
+        : /^H[1-6]$/.test(element.tagName) ? "heading" : "text";
     }
   }
 
@@ -198,8 +199,18 @@
     return states.join(", ");
   }
 
+  // Where a link without words goes, or what the makers of the page call a control.
+  function hintOf(element) {
+    if (element.tagName === "A" && element.href) {
+      const { host, pathname, hash } = element;
+      return short(`to ${host === location.host ? "" : host}${pathname}${hash}`);
+    }
+    const inner = element.dataset?.testid || element.id;
+    return /^[a-z][\w-]{2,40}$/i.test(inner || "") ? `called ${inner}` : "";
+  }
+
   const describe = (element) => ({
-    id: idOf(element), role: roleOf(element), name: nameOf(element), state: stateOf(element),
+    id: idOf(element), role: roleOf(element), name: nameOf(element) || hintOf(element), state: stateOf(element),
   });
 
   function topAt(x, y) {
@@ -262,11 +273,11 @@
 
   const isFrame = (element) => element.tagName === "IFRAME" || element.tagName === "FRAME";
 
-  function insideMarked(element, marked) {
+  function markAround(element, marked) {
     for (let node = element.parentElement; node; node = node.parentElement) {
-      if (marked.has(node)) return true;
+      if (marked.has(node)) return marked.get(node);
     }
-    return false;
+    return null;
   }
 
   function announce(element) {
@@ -290,7 +301,10 @@
     return ownsText(element, wanted) ? closestInteractive(element) || element : null;
   }
 
-    // Services park unused challenges far outside the page or shrink them to nothing.
+  const hidesPage = ([, , width, height]) =>
+    Math.min(width, innerWidth) * Math.min(height, innerHeight) > 0.8 * innerWidth * innerHeight;
+
+  // Services park unused challenges far outside the page or shrink them to nothing.
   function checkBoxes(selector) {
     return [...document.querySelectorAll(selector)].filter(isShown).map((element) => element.getBoundingClientRect())
       .filter((box) => box.width > 30 && box.height > 30 && box.right > 0 && box.bottom + scrollY > 0)
@@ -312,26 +326,32 @@
         if (whole && document.querySelector(whole)) return { by, whole: true, boxes: [] };
         const boxes = area ? checkBoxes(area) : [];
         const passed = answer && [...document.querySelectorAll(answer)].some((field) => field.value);
-        if (boxes.length && !passed) return { by, whole: false, boxes };
+        if (boxes.length && !passed) return { by, whole: boxes.some(hidesPage), boxes };
       }
       return null;
     },
     collect({ limit }) {
-      const marks = [], frames = [], marked = new Set();
-      let hidden = 0;
+      const frames = [], marked = new Map();
       for (const element of walk(document)) {
         if (isFrame(element)) {
           if (isShown(element)) frames.push({ index: frameIndex(element), box: contentBox(element) });
           continue;
         }
         if (!isInteractive(element) || !isShown(element)) continue;
-        if (!isNative(element) && insideMarked(element, marked)) continue;
+        const around = markAround(element, marked), isControl = isNative(element) || ROLES.has(element.getAttribute("role"));
+        if (around && !isControl) continue;
         const place = target(element);
         if (!place) continue;
-        marked.add(element);
-        if (marks.length < limit) marks.push({ ...describe(element), ...place });
-        else hidden++;
+        const mark = { ...describe(element), ...place };
+        if (around && around.name === mark.name) {
+          // One thing in two layers. The one that says what it is stands for both.
+          if (around.role === "clickable") around.isDouble = true;
+          else if (!isNative(element)) continue;
+        }
+        marked.set(element, mark);
       }
+      const all = [...marked.values()].filter((mark) => !mark.isDouble), marks = all.slice(0, limit);
+      const hidden = all.length - marks.length;
       let focus = document.activeElement;
       while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;
       const focused = focus && focus !== document.body && !isFrame(focus) ? describe(focus) : null;

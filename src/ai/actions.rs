@@ -234,7 +234,7 @@ pub struct Tabs {
     /// What to do with the tabs.
     #[serde(default, rename = "do")]
     pub act: TabAction,
-    /// Tab number for switch, close, pin, unpin and split.
+    /// Tab number for switch, close, pin, unpin and split. Without it, close closes the tab in front.
     pub id: Option<u32>,
     /// Address or search words for a new tab, or the name of a space.
     pub to: Option<String>,

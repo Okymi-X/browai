@@ -41,7 +41,15 @@ const CRASH_PAUSE: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(20);
 const QUIET: Duration = Duration::from_millis(220);
 const LOAD_LIMIT: Duration = Duration::from_secs(10);
+/// How long a site gets to answer at all. Before that there is nothing to show.
+const ANSWER_LIMIT: Duration = Duration::from_secs(25);
 const BUSY_LIMIT: Duration = Duration::from_millis(2500);
+
+#[derive(PartialEq)]
+enum Awaited {
+    Asked,
+    Coming(String),
+}
 
 pub struct Page {
     pub view: WebView,
@@ -68,6 +76,12 @@ pub struct Page {
     goal: RefCell<String>,
     /// The page did not want to be left, and whoever drives stayed.
     stays: Cell<bool>,
+    /// What was asked for and has no answer yet: first as it was given, and from when the
+    /// engine sets out for it, as the engine names it.
+    awaited: RefCell<Option<Awaited>>,
+    /// What was last asked for did not come: the page before it went somewhere by itself at
+    /// that moment, or the connection was dropped.
+    missed: Cell<bool>,
     /// The person has asked to close the tab.
     closes: Cell<bool>,
 }
@@ -119,6 +133,8 @@ impl Page {
             notes: RefCell::default(),
             goal: RefCell::default(),
             stays: Cell::default(),
+            awaited: RefCell::default(),
+            missed: Cell::default(),
             closes: Cell::default(),
         });
         page.connect_loading(browser);
@@ -219,13 +235,45 @@ impl Page {
 
     /// Loads an address the person or the AI has given.
     pub fn visit(&self, address: &str) {
-        self.goal.replace(address.to_owned());
+        self.missed.set(false);
+        self.awaited.replace(Some(Awaited::Asked));
+        self.goal.replace(policy::without_sign_in(address));
         self.view.load_uri(address);
+    }
+
+    /// Notes the address by which the engine knows what was asked for.
+    fn set_out(&self, is_start: bool) {
+        let mut awaited = self.awaited.borrow_mut();
+        let is_ours = match *awaited {
+            Some(Awaited::Asked) => is_start,
+            Some(Awaited::Coming(_)) => !is_start,
+            None => false,
+        };
+        if is_ours {
+            awaited.replace(Awaited::Coming(self.coming_address()));
+        }
+    }
+
+    /// Waits until the site asked for last answers, or until it is clear that it will not.
+    pub async fn answered(&self) {
+        let started = Instant::now();
+        while started.elapsed() < ANSWER_LIMIT {
+            glib::timeout_future(FIRST_LOOK).await;
+            if self.awaited.borrow().is_none() || !self.is_loading() || self.is_frozen() {
+                return;
+            }
+        }
+    }
+
+    /// Whether the address asked for last was given up without an answer. Only true once.
+    pub fn take_missed(&self) -> bool {
+        self.missed.take()
     }
 
     /// Nothing comes after all, as the page was not to be left.
     pub fn stay(&self) {
         self.goal.take();
+        self.awaited.take();
         self.stays.set(true);
     }
 
@@ -259,7 +307,7 @@ impl Page {
 
     /// The address the engine is working on. It may not have arrived yet.
     pub fn coming_address(&self) -> String {
-        self.view.uri().unwrap_or_default().into()
+        policy::without_sign_in(&self.view.uri().unwrap_or_default())
     }
 
     pub fn title(&self) -> String {
@@ -298,7 +346,8 @@ impl Page {
             let loading = self.is_loading();
             if loading {
                 idle_since = Instant::now();
-            } else if self.network.is_quiet(QUIET) || idle_since.elapsed() > BUSY_LIMIT {
+            } else if self.network.is_quiet(QUIET, BUSY_LIMIT) || idle_since.elapsed() > BUSY_LIMIT
+            {
                 return true;
             }
             if started.elapsed() > LOAD_LIMIT {
@@ -326,10 +375,13 @@ impl Page {
                 LoadEvent::Started => {
                     page.network.page_started();
                     page.stays.set(false);
+                    page.set_out(true);
                     page.clear_prompts();
                     refresh(&owner);
                 }
+                LoadEvent::Redirected => page.set_out(false),
                 LoadEvent::Committed => {
+                    page.awaited.take();
                     // The page before it could still ask while this one was coming.
                     page.clear_prompts();
                     let address = page.coming_address();
@@ -366,6 +418,15 @@ impl Page {
             {
                 page.ask(prompt, &browser);
                 return true;
+            }
+            let was_dropped = error.matches(webkit2gtk::NetworkError::Cancelled)
+                || error.matches(gio::IOErrorEnum::Cancelled);
+            // Loading of the page before it also ends like this, when the next one is asked for.
+            let address = policy::without_sign_in(address);
+            let was_awaited = Some(Awaited::Coming(address.clone()));
+            if *page.awaited.borrow() == was_awaited {
+                page.awaited.take();
+                page.missed.set(was_dropped);
             }
             if !error.matches(webkit2gtk::NetworkError::Cancelled)
                 // A video or sound opened directly loads in the engine's own player.
@@ -416,6 +477,14 @@ impl Page {
             let person = browser.person_in_control();
             browser.library.visited(&address, &self.title(), person);
         }
+    }
+
+    /// Whether this page is only a check of Cloudflare in front of the real one. Cloudflare
+    /// says so in the answer, for programs that have to know.
+    pub fn is_challenge(&self) -> bool {
+        let response = self.view.main_resource().and_then(|main| main.response());
+        let headers = response.and_then(|response| response.http_headers());
+        headers.is_some_and(|headers| headers.one("cf-mitigated").as_deref() == Some("challenge"))
     }
 
     /// The HTTP status the page itself was answered with.
@@ -703,7 +772,7 @@ impl Page {
 pub fn shown_address(view: &WebView) -> String {
     let list = view.back_forward_list();
     let here = list.and_then(|list| list.current_item()?.uri());
-    here.unwrap_or_default().into()
+    policy::without_sign_in(&here.unwrap_or_default())
 }
 
 fn navigation(decision: &PolicyDecision) -> Option<NavigationAction> {
