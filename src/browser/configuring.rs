@@ -1,12 +1,12 @@
 //! Settings: the ones of the whole browser, and handing pages the options of their site.
 
 use super::Browser;
-use crate::actions::{Pace, Settings};
-use crate::devices::{Device, Kind};
+use crate::ai::actions::{Pace, Settings};
+use crate::browser::tabs::Tab;
+use crate::format::devices::{Device, Kind};
 use crate::format::{Format, PageSize};
-use crate::options::{PageOptions, Scope, ZOOM};
 use crate::page::Page;
-use crate::tabs::Tab;
+use crate::settings::options::{PageOptions, Scope, ZOOM};
 use anyhow::{Context as _, Result, bail};
 use gtk::glib;
 use gtk::prelude::*;
@@ -22,7 +22,7 @@ impl Browser {
     pub async fn configure(&self, change: Settings) -> Result<()> {
         change.page.check()?;
         let exact = change.size.as_deref().filter(|size| *size != "auto");
-        let exact = exact.map(crate::config::parse_size).transpose()?;
+        let exact = exact.map(crate::settings::config::parse_size).transpose()?;
         if change
             .awake_tabs
             .is_some_and(|n| !(1..=Self::MOST_AWAKE).contains(&n))
@@ -86,7 +86,7 @@ impl Browser {
             self.awake_tabs.set(count);
         }
         if let Some(languages) = &change.languages {
-            crate::policy::languages(languages)?;
+            crate::settings::policy::languages(languages)?;
             self.options.set_languages(languages.clone());
             self.speak(languages);
         }

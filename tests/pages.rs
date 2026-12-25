@@ -3,17 +3,18 @@
 
 mod support;
 
+use browai::ai::session::Session;
 use browai::browser::Browser;
-use browai::config::Config;
+use browai::browser::downloads::State;
 use browai::control::{self, At, Click, Typing};
 use browai::devtools;
-use browai::downloads::State;
 use browai::page::Page;
-use browai::perceive::{self, Survey};
-use browai::policy;
-use browai::prompt::Answer;
-use browai::session::Session;
-use browai::shell::{Shell, inspector, style_sheet};
+use browai::page::prompt::Answer;
+use browai::settings::config::Config;
+use browai::settings::policy;
+use browai::shell::developer::inspector;
+use browai::shell::{Shell, style_sheet};
+use browai::sight::perceive::{self, Survey};
 use gtk::glib;
 use gtk::prelude::*;
 use serde_json::{Value, json};
@@ -1521,8 +1522,10 @@ async fn errors_of_the_person_stay_theirs(fixture: &Fixture) {
     while page.frames.errors() < 2 || page.view.is_loading() {
         glib::timeout_future(Duration::from_millis(20)).await;
     }
-    let mine = browai::audit::check(browser, &page, 0).await.unwrap();
-    assert_eq!(mine.of(browai::audit::Kind::Script).count(), 2);
+    let mine = browai::devtools::audit::check(browser, &page, 0)
+        .await
+        .unwrap();
+    assert_eq!(mine.of(browai::devtools::audit::Kind::Script).count(), 2);
     assert_eq!(page.network.tally().failed(), 1);
     // A little later, because the clock counts in milliseconds.
     glib::timeout_future(Duration::from_millis(5)).await;

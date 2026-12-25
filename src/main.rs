@@ -2,14 +2,15 @@
 //! a person it is an ordinary browser window.
 
 use anyhow::{Context as _, Result};
+use browai::ai::server;
+use browai::ai::session::{Job, Session};
 use browai::browser::Browser;
-use browai::config::{self, Command, Config, Places};
-use browai::console::Console;
+use browai::devtools::console::Console;
 use browai::engine;
 use browai::format::Format;
-use browai::server;
-use browai::session::{Job, Session};
-use browai::shell::{Shell, inspector};
+use browai::settings::config::{self, Command, Config, Places};
+use browai::shell::Shell;
+use browai::shell::developer::inspector;
 use futures_channel::mpsc;
 use futures_util::StreamExt;
 use gtk::glib;

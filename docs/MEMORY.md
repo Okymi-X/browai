@@ -1,7 +1,7 @@
 # Memory
 
 ## Current state
-- T-024 (real devices) done. Next: T-025 order src/ into folders; then rebuild the package and clean up storage. Nothing pushed.
+- T-001 to T-025 done and merged into local main. Nothing pushed. Open by the owner: install the package, register the MCP server, gst-plugins-bad with the next full system update.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
@@ -23,6 +23,7 @@
 - 2026-12-25 T-021: Below 680 px the sidebar slides away by itself, with a visible handle; everything fits from 420 x 360 px on; an empty tab follows light and dark because it belongs to the window
 - 2026-12-25 T-023: What a page asks is a card of the window over that page, not a dialog of the engine, so the browser names the site itself and it works the same by keyboard, narrow and dark
 - 2026-12-25 T-024: A device larger than the window is shown smaller through the page zoom (width / true width), so innerWidth and media queries are always those of the device and all position code, which already divides by the zoom, stays right
+- 2026-12-25 T-025: src/ has one folder per topic with mod.rs as its main part; shell/ is divided the same way. Own parts are linked as devices::, others as crate::format::devices::
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -37,7 +38,7 @@
 - 2026-12-24 T-007: Swipes do not scroll -> the engine gets the touch events but its own touch scrolling does not start from synthesized ones -> scroll uses the wheel in every format
 - 2026-12-24 T-009: A page process aborted once inside WebKit during dark mode, split view and format changes; five repeats did not -> cause unknown -> crashed pages are loaded again once and reported
 - 2026-12-24 T-009: Window opens wider than the screen after a hidden handoff -> the offscreen size request was still set -> fit the pages before showing the window
-- 2026-12-24 T-010: Video and sound never start in a hidden browser -> the engine treats pages in GtkOffscreenWindow as not in a window -> src/shell/offstage.rs is a normal GtkWindow with an offscreen surface; two GDK monitor warnings per page are harmless
+- 2026-12-24 T-010: Video and sound never start in a hidden browser -> the engine treats pages in GtkOffscreenWindow as not in a window -> src/shell/window/offstage.rs is a normal GtkWindow with an offscreen surface; two GDK monitor warnings per page are harmless
 - 2026-12-24 T-010: The first key after opening a page is ignored -> document.hasFocus() is still false -> control::take_keyboard waits 60 ms after giving the page the focus
 - 2026-12-24 T-011: A blocked host does not open when visited from a page that blocks it -> the rules of the old page are checked before the new address is known -> the last rule exempts top-level documents
 - 2026-12-24 T-016: Hidden pages take 70 MB more each on computers with NVIDIA -> page processes load that driver through EGL -> engine::prepare selects Mesa when another graphics unit exists
@@ -55,7 +56,7 @@
 - 2026-12-25 T-021: Keyboard focus can enter a gtk::Revealer only after child-revealed; set_focus_visible draws nothing by itself, the focused widget has to be redrawn
 - 2026-12-25 T-022: WebKit's uri() of a view is the next address as soon as a redirect names it, while the old page still runs: use Page::address (from the history) for every rule and name, Page::place for lists
 - 2026-12-25 T-022: For a link to another site the engine names the new address only when the page is shown, too late for its settings: they go on at the response decision of the main frame
-- 2026-12-25 T-023: An untrusted certificate is reported only once per host -> later loads fail as 'Operation was cancelled' -> browser/trusting.rs keeps it and asks again
+- 2026-12-25 T-023: An untrusted certificate is reported only once per host -> later loads fail as 'Operation was cancelled' -> src/browser/trusting.rs keeps it and asks again
 - 2026-12-25 T-023: After 'Stay' the engine says for ever that the page is loading -> use Page::is_loading, never view.is_loading
 - 2026-12-25 T-023: A wrapped label in a ScrolledWindow is measured at its narrowest width and leaves a tall empty space -> measure with preferred_height_for_width at the real width (Question::fit)
 - 2026-12-25 T-023: Grey rim at round corners of outlined parts -> the background shorthand resets background-clip -> keep the padding-box rule last in shell.css

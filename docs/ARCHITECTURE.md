@@ -4,39 +4,71 @@
 `browai` is a GTK application that embeds WebKitGTK. The GTK main thread owns every tab and runs AI actions one at a time as async tasks. A second thread serves MCP on stdio and passes actions over a channel. Nothing listens on the network.
 
 ## Components
-- `src/config.rs`: command line options and defaults.
-- `src/policy.rs`: what may be opened, uploaded, saved and shown (trust boundary).
-- `src/vision.rs`: image size limits, coordinate scaling, drawing marks, JPEG encoding.
-- `src/frames.rs`, `src/agent.js`: a perception script in an isolated world in every frame, and the private channel to it.
-- `src/perceive.rs`, `src/refs.rs`: one view of the page from all frames, with stable element numbers.
-- `src/input.rs`: real GDK mouse, wheel, touch and keyboard events.
-- `src/devices.rs`: the phones, foldables and tablets with their sizes and identification; `src/format.rs`: which one pages are shown on, how it is held, and how large that is in the window. `Shell::fit` alone sets the zoom of a page. `src/shell/chooser.rs`: the card to choose.
-- `src/page.rs`, `src/prompt.rs`, `src/network.rs`: one live page, what it asks, what it requests, when it has settled.
-- `src/browser.rs`: who is in control, engine options, and what the tabs share. `src/browser/tabbing.rs`, `src/tabs.rs`: opening, showing, grouping, splitting, sleeping and restoring tabs.
-- `src/engine.rs`: profile folder and lock, site data, memory limits, sandbox.
-- `src/library.rs`: history, bookmarks and saved tabs, as JSON files in the profile folder.
-- `src/downloads.rs`: files saved by websites.
-- `src/hand.rs`: the AI's mouse or finger: how it travels, presses, holds and lets go, built on `src/input.rs`. `src/shell/cursor.rs` shows it to the person.
-- `src/control.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on both.
-- `src/human.rs`: recognises human checks, waits for automatic ones, keeps the AI off the others. New services are added to `CHECKS` in `src/agent.js`.
-- `src/human.rs`, `src/session/handing.rs`, `src/notify.rs`: recognising human checks, giving the browser to the person and back, and the notification for it.
-- `brand/`: the logo and `build.py`, which makes the icons. `src/shell/brand.rs` shows them in the window.
-- `src/options.rs`: what is set for every site and per site, kept in `settings.json` of the profile. `src/browser/configuring.rs` applies it for the AI and `src/browser/preferring.rs` for the person, whose choices for the whole browser are remembered too; `src/blocking.rs` compiles blocked hosts into rules of the engine. A page puts the settings of its site on when the answer arrives, after all redirects and before anything of it runs.
-- `src/news.js`, `src/timeline.rs`: what changes in each frame, and the story of a page: actions, requests and changes with their likely cause.
-- `src/watch.rs`, `src/motion.rs`: watching over time: which moments to keep and where the picture changed.
-- `src/raw.rs`: the few WebKit calls without safe bindings.
-- `src/activity.rs`: what the AI is doing and its last steps, in words for the person; `src/session/telling.rs` has the words. `src/shell/rail.rs` (the bar) and `src/shell/request.rs` (a request of the AI) show them.
-- `src/audit.rs`, `src/audit.js`: the check of a page for its makers, at several widths, for the person and the AI. `src/browser/developing.rs`: what the developer bar asks for.
-- `src/shell/developer.rs` (the bar), `src/shell/grip.rs` (handles that change a size), `src/shell/spot.rs` (the frame around a fault).
-- `src/shell/inspector.rs`: where the engine's web inspector appears. `src/shell/inspector.css` changes its look: at the start the engine's own style sheet, our colours and this file are written to the session's runtime folder, and GLib hands that file to the inspector instead of the built-in one (`G_RESOURCE_OVERLAYS`). An inspector of another engine version still works; at worst it looks partly like the engine's.
-- `src/shell/settings.rs`: the settings of the person, made of the controls in `src/shell/fields.rs`.
-- `src/shell/question.rs`: what a page asks the person, as a card over that page. `src/prompt.rs` holds the questions in their order, and `src/browser/trusting.rs` the certificates that were refused, because the engine names each only once.
-- `src/shell/drawer.rs`: the sidebar beside the page, or sliding over it. `src/shell/naming.rs`: the name of the space in it. `src/shell/focus.rs`: the keyboard's way through the window.
-- `src/shell/frame.rs`: the frame and controls of the window; `src/shell/desktop.rs` hides it, on Hyprland with a command on that desktop's own socket.
-- `src/shell.rs`, `src/shell.css`: the window for the person, its layout and colours, and the offscreen place of a hidden browser. `src/shell/`: its parts, `offstage.rs` (the window of a hidden browser), `sidebar.rs`, `palette.rs`, `findbar.rs`, `shortcuts.rs`, and `widgets.rs` with what they share. The parts only call `Browser`; they hold no browser state.
-- `src/actions.rs`, `src/session.rs`, `src/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.
-- `src/devtools.rs`, `src/console.rs`, `src/memory.rs`: scripts, console, network, saved pages and memory use.
-- `src/server.rs`: MCP tools.
+Every folder in `src/` is one topic. Its `mod.rs` says what the folder is for and holds the main part of it; only `main.rs` (start) and `lib.rs` (list of the topics) stand beside the folders.
+
+### `src/ai/`
+The side of the AI: what it can ask for, the one path that runs it, what it gets back.
+- `src/ai/activity.rs`: what the AI is doing and its last steps, in words for the person; `src/ai/session/telling.rs` has the words. `src/shell/driving/rail.rs` (the bar) and `src/shell/driving/request.rs` (a request of the AI) show them.
+- `src/ai/actions.rs`, `src/ai/session/mod.rs`, `src/ai/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.
+- `src/ai/server.rs`: MCP tools.
+
+### `src/browser/`
+Who is in control, and everything the tabs share.
+- `src/browser/mod.rs`: who is in control, engine options, and what the tabs share. `src/browser/tabbing.rs`, `src/browser/tabs.rs`: opening, showing, grouping, splitting, sleeping and restoring tabs.
+- `src/browser/library.rs`: history, bookmarks and saved tabs, as JSON files in the profile folder.
+- `src/browser/downloads.rs`: files saved by websites.
+
+### `src/page/`
+One live page: its frames, requests and questions. `scripts/` runs inside pages.
+- `src/page/frames.rs`, `src/page/scripts/agent.js`: a perception script in an isolated world in every frame, and the private channel to it.
+- `src/page/mod.rs`, `src/page/prompt.rs`, `src/page/network.rs`: one live page, what it asks, what it requests, when it has settled.
+- `src/page/scripts/news.js`, `src/sight/timeline.rs`: what changes in each frame, and the story of a page: actions, requests and changes with their likely cause.
+
+### `src/sight/`
+What the AI sees, now and over time.
+- `src/sight/vision.rs`: image size limits, coordinate scaling, drawing marks, JPEG encoding.
+- `src/sight/perceive.rs`, `src/sight/refs.rs`: one view of the page from all frames, with stable element numbers.
+- `src/sight/watch.rs`, `src/sight/motion.rs`: watching over time: which moments to keep and where the picture changed.
+
+### `src/control/`
+What the hands of the AI do on a page.
+- `src/control/input.rs`: real GDK mouse, wheel, touch and keyboard events.
+- `src/control/hand.rs`: the AI's mouse or finger: how it travels, presses, holds and lets go, built on `src/control/input.rs`. `src/shell/driving/cursor.rs` shows it to the person.
+- `src/control/mod.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on both.
+- `src/control/human.rs`: recognises human checks, waits for automatic ones, keeps the AI off the others. New services are added to `CHECKS` in `src/page/scripts/agent.js`.
+- `src/control/human.rs`, `src/ai/session/handing.rs`, `src/browser/notify.rs`: recognising human checks, giving the browser to the person and back, and the notification for it.
+
+### `src/engine/`
+Setting up WebKit, and its calls without safe bindings.
+- `src/engine/mod.rs`: profile folder and lock, site data, memory limits, sandbox.
+- `src/engine/raw.rs`: the few WebKit calls without safe bindings.
+
+### `src/format/`
+What pages are shown on.
+- `src/format/devices.rs`: the phones, foldables and tablets with their sizes and identification; `src/format/mod.rs`: which one pages are shown on, how it is held, and how large that is in the window. `Shell::fit` alone sets the zoom of a page. `src/shell/cards/chooser.rs`: the card to choose.
+
+### `src/settings/`
+What can be chosen and what is allowed.
+- `src/settings/config.rs`: command line options and defaults.
+- `src/settings/policy.rs`: what may be opened, uploaded, saved and shown (trust boundary).
+- `src/settings/options.rs`: what is set for every site and per site, kept in `settings.json` of the profile. `src/browser/configuring.rs` applies it for the AI and `src/browser/preferring.rs` for the person, whose choices for the whole browser are remembered too; `src/engine/blocking.rs` compiles blocked hosts into rules of the engine. A page puts the settings of its site on when the answer arrives, after all redirects and before anything of it runs.
+
+### `src/devtools/`
+For people who build websites, and for the AI helping them.
+- `src/devtools/audit.rs`, `src/page/scripts/audit.js`: the check of a page for its makers, at several widths, for the person and the AI. `src/browser/developing.rs`: what the developer bar asks for.
+- `src/devtools/mod.rs`, `src/devtools/console.rs`, `src/engine/memory.rs`: scripts, console, network, saved pages and memory use.
+
+### `src/shell/`
+The window for the person.
+- `src/shell/mod.rs`, `src/shell/shell.css`: the layout of the window, its look and colours. The parts only call `Browser`; they hold no browser state.
+- `src/shell/window/`: the window itself, with `offstage.rs` for a hidden browser and `shortcuts.rs`. `src/shell/sidebar/`: the sidebar. `src/shell/driving/`: how the AI shows what it does. `src/shell/cards/`: what lies over the pages for a while, with `palette.rs` and `findbar.rs`. `src/shell/developer/`: the bar for people who build websites. `src/shell/widgets/`: what they share.
+- `brand/`: the logo and `build.py`, which makes the icons. `src/shell/widgets/brand.rs` shows them in the window.
+- `src/shell/developer/mod.rs` (the bar), `src/shell/window/grip.rs` (handles that change a size), `src/shell/developer/spot.rs` (the frame around a fault).
+- `src/shell/developer/inspector.rs`: where the engine's web inspector appears. `src/shell/developer/inspector.css` changes its look: at the start the engine's own style sheet, our colours and this file are written to the session's runtime folder, and GLib hands that file to the inspector instead of the built-in one (`G_RESOURCE_OVERLAYS`). An inspector of another engine version still works; at worst it looks partly like the engine's.
+- `src/shell/cards/settings.rs`: the settings of the person, made of the controls in `src/shell/widgets/fields.rs`.
+- `src/shell/cards/question.rs`: what a page asks the person, as a card over that page. `src/page/prompt.rs` holds the questions in their order, and `src/browser/trusting.rs` the certificates that were refused, because the engine names each only once.
+- `src/shell/sidebar/drawer.rs`: the sidebar beside the page, or sliding over it. `src/shell/sidebar/naming.rs`: the name of the space in it. `src/shell/window/focus.rs`: the keyboard's way through the window.
+- `src/shell/window/frame.rs`: the frame and controls of the window; `src/shell/window/desktop.rs` hides it, on Hyprland with a command on that desktop's own socket.
 
 ## Data flow
 1. The MCP client calls a tool; the server thread sends the action to the main thread.

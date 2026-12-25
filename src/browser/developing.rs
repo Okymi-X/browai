@@ -1,11 +1,12 @@
 //! What the person uses while building a website: page widths, the inspector, the check.
 
 use super::Browser;
-use crate::audit::{self, Audit, Fault};
+use crate::devtools::audit::{self, Audit, Fault};
 use crate::format::PageSize;
-use crate::options::DeveloperBar;
 use crate::page::Page;
-use crate::{perceive, policy};
+use crate::settings::options::DeveloperBar;
+use crate::settings::policy;
+use crate::sight::perceive;
 use anyhow::{Context as _, Result};
 use gtk::glib;
 use std::rc::Rc;

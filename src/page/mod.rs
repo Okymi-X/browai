@@ -1,0 +1,776 @@
+//! One live page: a web view, its frames, its network log and whatever it is asking.
+
+pub mod frames;
+pub mod network;
+pub mod prompt;
+
+use crate::browser::Browser;
+use crate::control::input::{self, Button};
+use crate::engine::raw::{self, Filter};
+use crate::settings::options::{Autoplay, PageOptions};
+use crate::settings::policy;
+use crate::shell::driving::cursor::Cursor;
+use frames::Frames;
+use network::Network;
+use prompt::Prompt;
+
+use crate::sight::timeline::Timeline;
+use crate::sight::vision::View;
+use gtk::cairo::ImageSurface;
+use gtk::gio;
+use gtk::glib::{self, prelude::*};
+use gtk::prelude::*;
+use serde_json::json;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
+use webkit2gtk::{
+    AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, LoadEvent, NavigationAction,
+    NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, PermissionRequest,
+    PermissionRequestExt, PointerLockPermissionRequest, PolicyDecision, PolicyDecisionExt,
+    PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, Settings, SettingsExt,
+    SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
+    UserContentManagerExt, UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt, WebView,
+    WebViewExt, WebsitePolicies,
+};
+
+const FIRST_LOOK: Duration = Duration::from_millis(80);
+/// A page that crashes twice within this time is left alone.
+const CRASH_PAUSE: Duration = Duration::from_secs(60);
+const POLL: Duration = Duration::from_millis(20);
+const QUIET: Duration = Duration::from_millis(220);
+const LOAD_LIMIT: Duration = Duration::from_secs(10);
+const BUSY_LIMIT: Duration = Duration::from_millis(2500);
+
+pub struct Page {
+    pub view: WebView,
+    pub frames: Rc<Frames>,
+    pub network: Rc<Network>,
+    pub timeline: Timeline,
+    pub pointer: Cell<Option<(f64, f64)>>,
+    /// The mouse button that is held down across actions.
+    pub held: Cell<Option<Button>>,
+    /// Shows the person what the AI's hand does.
+    pub cursor: Rc<Cursor>,
+    /// Used with a finger instead of a mouse.
+    pub touch: Cell<bool>,
+    /// What the last image showed, so positions in it can be mapped to the page.
+    pub seen: Cell<Option<View>>,
+    crashed: Cell<Option<Instant>>,
+    options: RefCell<PageOptions>,
+    /// The AI may operate human checks on pages of this computer.
+    pub owns_checks: bool,
+    /// What is asked, the first in front.
+    prompts: RefCell<VecDeque<Rc<Prompt>>>,
+    notes: RefCell<Vec<String>>,
+    /// Where the browser has sent this page, until something arrives.
+    goal: RefCell<String>,
+    /// The page did not want to be left, and whoever drives stayed.
+    stays: Cell<bool>,
+    /// The person has asked to close the tab.
+    closes: Cell<bool>,
+}
+
+/// What a new page is created from.
+pub enum Origin<'a> {
+    Context(&'a WebContext),
+    /// A page opened by another page shares its process and session.
+    Opener(&'a Page),
+}
+
+impl Page {
+    pub fn new(
+        origin: &Origin<'_>,
+        cursor: Rc<Cursor>,
+        browser: &Weak<Browser>,
+        owns_checks: bool,
+    ) -> Rc<Self> {
+        let builder = WebView::builder().settings(&settings());
+        let (view, frames) = match origin {
+            Origin::Context(context) => {
+                let (manager, frames) = Frames::install();
+                let builder = builder.web_context(*context).user_content_manager(&manager);
+                (builder.build(), frames)
+            }
+            // The engine keeps using the opener's script channel for such a page.
+            Origin::Opener(opener) => {
+                opener.frames.share();
+                (
+                    builder.related_view(&opener.view).build(),
+                    opener.frames.clone(),
+                )
+            }
+        };
+        let page = Rc::new(Self {
+            view,
+            frames,
+            network: Rc::default(),
+            timeline: Timeline::default(),
+            pointer: Cell::default(),
+            held: Cell::default(),
+            cursor,
+            touch: Cell::default(),
+            seen: Cell::default(),
+            crashed: Cell::default(),
+            options: RefCell::default(),
+            owns_checks,
+            prompts: RefCell::default(),
+            notes: RefCell::default(),
+            goal: RefCell::default(),
+            stays: Cell::default(),
+            closes: Cell::default(),
+        });
+        page.connect_loading(browser);
+        page.connect_policy(browser);
+        page.connect_prompts(browser);
+        page.connect_windows(browser);
+        page.connect_display(browser);
+        page.connect_guard(browser);
+        page.connect_tools(browser);
+        page
+    }
+
+    /// Tools for people who build the page.
+    fn connect_tools(&self, browser: &Weak<Browser>) {
+        let (owner, view) = (browser.clone(), self.view.clone());
+        // The browser itself may still be in the making.
+        glib::idle_add_local_once(move || {
+            if let Some(browser) = owner.upgrade() {
+                browser.shell.inspectors.serve(&view);
+            }
+        });
+        let owner = browser.clone();
+        self.frames.on_errors(move || {
+            if let Some(browser) = owner.upgrade() {
+                browser.refresh();
+            }
+        });
+    }
+
+    /// Puts on the options of a site. Returns false when nothing is different.
+    pub fn wear(&self, options: PageOptions) -> bool {
+        if *self.options.borrow() == options {
+            return false;
+        }
+
+        if let Some(settings) = WebViewExt::settings(&self.view) {
+            settings.set_minimum_font_size(options.minimum_font.unwrap_or(0));
+            settings.set_auto_load_images(options.images.unwrap_or(true));
+            settings.set_enable_javascript_markup(options.javascript.unwrap_or(true));
+        }
+        if let Some(manager) = self.view.user_content_manager() {
+            manager.remove_all_style_sheets();
+            if let Some(style) = options.style.as_deref().filter(|style| !style.is_empty()) {
+                manager.add_style_sheet(&UserStyleSheet::new(
+                    style,
+                    UserContentInjectedFrames::AllFrames,
+                    UserStyleLevel::Author,
+                    &[],
+                    &[],
+                ));
+            }
+        }
+        self.options.replace(options);
+        true
+    }
+
+    /// Tells sites what kind of browser this is; empty is the normal way.
+    pub fn identify(&self, agent: &str) {
+        if let Some(settings) = WebViewExt::settings(&self.view) {
+            settings.set_user_agent((!agent.is_empty()).then_some(agent));
+        }
+    }
+
+    pub fn block(&self, filter: Option<&Filter>) {
+        if let Some(manager) = self.view.user_content_manager() {
+            raw::set_filter(&manager, filter);
+        }
+    }
+
+    pub fn note(&self, text: impl Into<String>) {
+        let text = text.into();
+        self.timeline.noted(&text);
+        self.notes.borrow_mut().push(text);
+    }
+
+    pub fn take_notes(&self) -> Vec<String> {
+        self.notes.take()
+    }
+
+    /// The question to answer first.
+    pub fn prompt(&self) -> Option<Rc<Prompt>> {
+        self.prompts.borrow().front().cloned()
+    }
+
+    /// The first question has its answer; the next one is up.
+    pub fn next_prompt(&self) {
+        self.prompts.borrow_mut().pop_front();
+    }
+
+    /// The page that asked is gone. The engine takes that as a no.
+    fn clear_prompts(&self) {
+        self.prompts.take();
+    }
+
+    pub fn is_frozen(&self) -> bool {
+        self.prompt().is_some_and(|prompt| prompt.freezes_page())
+    }
+
+    /// Loads an address the person or the AI has given.
+    pub fn visit(&self, address: &str) {
+        self.goal.replace(address.to_owned());
+        self.view.load_uri(address);
+    }
+
+    /// Nothing comes after all, as the page was not to be left.
+    pub fn stay(&self) {
+        self.goal.take();
+        self.stays.set(true);
+    }
+
+    /// Whether something is on its way. The engine goes on saying so when it was told to stay.
+    pub fn is_loading(&self) -> bool {
+        self.view.is_loading() && !self.stays.get()
+    }
+
+    /// Closes the page unless it asks whether to leave it and the person stays. The engine
+    /// does not wait for a page that hangs.
+    pub fn close(&self) {
+        self.closes.set(true);
+        self.view.try_close();
+    }
+
+    /// The address of the page that is shown.
+    pub fn address(&self) -> String {
+        shown_address(&self.view)
+    }
+
+    /// What lists and the address field say: where the browser has sent the page, and once
+    /// something has arrived, where it is.
+    pub fn place(&self) -> String {
+        let goal = self.goal.borrow().clone();
+        if goal.is_empty() {
+            self.address()
+        } else {
+            goal
+        }
+    }
+
+    /// The address the engine is working on. It may not have arrived yet.
+    pub fn coming_address(&self) -> String {
+        self.view.uri().unwrap_or_default().into()
+    }
+
+    pub fn title(&self) -> String {
+        self.view.title().unwrap_or_default().into()
+    }
+
+    /// The zoom that is set for this page. The window decides how much of it there is room for.
+    pub fn zoom(&self) -> f64 {
+        self.options.borrow().zoom.unwrap_or(1.0)
+    }
+
+    /// The size on the screen.
+    pub fn size(&self) -> (f64, f64) {
+        (
+            f64::from(self.view.allocated_width()),
+            f64::from(self.view.allocated_height()),
+        )
+    }
+
+    /// The size in the pixels the page itself counts in.
+    pub fn own_size(&self) -> (i32, i32) {
+        let ((width, height), zoom) = (self.size(), self.view.zoom_level());
+        ((width / zoom) as i32, (height / zoom) as i32)
+    }
+
+    /// Waits until the page has loaded and stopped requesting things. Returns false when
+    /// it was still loading at the limit.
+    pub async fn settle(&self) -> bool {
+        glib::timeout_future(FIRST_LOOK).await;
+        let started = Instant::now();
+        let mut idle_since = started;
+        loop {
+            if self.is_frozen() {
+                return true;
+            }
+            let loading = self.is_loading();
+            if loading {
+                idle_since = Instant::now();
+            } else if self.network.is_quiet(QUIET) || idle_since.elapsed() > BUSY_LIMIT {
+                return true;
+            }
+            if started.elapsed() > LOAD_LIMIT {
+                return !loading;
+            }
+            glib::timeout_future(POLL).await;
+        }
+    }
+
+    pub async fn capture(&self) -> anyhow::Result<ImageSurface> {
+        let snapshot = self
+            .view
+            .snapshot_future(SnapshotRegion::Visible, SnapshotOptions::NONE);
+        let surface = glib::future_with_timeout(Duration::from_secs(10), snapshot)
+            .await
+            .map_err(|_| anyhow::anyhow!("the page did not draw in time"))??;
+        ImageSurface::try_from(surface).map_err(|_| anyhow::anyhow!("unexpected kind of capture"))
+    }
+
+    fn connect_loading(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
+        self.view.connect_load_changed(move |_, event| {
+            let Some(page) = page.upgrade() else { return };
+            match event {
+                LoadEvent::Started => {
+                    page.network.page_started();
+                    page.stays.set(false);
+                    page.clear_prompts();
+                    refresh(&owner);
+                }
+                LoadEvent::Committed => {
+                    // The page before it could still ask while this one was coming.
+                    page.clear_prompts();
+                    let address = page.coming_address();
+                    page.goal.take();
+                    page.timeline.opened(&address);
+                    dress(&owner, &page, &address);
+                }
+                LoadEvent::Finished => {
+                    // What did not arrive leaves the page before it, with what that needs.
+                    dress(&owner, &page, &page.address());
+                    page.network.page_finished();
+                    page.timeline.loaded();
+                    page.remember_visit(&owner);
+                }
+                _ => {}
+            }
+        });
+        let page = Rc::downgrade(self);
+        // Also after a jump within the page, which loads nothing.
+        self.view.connect_is_loading_notify(move |view| {
+            if let Some(page) = page.upgrade().filter(|_| !view.is_loading()) {
+                page.goal.take();
+                page.stays.set(false);
+            }
+        });
+        let page = Rc::downgrade(self);
+        let owner = browser.clone();
+        self.view.connect_load_failed(move |_, _, address, error| {
+            let Some((page, browser)) = page.upgrade().zip(owner.upgrade()) else {
+                return false;
+            };
+            if error.matches(gio::IOErrorEnum::Cancelled)
+                && let Some(prompt) = browser.doubted(address)
+            {
+                page.ask(prompt, &browser);
+                return true;
+            }
+            if !error.matches(webkit2gtk::NetworkError::Cancelled)
+                // A video or sound opened directly loads in the engine's own player.
+                && !error.matches(webkit2gtk::PluginError::WillHandleLoad)
+                && !error.matches(webkit2gtk::PolicyError::FrameLoadInterruptedByPolicyChange)
+            {
+                page.note(format!("loading {address} failed: {}", error.message()));
+            }
+            false
+        });
+        let (network, owner) = (self.network.clone(), browser.clone());
+        self.view
+            .connect_resource_load_started(move |_, resource, request| {
+                let watched = owner
+                    .upgrade()
+                    .is_some_and(|browser| !browser.person_in_control());
+                network.track(resource, request, watched);
+            });
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
+        self.view.connect_web_process_terminated(move |_, _| {
+            if let Some(page) = page.upgrade() {
+                page.recover(&owner);
+            }
+        });
+    }
+
+    /// Loads a crashed page again, unless it only just crashed before.
+    fn recover(&self, browser: &Weak<Browser>) {
+        let before = self.crashed.replace(Some(Instant::now()));
+        let text = if before.is_some_and(|before| before.elapsed() < CRASH_PAUSE) {
+            "The page crashed again. Reload it to try once more."
+        } else {
+            self.view.reload();
+            "The page crashed and was loaded again; anything typed there is gone."
+        };
+        self.clear_prompts();
+        self.note(text);
+        if let Some(browser) = browser.upgrade() {
+            browser.set_status(text);
+        }
+    }
+
+    /// Adds the page to the history, unless it was an error or not from the web.
+    fn remember_visit(&self, browser: &Weak<Browser>) {
+        let address = self.address();
+        let arrived = self.status().is_some_and(|status| status < 400);
+        if let (true, Some(browser)) = (arrived && address.starts_with("http"), browser.upgrade()) {
+            let person = browser.person_in_control();
+            browser.library.visited(&address, &self.title(), person);
+        }
+    }
+
+    /// The HTTP status the page itself was answered with.
+    pub fn status(&self) -> Option<u32> {
+        let response = self.view.main_resource()?.response()?;
+        Some(response.status_code()).filter(|status| *status > 0)
+    }
+
+    /// Playing, loading or asking something.
+    pub fn is_busy(&self) -> bool {
+        self.view.is_playing_audio() || self.is_loading() || self.prompt().is_some()
+    }
+
+    /// Whether something was typed or chosen here that sleeping would lose. A page that
+    /// does not answer counts as holding input.
+    pub async fn holds_input(&self) -> bool {
+        for frame in self.frames.every() {
+            let edited = self
+                .frames
+                .call::<bool>(&frame.token, "edited", json!({}))
+                .await;
+            if edited.unwrap_or(true) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Keeps the window's address bar, tab names and buttons current.
+    fn connect_display(&self, browser: &Weak<Browser>) {
+        for property in [
+            "title",
+            "favicon",
+            "uri",
+            "is-loading",
+            "is-playing-audio",
+            "camera-capture-state",
+            "microphone-capture-state",
+            "display-capture-state",
+        ] {
+            let owner = browser.clone();
+            self.view
+                .connect_notify_local(Some(property), move |_, _| refresh(&owner));
+        }
+        let owner = browser.clone();
+        self.view.connect_focus_in_event(move |view, _| {
+            if let Some(browser) = owner.upgrade() {
+                browser.view_focused(view);
+            }
+            glib::Propagation::Proceed
+        });
+        for (full, connect) in [
+            (
+                true,
+                WebView::connect_enter_fullscreen as fn(&WebView, _) -> _,
+            ),
+            (false, WebView::connect_leave_fullscreen),
+        ] {
+            let owner = browser.clone();
+            connect(
+                &self.view,
+                Box::new(move |_: &WebView| {
+                    if let Some(browser) = owner.upgrade() {
+                        browser.shell.fill_screen(full);
+                    }
+                    false
+                }) as Box<dyn Fn(&WebView) -> bool>,
+            );
+        }
+    }
+
+    /// While the AI drives, the person's mouse and keys do not reach the page.
+    fn connect_guard(&self, browser: &Weak<Browser>) {
+        let owner = browser.clone();
+        self.view.connect_event(move |_, event| {
+            use gtk::gdk::EventType::{
+                ButtonPress, ButtonRelease, KeyPress, KeyRelease, MotionNotify, Scroll, TouchBegin,
+                TouchCancel, TouchEnd, TouchUpdate,
+            };
+            let is_input = matches!(
+                event.event_type(),
+                ButtonPress
+                    | ButtonRelease
+                    | KeyPress
+                    | KeyRelease
+                    | MotionNotify
+                    | Scroll
+                    | TouchBegin
+                    | TouchCancel
+                    | TouchEnd
+                    | TouchUpdate
+            );
+            let Some(browser) = owner.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            let ai_drives = !browser.person_in_control();
+            if is_input && !ai_drives && event.event_type() != MotionNotify {
+                browser.person_acts();
+            }
+            if is_input && ai_drives && !input::is_ours(event) {
+                if matches!(event.event_type(), ButtonPress | KeyPress | TouchBegin) {
+                    browser.shell.rail.remind(&browser);
+                }
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        });
+    }
+
+    fn connect_policy(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
+        self.view.connect_decide_policy(move |_, decision, kind| {
+            let Some(page) = page.upgrade() else {
+                return false;
+            };
+            match kind {
+                PolicyDecisionType::Response => {
+                    let is_download = download_if_not_shown(decision);
+                    if let Some(address) = arrival(decision).filter(|_| !is_download) {
+                        dress(&owner, &page, &address);
+                    }
+                    is_download
+                }
+                _ => {
+                    page.refuse_local_address(decision)
+                        || page.open_behind(decision, &owner)
+                        || load_with_policies(decision, &owner)
+                }
+            }
+        });
+    }
+
+    /// A middle click or Ctrl and a click opens a link in a new tab behind this one.
+    fn open_behind(self: &Rc<Self>, decision: &PolicyDecision, browser: &Weak<Browser>) -> bool {
+        const MIDDLE: u32 = 2;
+        let wanted = navigation(decision).filter(|action| {
+            let ctrl = action.modifiers() & gtk::gdk::ModifierType::CONTROL_MASK.bits() != 0;
+            action.navigation_type() == NavigationType::LinkClicked
+                && (action.mouse_button() == MIDDLE || ctrl)
+        });
+        let Some(address) = wanted.and_then(|action| action.request()?.uri()) else {
+            return false;
+        };
+        decision.ignore();
+        let (page, browser) = (Rc::downgrade(self), browser.clone());
+        // Not inside the engine's own callback, which may be in the middle of a tab change.
+        glib::idle_add_local_once(move || {
+            if let (Some(page), Some(browser)) = (page.upgrade(), browser.upgrade()) {
+                let id = browser.open_behind(&address);
+                page.note(format!("opened {address} in tab {id}, behind this one"));
+            }
+        });
+        true
+    }
+
+    fn refuse_local_address(&self, decision: &PolicyDecision) -> bool {
+        let address = destination(decision).unwrap_or_default();
+        let allowed = address.is_empty() || policy::page_may_open(&address);
+        if !allowed {
+            self.note(format!(
+                "the page tried to open {address}, which this browser does not allow"
+            ));
+            decision.ignore();
+        }
+        !allowed
+    }
+
+    fn ask(&self, prompt: Prompt, browser: &Browser) {
+        self.timeline
+            .noted(&format!("asked: {}", prompt.question()));
+        let is_last = prompt.is_about_leaving() && self.closes.take();
+        let mut prompts = self.prompts.borrow_mut();
+        if prompt.freezes_page() {
+            // Nothing else can go on before this is answered.
+            prompts.push_front(Rc::new(prompt));
+        } else {
+            prompts.push_back(Rc::new(prompt));
+        }
+        drop(prompts);
+        if is_last {
+            browser.show_page(self);
+        }
+        browser.refresh();
+    }
+
+    /// Questions go to whoever drives: to the AI as data, to the person as a card over the
+    /// page. Only for files and lists of options the person has the usual ones.
+    fn connect_prompts(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let handler = {
+            let (page, browser) = (Rc::downgrade(self), browser.clone());
+            move |prompt: Prompt| {
+                let Some((page, browser)) = page.upgrade().zip(browser.upgrade()) else {
+                    return false;
+                };
+                let is_usual = matches!(prompt, Prompt::Files(_) | Prompt::Options(_));
+                if is_usual && browser.person_in_control() {
+                    return false;
+                }
+                page.ask(prompt, &browser);
+                true
+            }
+        };
+        let ask = handler.clone();
+        self.view
+            .connect_script_dialog(move |_, dialog| ask(Prompt::Dialog(dialog.clone())));
+        let ask = handler.clone();
+        self.view
+            .connect_run_file_chooser(move |_, request| ask(Prompt::Files(request.clone())));
+        let ask = handler.clone();
+        self.view
+            .connect_authenticate(move |_, request| ask(Prompt::SignIn(request.clone())));
+        let ask = handler.clone();
+        self.view
+            .connect_show_option_menu(move |_, menu, _, _| ask(Prompt::Options(menu.clone())));
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
+        self.view
+            .connect_load_failed_with_tls_errors(move |_, address, certificate, flaws| {
+                let both = page.upgrade().zip(owner.upgrade());
+                if let Some((page, browser)) = &both {
+                    page.ask(browser.doubt(address, certificate, flaws), browser);
+                }
+                both.is_some()
+            });
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
+        self.view.connect_permission_request(move |_, request| {
+            let Some((page, browser)) = page.upgrade().zip(owner.upgrade()) else {
+                return false;
+            };
+            match page.decide(request, &browser) {
+                Some(true) => request.allow(),
+                Some(false) => request.deny(),
+                None => return handler(Prompt::permission(request)),
+            }
+            true
+        });
+    }
+
+    /// Whether to allow what a site asks for, if that needs no question.
+    fn decide(&self, request: &PermissionRequest, browser: &Browser) -> Option<bool> {
+        let is_person = browser.person_in_control();
+        if request.is::<PointerLockPermissionRequest>() {
+            // Games hold the pointer. It is the person's, so the AI cannot give it away.
+            if is_person {
+                browser.set_status("Escape gives you the mouse pointer back");
+            }
+            return Some(is_person);
+        }
+        let Prompt::Permission { kinds, wants, .. } = Prompt::permission(request) else {
+            return None;
+        };
+        let refuse = self.options.borrow().refuse.clone().unwrap_or_default();
+        let is_refused = kinds.iter().any(|kind| refuse.contains(kind));
+        is_refused.then(|| {
+            self.note(format!("the site wanted {wants}; refused, as set"));
+            false
+        })
+    }
+
+    fn connect_windows(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let (owner, opener) = (browser.clone(), Rc::downgrade(self));
+        self.view.connect_create(move |_, _| {
+            let page = owner
+                .upgrade()?
+                .open_tab(&Origin::Opener(&*opener.upgrade()?));
+            Some(page.view.clone().upcast())
+        });
+        let owner = browser.clone();
+        self.view.connect_close(move |view| {
+            if let Some(browser) = owner.upgrade() {
+                browser.close_view(view);
+            }
+        });
+        let owner = browser.clone();
+        self.view.connect_context_menu(move |_, _, _, _| {
+            owner
+                .upgrade()
+                .is_some_and(|browser| !browser.person_in_control())
+        });
+    }
+}
+
+/// The address of what a view shows, as its history has it. The engine's own answer may be
+/// the next address already, and a site that never arrives could lend out its name.
+pub fn shown_address(view: &WebView) -> String {
+    let list = view.back_forward_list();
+    let here = list.and_then(|list| list.current_item()?.uri());
+    here.unwrap_or_default().into()
+}
+
+fn navigation(decision: &PolicyDecision) -> Option<NavigationAction> {
+    decision
+        .downcast_ref::<NavigationPolicyDecision>()?
+        .navigation_action()
+}
+
+/// The address a page is about to be shown for, after all redirects.
+fn arrival(decision: &PolicyDecision) -> Option<glib::GString> {
+    let response = decision.downcast_ref::<ResponsePolicyDecision>()?;
+    let is_page = response.is_main_frame_main_resource();
+    response.request().filter(|_| is_page)?.uri()
+}
+
+fn refresh(browser: &Weak<Browser>) {
+    if let Some(browser) = browser.upgrade() {
+        browser.refresh();
+    }
+}
+
+/// Puts on what is set for the site a page belongs to.
+fn dress(browser: &Weak<Browser>, page: &Rc<Page>, address: &str) {
+    if let Some(browser) = browser.upgrade() {
+        browser.dress(page, address);
+    }
+}
+
+fn download_if_not_shown(decision: &PolicyDecision) -> bool {
+    let is_file = decision
+        .downcast_ref::<ResponsePolicyDecision>()
+        .is_some_and(|response| !response.is_mime_type_supported());
+    if is_file {
+        decision.download();
+    }
+    is_file
+}
+
+/// Lets a page load with the rule its site has for videos that start by themselves. This
+/// is asked before the page has the new address.
+fn load_with_policies(decision: &PolicyDecision, browser: &Weak<Browser>) -> bool {
+    let rule = destination(decision)
+        .zip(browser.upgrade())
+        .and_then(|(address, browser)| browser.options.at(&address).autoplay);
+    let policy = match rule {
+        Some(Autoplay::Allow) => AutoplayPolicy::Allow,
+        Some(Autoplay::Muted) => AutoplayPolicy::AllowWithoutSound,
+        Some(Autoplay::Never) => AutoplayPolicy::Deny,
+        None => return false,
+    };
+    decision.use_with_policies(&WebsitePolicies::builder().autoplay(policy).build());
+    true
+}
+
+fn destination(decision: &PolicyDecision) -> Option<glib::GString> {
+    navigation(decision)?.request()?.uri()
+}
+
+fn settings() -> Settings {
+    let settings = Settings::new();
+    // Pages kept for the back button cost memory and would answer with stale content.
+    settings.set_enable_page_cache(false);
+    settings.set_enable_write_console_messages_to_stdout(true);
+    settings.set_enable_developer_extras(true);
+    settings.set_enable_smooth_scrolling(false);
+    settings.set_enable_media_stream(true);
+    settings.set_javascript_can_access_clipboard(true);
+
+    settings
+}
