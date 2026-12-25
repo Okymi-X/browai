@@ -1,7 +1,7 @@
 # Memory
 
 ## Current state
-- T-001 to T-025 done and merged into local main. Nothing pushed. Open by the owner: install the package, register the MCP server, gst-plugins-bad with the next full system update.
+- main has T-001..T-028. Audit on live sites done: 25 of 26 protected sites open without help. Missing by engine: video calls (WebRTC), DRM video, passkeys, AV1, WebGPU, file pickers for editing local files. Next idea: none planned.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
