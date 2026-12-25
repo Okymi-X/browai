@@ -229,3 +229,11 @@
 - Allow: risky src/engine/raw.rs - the bindings do not wrap the list of engine features; the block states its safety argument
 - Allow: srp src/page/scripts/news.js - one line changed; the counted function is the wrapper of the module
 - Verification: cargo test (new: the page asked for arrives, busy pages, sign-ins in addresses, H.264 picture and navigator.storage, Cloudflare's header; the video test fails without the fix), clippy with -D warnings, all page tests in a visible window under Xvfb; live: 26 sites behind Cloudflare and similar services of which 25 open without help, a login, a form, a shop up to the checkout, drawing, an editor, maps, video, live video, downloads, uploads, tabs, settings and developer tools; hand-over on a real Turnstile page up to the person's part
+
+## T-028 Typing without a field says so
+- Status: todo
+- Type: fix
+- Branch: pending
+- Depends: T-027
+- Acceptance: type without a target, while nothing on the page has the focus, says that the text went to the page itself; with a focused field, also in a frame, the reply stays as it is
+- Verification: pending
