@@ -169,7 +169,7 @@
 - Allow: srp src/audit.js - the counted function is the wrapper of the whole frame script module; the functions inside stay small
 
 ## T-021 Design pass over the whole window
-- Status: todo
+- Status: doing
 - Type: fix
 - Branch: fix/T-021-design-pass
 - Depends: T-020
