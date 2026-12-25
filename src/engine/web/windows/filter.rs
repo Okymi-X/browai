@@ -1,26 +1,17 @@
-//! Hosts that pages may not load anything from. The engine asks before it sends something to
-//! one of them, and gets an empty answer.
+//! Hosts that pages may not load anything from. The engine stops before it sends something to
+//! an address that may belong to one of them, and is told whether to go on.
 
-use super::calls::{text, tried};
 use super::channel::UserContentManager;
+use super::protocol::{Protocol, Session};
 use super::view::WebView;
 use crate::engine::blocking::Rule;
 use gtk::glib;
 use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
-use webview2_com::Microsoft::Web::WebView2::Win32::{
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
-    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, ICoreWebView2, ICoreWebView2_22,
-    ICoreWebView2WebResourceRequestedEventArgs,
-};
-use webview2_com::WebResourceRequestedEventHandler;
-use windows::core::{HSTRING, Interface, w};
-
-/// Pictures, when a page is to load none.
-const EVERY: &str = "*";
 
 /// The rules of a list of hosts. There is nothing to compile here.
 pub struct Filter(Vec<(String, bool)>);
@@ -49,132 +40,104 @@ pub struct Fence(Rc<Inside>);
 struct Inside {
     rules: RefCell<Vec<(String, bool)>>,
     no_pictures: Cell<bool>,
-    views: RefCell<Vec<(glib::WeakRef<WebView>, ICoreWebView2)>>,
+    pages: RefCell<Vec<Protocol>>,
 }
 
 impl Fence {
     /// Has the engine ask for one more page.
-    pub fn guard(&self, view: &WebView, engine: &ICoreWebView2) -> windows::core::Result<()> {
+    pub fn guard(&self, view: &WebView, protocol: &Protocol) -> windows::core::Result<()> {
         let (fence, page) = (Rc::downgrade(&self.0), view.downgrade());
-        let asked = WebResourceRequestedEventHandler::create(Box::new(move |_, request| {
-            if let Some(request) = request
-                && let Some(fence) = fence.upgrade()
-                && let Some(page) = page.upgrade()
-                && fence.refuses(&page, &request)
-            {
-                let maker = page.engine_context().and_then(|context| context.engine());
-                let Some(maker) = maker else { return Ok(()) };
-                let empty =
-                    com!(maker.CreateWebResourceResponse(None, 403, w!("Blocked"), w!("")))?;
-                com!(request.SetResponse(&empty))?;
+        let line = protocol.clone();
+        protocol.on("Fetch.requestPaused", move |session, request| {
+            let guards = fence.upgrade().zip(page.upgrade());
+            let refuses = guards.is_some_and(|(fence, page)| fence.refuses(&page, request));
+            let number = &request["requestId"];
+            let (method, what) = if refuses {
+                let what = json!({"requestId": number, "errorReason": "BlockedByClient"});
+                ("Fetch.failRequest", what)
+            } else {
+                ("Fetch.continueRequest", json!({"requestId": number}))
+            };
+            drop(line.send(session, method, &what));
+        })?;
+        let fence = Rc::downgrade(&self.0);
+        protocol.everywhere(move |protocol, session| {
+            if let Some(fence) = fence.upgrade().filter(|fence| fence.has_rules()) {
+                fence.ask(protocol, session);
             }
-            Ok(())
-        }));
-        let mut token = 0;
-        com!(engine.add_WebResourceRequested(&asked, &mut token))?;
-        self.0.ask_for(engine, true);
-        let mut views = self.0.views.borrow_mut();
-        views.retain(|(view, _)| view.upgrade().is_some());
-        views.push((view.downgrade(), engine.clone()));
+        });
+        let mut pages = self.0.pages.borrow_mut();
+        pages.retain(|page| !page.is_closed());
+        pages.push(protocol.clone());
         Ok(())
     }
 
     pub fn set(&self, filter: Option<&Filter>) {
-        self.0.change(|inside| {
-            inside
-                .rules
-                .replace(filter.map(|filter| filter.0.clone()).unwrap_or_default());
-        });
+        let rules = filter.map(|filter| filter.0.clone()).unwrap_or_default();
+        if self.0.rules.replace(rules.clone()) != rules {
+            self.0.ask_everywhere();
+        }
     }
 
     pub fn refuse_pictures(&self, refuses: bool) {
-        if self.0.no_pictures.get() != refuses {
-            self.0.change(|inside| inside.no_pictures.set(refuses));
+        if self.0.no_pictures.replace(refuses) != refuses {
+            self.0.ask_everywhere();
         }
     }
 }
 
 impl Inside {
-    fn change(&self, change: impl FnOnce(&Self)) {
-        self.in_every_view(false);
-        change(self);
-        self.in_every_view(true);
+    fn has_rules(&self) -> bool {
+        self.no_pictures.get() || !self.rules.borrow().is_empty()
     }
 
-    fn in_every_view(&self, asks: bool) {
-        for (view, engine) in self.views.borrow().iter() {
-            if view.upgrade().is_some() {
-                self.ask_for(engine, asks);
+    fn ask_everywhere(&self) {
+        let pages = self.pages.borrow();
+        for page in pages.iter().filter(|page| !page.is_closed()) {
+            for session in page.sessions() {
+                self.ask(page, &session);
             }
         }
     }
 
-    /// Only for these addresses the engine waits for an answer of the browser.
-    fn ask_for(&self, engine: &ICoreWebView2, asks: bool) {
-        let all = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
-        let mut wanted: Vec<(String, COREWEBVIEW2_WEB_RESOURCE_CONTEXT)> = Vec::new();
-        for (host, _) in self.rules.borrow().iter() {
-            wanted.push((format!("*://{host}/*"), all));
-            wanted.push((format!("*://*.{host}/*"), all));
+    /// Has the engine ask about every address with the name of such a host in it. Whether it
+    /// is the host itself is seen then.
+    fn ask(&self, protocol: &Protocol, session: &Session) {
+        if !self.has_rules() {
+            drop(protocol.send(session, "Fetch.disable", &json!({})));
+            return;
         }
+        let rules = self.rules.borrow();
+        let hosts = rules
+            .iter()
+            .map(|(host, _)| json!({"urlPattern": format!("*{host}*")}));
+        let mut patterns: Vec<Value> = hosts.collect();
         if self.no_pictures.get() {
-            wanted.push((EVERY.to_owned(), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE));
+            patterns.push(json!({"urlPattern": "*", "resourceType": "Image"}));
         }
-        for (address, kind) in wanted {
-            let address = HSTRING::from(address);
-            // Also for frames of other sites.
-            let from = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL;
-            let done =
-                engine.cast::<ICoreWebView2_22>().and_then(|engine| {
-                    if asks {
-                        com!(engine.AddWebResourceRequestedFilterWithRequestSourceKinds(
-                            &address, kind, from
-                        ))
-                    } else {
-                        com!(
-                            engine.RemoveWebResourceRequestedFilterWithRequestSourceKinds(
-                                &address, kind, from
-                            )
-                        )
-                    }
-                });
-            tried(done, "note what to block");
-        }
+        let what = json!({"patterns": patterns});
+        drop(protocol.send(session, "Fetch.enable", &what));
     }
 
-    fn refuses(
-        &self,
-        page: &WebView,
-        request: &ICoreWebView2WebResourceRequestedEventArgs,
-    ) -> bool {
-        let mut kind = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
-        if com!(request.ResourceContext(&mut kind)).is_err() {
-            return false;
-        }
-        if kind == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE && self.no_pictures.get() {
+    fn refuses(&self, page: &WebView, request: &Value) -> bool {
+        if request["resourceType"] == "Image" && self.no_pictures.get() {
             return true;
         }
-        let Ok(asked) = com!(request.Request()) else {
-            return false;
-        };
-        let address = text(|t| com!(asked.Uri(t)));
         // Going to such a host oneself always works.
-        let goes_there = kind == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
-            && page.uri().as_deref() == Some(address.as_str());
-        let (there, here) = (host(&address), page.uri().unwrap_or_default());
+        let frame = request["frameId"].as_str();
+        if request["resourceType"] == "Document" && page.imp().loading.is_main(frame) {
+            return false;
+        }
+        let there = host(request["request"]["url"].as_str().unwrap_or_default());
+        let here = page.uri().unwrap_or_default();
         let is_below = |host: &str, above: &str| {
             host.strip_suffix(above)
                 .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
         };
-        !goes_there
-            && self
-                .rules
-                .borrow()
-                .iter()
-                .any(|(blocked, only_for_others)| {
-                    is_below(there, blocked)
-                        && !(*only_for_others && is_below(host(&here), blocked))
-                })
+        let rules = self.rules.borrow();
+        rules.iter().any(|(blocked, only_for_others)| {
+            is_below(there, blocked) && !(*only_for_others && is_below(host(&here), blocked))
+        })
     }
 }
 

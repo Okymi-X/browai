@@ -49,10 +49,6 @@ impl State {
         main.is_empty() || Some(main.as_str()) == frame
     }
 
-    pub fn autoplay(&self) -> Option<AutoplayPolicy> {
-        self.autoplay.get()
-    }
-
     /// The person stays on the page.
     pub fn stay(&self) {
         self.is_leaving.set(false);
@@ -127,7 +123,7 @@ fn set_up(view: &WebView, context: &WebContext, controller: ICoreWebView2Control
                 asking::wanted(&view, opened);
             }
         })?;
-        manager.fence().guard(view, &core.view)?;
+        manager.fence().guard(view, &core.protocol)?;
     }
     asking::connect(view, &core)?;
     permission::connect(view, &core)?;
@@ -339,6 +335,10 @@ fn set_out(view: &WebView, way: &ICoreWebView2NavigationStartingEventArgs) -> Re
         }
         Outcome::Go => state.autoplay.set(None),
         Outcome::GoWith(policy) => state.autoplay.set(Some(policy)),
+    }
+    if let Some(context) = view.engine_context() {
+        let may_play = state.autoplay.get() == Some(AutoplayPolicy::Allow);
+        permission::let_play(context, &address, may_play);
     }
     state
         .going

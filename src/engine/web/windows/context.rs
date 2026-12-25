@@ -47,6 +47,8 @@ struct Shared {
     later_languages: RefCell<String>,
     for_languages: Hooks<dyn Fn()>,
     prevents_tracking: Cell<bool>,
+    /// Sites whose media may start by itself with sound.
+    playing: RefCell<HashSet<String>>,
     /// Hosts and the certificates they may have in spite of everything.
     trusted: RefCell<HashSet<(String, TlsCertificate)>>,
 }
@@ -98,6 +100,7 @@ impl WebContext {
             later_languages: RefCell::default(),
             for_languages: Hooks::default(),
             prevents_tracking: Cell::default(),
+            playing: RefCell::default(),
             trusted: RefCell::default(),
         })))
     }
@@ -169,6 +172,16 @@ impl WebContext {
         let mut profiles = self.0.profiles.borrow_mut();
         profiles.retain(|(page, _)| !page.is_closed());
         profiles.push((page.clone(), profile));
+    }
+
+    /// Notes whether media may play there. True when that is new.
+    pub(super) fn changes_playing(&self, origin: &str, may: bool) -> bool {
+        let mut playing = self.0.playing.borrow_mut();
+        if may {
+            playing.insert(origin.to_owned())
+        } else {
+            playing.remove(origin)
+        }
     }
 
     pub(super) fn announce(&self, download: &Download) {

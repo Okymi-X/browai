@@ -69,6 +69,12 @@ fn pass(view: &WebView, event: &gdk::Event, method: &str, what: Value) -> Propag
     Propagation::Stop
 }
 
+/// A place on the page, as the page counts at its zoom.
+fn place(view: &WebView, (x, y): (f64, f64)) -> (f64, f64) {
+    let zoom = view.zoom_level();
+    (x / zoom, y / zoom)
+}
+
 fn mouse(view: &WebView, event: &gdk::Event, what: Value) -> Propagation {
     pass(view, event, "Input.dispatchMouseEvent", what)
 }
@@ -97,7 +103,7 @@ fn button_name(button: u32) -> (&'static str, u32) {
 }
 
 pub fn motion(view: &WebView, event: &gdk::EventMotion) -> Propagation {
-    let ((x, y), state) = (event.position(), event.state());
+    let ((x, y), state) = (place(view, event.position()), event.state());
     let held = held(state);
     let button = match held {
         0 => "none",
@@ -111,7 +117,7 @@ pub fn motion(view: &WebView, event: &gdk::EventMotion) -> Propagation {
 }
 
 pub fn button(view: &WebView, event: &gdk::EventButton, is_down: bool) -> Propagation {
-    let ((x, y), state) = (event.position(), event.state());
+    let ((x, y), state) = (place(view, event.position()), event.state());
     let (name, bit) = button_name(event.button());
     let hand = &view.imp().hand;
     let (kind, count, held) = if is_down {
@@ -130,15 +136,15 @@ pub fn notch_length(_: f64) -> f64 {
 }
 
 pub fn wheel(view: &WebView, event: &gdk::EventScroll) -> Propagation {
-    let ((x, y), (dx, dy)) = (event.position(), event.delta());
-    let step = notch_length(0.0);
+    let ((x, y), (dx, dy)) = (place(view, event.position()), event.delta());
+    let step = notch_length(0.0) / view.zoom_level();
     let what = json!({"type": "mouseWheel", "x": x, "y": y, "deltaX": dx * step,
         "deltaY": dy * step, "modifiers": modifiers(event.state())});
     mouse(view, event, what)
 }
 
 pub fn touch(view: &WebView, event: &gdk::EventTouch) -> Propagation {
-    let (x, y) = event.position();
+    let (x, y) = place(view, event.position());
     let point = json!([{"x": x, "y": y, "id": 1}]);
     let what = match event.event_type() {
         gdk::EventType::TouchBegin => json!({"type": "touchStart", "touchPoints": point}),

@@ -1,6 +1,8 @@
 //! What sites ask to be allowed.
 
 use super::calls::{text, tried, value};
+use super::context::WebContext;
+use super::policy::origin;
 use super::view::{Core, WebView};
 use crate::engine::web::Wish;
 use gtk::glib;
@@ -127,6 +129,7 @@ fn ask(view: &WebView, question: ICoreWebView2PermissionRequestedEventArgs) -> R
             Wish::Other("to place windows on your screens".into())
         }
         // Whether videos start by themselves was decided when the page was opened.
+        // Said for the site before its page is opened; see `let_play`.
         COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY => return Ok(()),
         _ => Wish::Other("of a kind that is not known".into()),
     };
@@ -150,9 +153,7 @@ fn put(view: &WebView, wish: Wish, question: Question, waits: ICoreWebView2Defer
 /// Ends what a page was allowed to use. The engine stops a camera or microphone when it is
 /// no longer allowed.
 pub fn take_back(view: &WebView) {
-    let page = view.uri().unwrap_or_default();
-    let parts: Vec<&str> = page.splitn(4, '/').take(3).collect();
-    let origin = HSTRING::from(parts.join("/"));
+    let origin = HSTRING::from(origin(&view.uri().unwrap_or_default()));
     if let Some(context) = view.imp().context.get() {
         context.with_profile(move |profile| {
             let Ok(profile) = profile.cast::<ICoreWebView2Profile4>() else {
@@ -173,4 +174,25 @@ pub fn take_back(view: &WebView) {
         });
     }
     view.forget_capture();
+}
+
+/// Says whether media on this site may start by itself with sound. The engine asks nobody.
+pub fn let_play(context: &WebContext, address: &str, may: bool) {
+    let origin = origin(address);
+    if !address.starts_with("http") || !context.changes_playing(&origin, may) {
+        return;
+    }
+    let state = if may {
+        COREWEBVIEW2_PERMISSION_STATE_ALLOW
+    } else {
+        COREWEBVIEW2_PERMISSION_STATE_DEFAULT
+    };
+    context.with_profile(move |profile| {
+        let kind = COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY;
+        let origin = HSTRING::from(origin);
+        let set = profile
+            .cast::<ICoreWebView2Profile4>()
+            .and_then(|profile| com!(profile.SetPermissionState(kind, &origin, state, None)));
+        tried(set, "say what may play");
+    });
 }

@@ -206,6 +206,11 @@ impl Door {
             drop(self.protocol.send(&session, method, &what));
         }
         if styles.is_empty() {
+            // What is open still wears the last ones.
+            for (session, context) in self.frames.borrow().iter() {
+                let what = json!({"expression": "__browaiDress('')", "contextId": context});
+                drop(self.protocol.send(session, "Runtime.evaluate", &what));
+            }
             return;
         }
         let source = format!("__browaiDress({})", json!(styles.join("\n")));

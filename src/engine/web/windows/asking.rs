@@ -219,8 +219,7 @@ pub struct Origin(String);
 
 impl Origin {
     pub fn to_str(&self) -> glib::GString {
-        let parts: Vec<&str> = self.0.splitn(4, '/').take(3).collect();
-        parts.join("/").into()
+        policy::origin(&self.0).into()
     }
 }
 

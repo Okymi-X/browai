@@ -18,6 +18,12 @@ pub enum NavigationType {
     Other,
 }
 
+/// The part of an address that says whose it is.
+pub fn origin(address: &str) -> String {
+    let parts: Vec<&str> = address.splitn(4, '/').take(3).collect();
+    parts.join("/")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutoplayPolicy {
     Allow,
