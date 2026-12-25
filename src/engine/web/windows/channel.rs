@@ -24,6 +24,11 @@ pub struct Reply {
 }
 
 impl Reply {
+    /// Whether the page it leads to is still open. One that is closed says no goodbye.
+    pub fn is_open(&self) -> bool {
+        !self.protocol.is_closed()
+    }
+
     pub fn send(self, text: &str) {
         let expression = format!("__browaiAnswer({}, {})", self.turn, json!(text));
         let what = json!({"expression": expression, "contextId": self.context});

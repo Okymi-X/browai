@@ -491,6 +491,9 @@ fn close(view: &WebView) {
     glib::idle_add_local_once(move || {
         if let Some(view) = page.upgrade() {
             view.told().close.all().iter().for_each(|told| told(&view));
+            if view.parent().is_none() {
+                view.end();
+            }
         }
     });
 }

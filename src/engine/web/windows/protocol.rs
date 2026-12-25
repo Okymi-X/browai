@@ -33,6 +33,7 @@ pub struct Protocol {
     preparations: Rc<RefCell<Vec<Preparation>>>,
     /// Clicks and keys that are on their way into the page.
     inputs: Rc<Cell<usize>>,
+    is_closed: Rc<Cell<bool>>,
 }
 
 impl Protocol {
@@ -42,10 +43,11 @@ impl Protocol {
             sessions: Rc::new(RefCell::new(vec!["".into()])),
             preparations: Rc::default(),
             inputs: Rc::default(),
+            is_closed: Rc::default(),
         };
         let line = Rc::downgrade(&protocol.sessions);
         let (view, preparations) = (protocol.view.clone(), protocol.preparations.clone());
-        let inputs = protocol.inputs.clone();
+        let (inputs, is_closed) = (protocol.inputs.clone(), protocol.is_closed.clone());
         protocol.on("Target.attachedToTarget", move |_, event| {
             let Some((session, sessions)) = event["sessionId"].as_str().zip(line.upgrade()) else {
                 return;
@@ -57,6 +59,7 @@ impl Protocol {
                 sessions,
                 preparations: preparations.clone(),
                 inputs: inputs.clone(),
+                is_closed: is_closed.clone(),
             };
             for prepare in preparations.borrow().iter() {
                 prepare(&protocol, &session);
@@ -92,6 +95,15 @@ impl Protocol {
 
     pub fn sessions(&self) -> Vec<Session> {
         self.sessions.borrow().clone()
+    }
+
+    /// The page is about to go. What is still sent leads nowhere.
+    pub fn close(&self) {
+        self.is_closed.set(true);
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.is_closed.get()
     }
 
     /// Sends a command to the page itself, whose answer nobody needs.
@@ -150,6 +162,9 @@ impl Protocol {
         parameters: &Value,
     ) -> oneshot::Receiver<Result<Value, String>> {
         let (sender, receiver) = oneshot::channel();
+        if self.is_closed() {
+            return receiver;
+        }
         let sender = RefCell::new(Some(sender));
         let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
             move |code, answer: String| {

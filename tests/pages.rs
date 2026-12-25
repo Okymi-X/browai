@@ -680,6 +680,8 @@ async fn opens_and_refuses_addresses(fixture: &Fixture) {
         number(&fixture.look().await, "Home").is_some(),
         "the new tab can be read"
     );
+    let closed = Rc::downgrade(&page);
+    drop(page);
     let id = fixture
         .browser
         .tabs()
@@ -693,6 +695,7 @@ async fn opens_and_refuses_addresses(fixture: &Fixture) {
         number(&fixture.look().await, "Press me").is_some(),
         "and so can its opener"
     );
+    comes_true("the closed page is freed", || closed.strong_count() == 0).await;
 
     // The engine does not treat "localhost" as secure, like any plain http site.
     let plain = fixture.site.replace("127.0.0.1", "localhost");

@@ -25,6 +25,11 @@ impl Reply {
         }
     }
 
+    /// Whether the page it leads to is still open. Here every page tells when it goes.
+    pub fn is_open(&self) -> bool {
+        true
+    }
+
     pub fn send(self, text: &str) {
         let value = JsValue::new_string(&Context::new(), Some(text));
         // SAFETY: `self.0` holds a valid reference and `value` outlives the call.

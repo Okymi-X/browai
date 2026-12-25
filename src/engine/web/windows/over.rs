@@ -13,6 +13,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TRANSPARENT,
 };
 
+const AFTER_DRAWING: glib::Priority = glib::Priority::DEFAULT_IDLE;
+
 #[derive(Default)]
 struct Layers {
     cards: RefCell<Vec<Card>>,
@@ -63,8 +65,8 @@ pub fn changed() {
     if LAYERS.with(|layers| layers.is_due.replace(true)) {
         return;
     }
-    // After the sizes are handed out and before the window is drawn.
-    glib::idle_add_local_full(glib::Priority::HIGH_IDLE, || {
+    // After GTK has handed out the sizes and drawn the window, which come before this.
+    glib::idle_add_local_full(AFTER_DRAWING, || {
         LAYERS.with(|layers| {
             layers.is_due.set(false);
             layers.cut();
@@ -111,7 +113,8 @@ impl Card {
         let shape = match known.filter(|(known, _)| *known == size) {
             Some((_, shape)) => shape,
             None => {
-                let shape = shape_of(&widget, size)?;
+                // One without a place of its own yet draws nothing.
+                let shape = shape_of(&widget, size).filter(|shape| !shape.is_empty())?;
                 self.shape.replace(Some((size, shape.clone())));
                 shape
             }

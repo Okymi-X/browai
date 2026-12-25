@@ -224,7 +224,11 @@ impl Frames {
 
     fn select(&self, wanted: impl Fn(&Entry) -> bool) -> Vec<Frame> {
         let entries = self.entries.borrow();
-        let mut seen: Vec<_> = entries.iter().filter(|(_, entry)| wanted(entry)).collect();
+        let is_open = |entry: &Entry| entry.idle.as_ref().is_none_or(Reply::is_open);
+        let mut seen: Vec<_> = entries
+            .iter()
+            .filter(|(_, entry)| is_open(entry) && wanted(entry))
+            .collect();
         seen.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.arrived));
         let describe = |(token, entry): (&Token, &Entry)| Frame {
             token: token.clone(),

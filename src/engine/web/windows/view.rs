@@ -124,6 +124,8 @@ mod imp {
         pub trail: Trail,
         pub hand: input::Hand,
         pub inspector: OnceCell<WebInspector>,
+        /// Closed for good.
+        pub is_over: Cell<bool>,
         /// The person's mouse and keys do not reach the page, as the AI drives it.
         pub is_alone: Rc<Cell<bool>>,
         /// The engine told that it has the keyboard, so it is not to be given it again.
@@ -160,12 +162,7 @@ mod imp {
         }
 
         fn dispose(&self) {
-            if let Some(manager) = self.manager.get() {
-                manager.leave(&self.is_alone);
-            }
-            if let Some(core) = self.core.get() {
-                tried(com!(core.controller.Close()), "close a page");
-            }
+            self.obj().end();
         }
     }
 
@@ -382,14 +379,15 @@ impl WebView {
 
     /// Does something with the engine, now or as soon as it is there.
     pub(super) fn with_core(&self, run: impl FnOnce(&Self, &Core) + 'static) {
-        match self.imp().core.get() {
+        match self.core() {
             Some(core) => run(self, core),
+            None if self.imp().is_over.get() => {}
             None => self.imp().waiting.borrow_mut().push(Box::new(run)),
         }
     }
 
     pub(super) fn core(&self) -> Option<&Core> {
-        self.imp().core.get()
+        self.imp().core.get().filter(|_| !self.imp().is_over.get())
     }
 
     pub(super) fn told(&self) -> &Told {
@@ -398,6 +396,11 @@ impl WebView {
 
     /// The engine is there. Everything that waited for it goes on.
     pub(super) fn meet(&self, core: Core) {
+        if self.imp().is_over.get() {
+            core.protocol.close();
+            tried(com!(core.controller.Close()), "close a page");
+            return;
+        }
         let core = self.imp().core.get_or_init(|| core);
         self.place();
         self.show_core(self.is_mapped());
@@ -469,6 +472,19 @@ impl WebView {
         if is_alone {
             keys::take_back(self);
         }
+    }
+
+    /// Ends the page of the engine. Whoever still holds the widget finds it empty.
+    pub(super) fn end(&self) {
+        if let Some(manager) = self.imp().manager.get() {
+            manager.leave(&self.imp().is_alone);
+        }
+        if let Some(core) = self.core() {
+            core.protocol.close();
+            tried(com!(core.controller.Close()), "close a page");
+        }
+        self.imp().is_over.set(true);
+        self.imp().waiting.take();
     }
 
     pub(super) fn engine_context(&self) -> Option<&WebContext> {
