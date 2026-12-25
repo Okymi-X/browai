@@ -185,7 +185,7 @@
 - Verification: page tests a_page_cannot_borrow_a_name and a_site_is_prepared_before_it_arrives fail without the change and pass with it; cargo test: 43 unit, 3 end-to-end and all page tests pass, hidden and with BROWAI_TEST_WINDOW=1; the same attack looked at in the window
 
 ## T-023 Questions of pages in the look of the window
-- Status: todo
+- Status: doing
 - Type: feat
 - Branch: feat/T-023-questions
 - Depends: T-022
