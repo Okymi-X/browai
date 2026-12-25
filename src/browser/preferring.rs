@@ -87,10 +87,10 @@ impl Browser {
         self.shell.drawer.set_compact(compact);
     }
 
-    /// Hides or shows the sidebar. In a narrow window it only slides over the page.
+    /// Hides or shows the sidebar. Where it has no place it only slides over the page.
     pub(crate) fn toggle_sidebar(&self) {
         let drawer = &self.shell.drawer;
-        if !drawer.is_narrow() {
+        if !drawer.only_slides() {
             self.prefer_compact(!drawer.is_compact());
         } else if !self.slide_sidebar_back() {
             drawer.focus();

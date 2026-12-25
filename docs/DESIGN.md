@@ -163,6 +163,7 @@ An empty tab shows the logo, and its entry in the sidebar the small mark. It bel
 | Ctrl+Alt+C, Ctrl+Shift+M, Ctrl+M | compact mode, phone format, mute |
 | F6, Shift+F6 | next and previous part of the window: page, sidebar, bars, inspector |
 | Ctrl+comma | settings |
+| F11 | the whole screen, with the sidebar behind the left edge |
 | F12, Ctrl+Shift+I | open or close the inspector |
 | Ctrl+Shift+R, Ctrl+Shift+D | reload without stored files, show or hide the developer bar |
 

@@ -33,6 +33,8 @@ pub struct Drawer {
     narrow: Cell<bool>,
     /// A page fills the screen.
     full: Cell<bool>,
+    /// The window fills it.
+    whole: Cell<bool>,
     /// The keyboard goes to the sidebar once it is out.
     wants_keys: Rc<Cell<bool>>,
     /// A menu or a field of the sidebar is open, which would go away with it.
@@ -69,6 +71,7 @@ impl Drawer {
             compact: Cell::default(),
             narrow: Cell::default(),
             full: Cell::default(),
+            whole: Cell::default(),
             wants_keys: Rc::default(),
             is_held: Rc::default(),
         };
@@ -117,9 +120,9 @@ impl Drawer {
         self.arrange();
     }
 
-    /// Whether the window has no room for the sidebar, whatever the person has chosen.
-    pub fn is_narrow(&self) -> bool {
-        self.narrow.get()
+    /// Whether the sidebar has no place beside the page now, whatever the person has chosen.
+    pub fn only_slides(&self) -> bool {
+        self.narrow.get() || self.whole.get()
     }
 
     pub fn follow(&self, width_of_window: i32) {
@@ -129,6 +132,12 @@ impl Drawer {
 
     pub fn set_full(&self, full: bool) {
         self.full.set(full);
+        self.arrange();
+    }
+
+    /// Nothing is beside the page while the window has the whole screen.
+    pub fn set_whole(&self, whole: bool) {
+        self.whole.set(whole);
         self.arrange();
     }
 
@@ -186,7 +195,7 @@ impl Drawer {
     }
 
     fn arrange(&self) {
-        let is_behind = self.compact.get() || self.narrow.get();
+        let is_behind = self.compact.get() || self.only_slides();
         self.dock.set_visible(!is_behind && !self.full.get());
         if self.slide.is_visible() == is_behind {
             return;

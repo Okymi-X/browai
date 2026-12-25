@@ -77,6 +77,7 @@ fn alone(browser: &Browser, key: &str) -> bool {
         // A name being typed there is dropped first.
         "escape" if browser.shell.sidebar.space.is_open() => return false,
         "escape" => return browser.slide_sidebar_back(),
+        "f11" => browser.shell.toggle_whole_screen(),
         "f12" => browser.inspect(),
         _ => return false,
     }

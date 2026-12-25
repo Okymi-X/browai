@@ -83,6 +83,8 @@ pub struct Shell {
 
     /// A page fills the screen.
     is_full: Cell<bool>,
+    /// The person wants the window to do that.
+    is_whole: Cell<bool>,
     initial: (i32, i32),
     /// The page size, when it does not follow the window.
     fixed: Cell<Option<PageSize>>,
@@ -178,6 +180,7 @@ impl Shell {
             cursor: Cursor::new(),
 
             is_full: Cell::default(),
+            is_whole: Cell::default(),
             initial: (width, height),
             fixed: Cell::default(),
             cuts: Cell::default(),
@@ -311,7 +314,7 @@ impl Shell {
         if !self.is_shown() {
             return self.initial;
         }
-        let edges = if self.is_full.get() { 0 } else { 2 * RING };
+        let edges = if self.fills_screen() { 0 } else { 2 * RING };
         let (mut width, height) = (self.area.allocated_width(), self.area.allocated_height());
         if self.grip.widget.is_visible() {
             width -= grip::THICKNESS;
@@ -331,7 +334,7 @@ impl Shell {
     /// Applies the page size and the zoom to the page or pages on screen.
     pub(crate) fn fit(&self) {
         let (is_shown, fixed) = (self.is_shown(), self.fixed.get());
-        let edge = if is_shown && !self.is_full.get() {
+        let edge = if is_shown && !self.fills_screen() {
             RING
         } else {
             0
@@ -576,11 +579,41 @@ impl Shell {
 
     /// A page in full screen gets the whole window; the rail stays while an AI is there.
     pub(crate) fn fill_screen(&self, full: bool) {
-        self.drawer.set_full(full);
-        self.content
-            .set_border_width(if full { 0 } else { GAP as u32 });
         self.is_full.set(full);
+        self.drawer.set_full(full);
+        self.fill();
+    }
+
+    /// The window over the whole screen or back, with the sidebar behind its edge.
+    pub(crate) fn toggle_whole_screen(&self) {
+        let is_whole = !self.is_whole.get();
+        self.is_whole.set(is_whole);
+        self.drawer.set_whole(is_whole);
+        self.fill();
+    }
+
+    fn fills_screen(&self) -> bool {
+        self.is_full.get() || self.is_whole.get()
+    }
+
+    fn fill(&self) {
+        let fills = self.fills_screen();
+        self.content
+            .set_border_width(if fills { 0 } else { GAP as u32 });
         self.fit();
+        if !self.is_shown() {
+            return;
+        }
+        // Not every engine does this for its pages, and one that does would also end what the
+        // person wants. It does so after it told us.
+        let window = self.window.clone();
+        glib::idle_add_local_once(move || {
+            if fills {
+                window.fullscreen();
+            } else {
+                window.unfullscreen();
+            }
+        });
     }
 
     pub(crate) fn ask_address(&self, browser: &Browser, in_new_tab: bool) {
