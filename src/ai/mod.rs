@@ -6,3 +6,4 @@ pub mod observe;
 pub mod pipes;
 pub mod server;
 pub mod session;
+pub mod terminal;

@@ -8,6 +8,7 @@ use anyhow::{Context as _, Result};
 use browai::ai::pipes;
 use browai::ai::server;
 use browai::ai::session::{Job, Session};
+use browai::ai::terminal;
 use browai::browser::{Browser, links};
 use browai::engine;
 use browai::format::Format;
@@ -24,8 +25,11 @@ use std::thread;
 
 fn main() -> ExitCode {
     pipes::find_terminal();
-    let command =
-        Places::from_env().and_then(|places| config::parse(std::env::args_os().skip(1), &places));
+    let mut arguments = std::env::args_os().skip(1).peekable();
+    if arguments.next_if(|word| word == terminal::WORD).is_some() {
+        return terminal::run(arguments).unwrap_or_else(complain);
+    }
+    let command = Places::from_env().and_then(|places| config::parse(arguments, &places));
     let result = match command {
         Ok(Command::Help) => {
             print!("{}", config::HELP);
@@ -35,24 +39,41 @@ fn main() -> ExitCode {
             println!("browai {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        Ok(Command::Run(config)) => run(config),
+        Ok(Command::Run(config)) => pipes::client_is_connected().and_then(|is_client| {
+            let driver = if is_client {
+                Driver::Client
+            } else {
+                Driver::Person
+            };
+            run(config, driver)
+        }),
+        Ok(Command::Listen(config)) => run(config, Driver::Terminal),
         Err(error) => Err(error),
     };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("browai: {error:#}");
-            ExitCode::FAILURE
-        }
-    }
+    result.map_or_else(complain, |()| ExitCode::SUCCESS)
 }
 
-fn run(config: Config) -> Result<()> {
+fn complain(error: anyhow::Error) -> ExitCode {
+    eprintln!("browai: {error:#}");
+    ExitCode::FAILURE
+}
+
+/// Who the browser is started for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Driver {
+    Person,
+    /// An AI over MCP on standard input and output.
+    Client,
+    /// Commands of `browai ctl`.
+    Terminal,
+}
+
+fn run(config: Config, driver: Driver) -> Result<()> {
     engine::prepare(config.hidden);
     #[cfg(target_os = "linux")]
     looks::dress();
-    let serving = pipes::client_is_connected()?;
-    if let (false, Some(profile)) = (serving || config.hidden, &config.profile_dir)
+    let is_person = driver == Driver::Person;
+    if let (true, Some(profile)) = (is_person && !config.hidden, &config.profile_dir)
         && links::pass_on(profile, config.open.as_deref())
     {
         return Ok(());
@@ -68,10 +89,12 @@ fn run(config: Config) -> Result<()> {
     browser.show_as(Format::default().on(device));
     let main_loop = glib::MainLoop::new(None, false);
 
-    if serving {
+    if !is_person {
         browser.attach_ai();
         browser.restore_tabs();
-        serve(&browser, &main_loop)?;
+        serve(&browser, &main_loop, driver)?;
+    }
+    if driver == Driver::Client {
         let owner = Rc::downgrade(&browser);
         browser.shell.on_close(move || {
             if let Some(browser) = owner.upgrade() {
@@ -85,11 +108,13 @@ fn run(config: Config) -> Result<()> {
             }
         });
     } else {
-        browser.hand_over(true, "");
-        browser.restore_tabs();
+        if is_person {
+            browser.hand_over(true, "");
+            browser.restore_tabs();
+            links::receive(&browser);
+        }
         browser.page();
         browser.shell.show();
-        links::receive(&browser);
         for notice in browser.take_notices() {
             browser.set_status(&notice);
         }
@@ -106,11 +131,14 @@ fn run(config: Config) -> Result<()> {
         browser.shell.show();
     }
     main_loop.run();
+    if driver == Driver::Terminal {
+        terminal::leave(browser.config.profile_dir.as_deref());
+    }
     browser.close_all();
     Ok(())
 }
 
-fn serve(browser: &Rc<Browser>, main_loop: &glib::MainLoop) -> Result<()> {
+fn serve(browser: &Rc<Browser>, main_loop: &glib::MainLoop, driver: Driver) -> Result<()> {
     let (lines, mut console) = mpsc::unbounded::<String>();
     let client = pipes::take(lines)?;
     let context = glib::MainContext::default();
@@ -124,9 +152,15 @@ fn serve(browser: &Rc<Browser>, main_loop: &glib::MainLoop) -> Result<()> {
         }
     });
 
+    let profile = browser.config.profile_dir.clone();
     let (jobs, mut waiting) = mpsc::unbounded::<Job>();
     thread::Builder::new().name("mcp".into()).spawn(move || {
-        if let Err(error) = server::serve(client, jobs) {
+        let served = if driver == Driver::Terminal {
+            terminal::listen(profile.as_deref(), jobs)
+        } else {
+            server::serve(client, jobs)
+        };
+        if let Err(error) = served {
             eprintln!("browai: the connection ended: {error:#}");
         }
     })?;

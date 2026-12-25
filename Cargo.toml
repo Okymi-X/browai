@@ -24,13 +24,13 @@ schemars = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
-tokio = { version = "1", default-features = false, features = ["rt", "io-std", "fs", "sync", "macros", "time"] }
+tokio = { version = "1", default-features = false, features = ["rt", "io-std", "io-util", "fs", "net", "sync", "macros", "time"] }
 
 # The engine and the keyring of each system.
 [target.'cfg(target_os = "linux")'.dependencies]
 javascriptcore-rs = "2.1"
 libsecret = { version = "0.9", features = ["v0_19"] }
-rustix = { version = "1.1", features = ["fs", "pipe", "stdio"] }
+rustix = { version = "1.1", features = ["fs", "pipe", "process", "stdio"] }
 soup3 = "0.9.0"
 webkit2gtk = { version = "3.1", features = ["v2_40"] }
 webkit2gtk-sys = { version = "3.1", features = ["v2_42"] }

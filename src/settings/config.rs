@@ -1,5 +1,6 @@
 //! Command line options and their defaults.
 
+use crate::ai::terminal::LISTEN;
 use crate::format::Format;
 use crate::format::devices::Device;
 use anyhow::{Context, Result, bail};
@@ -27,6 +28,10 @@ With an address, such as localhost:47318, that page opens at once.
   --own-checks         Let the AI operate human checks on pages of this computer, to test your own site
   -h, --help           Show this help
   -V, --version        Show the version
+
+From a terminal, one command at a time in a window that stays open:
+  browai ctl open localhost:3000      then for example: browai ctl click Send
+  browai ctl help                     shows all of them
 
 Connect it to an MCP client, for example:
   claude mcp add browai -- /path/to/browai
@@ -56,6 +61,8 @@ pub struct Config {
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Run(Config),
+    /// Like `Run`, driven by `browai ctl`.
+    Listen(Config),
     Help,
     Version,
 }
@@ -104,6 +111,7 @@ struct Options {
     bring_checks: bool,
     own_checks: bool,
     open: Option<String>,
+    listens: bool,
 }
 
 pub fn parse(args: impl IntoIterator<Item = OsString>, places: &Places) -> Result<Command> {
@@ -125,7 +133,12 @@ pub fn parse(args: impl IntoIterator<Item = OsString>, places: &Places) -> Resul
             bail!("invalid option '--{name}'");
         }
     }
-    options.finish(places).map(Command::Run)
+    let kind = if options.listens {
+        Command::Listen
+    } else {
+        Command::Run
+    };
+    options.finish(places).map(kind)
 }
 
 impl Options {
@@ -135,6 +148,7 @@ impl Options {
             "private" => self.private = true,
             "hidden" => self.hidden = true,
             "own-checks" => self.own_checks = true,
+            _ if name == LISTEN.trim_start_matches('-') => self.listens = true,
             _ => return false,
         }
         true
@@ -215,7 +229,7 @@ fn upload_roots(chosen: Vec<PathBuf>, current: &Path, home: &Path) -> Vec<PathBu
     }
 }
 
-fn profile_name(name: &str) -> Result<String> {
+pub fn profile_name(name: &str) -> Result<String> {
     let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     if name.is_empty() || name.len() > 64 || !name.chars().all(allowed) {
         bail!("a profile name may only contain letters, digits, - and _");
