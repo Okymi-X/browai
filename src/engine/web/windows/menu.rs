@@ -140,8 +140,8 @@ fn show(menu: &gtk::Menu, view: &WebView, asked: Rc<Asked>, (x, y): (i32, i32)) 
     });
     menu.show_all();
     if let Some(window) = view.window() {
-        let scale = view.scale_factor();
-        let at = gdk::Rectangle::new(x / scale, y / scale, 1, 1);
+        let pixel = |point: i32| (f64::from(point) * super::scale::scale()) as i32;
+        let at = gdk::Rectangle::new(pixel(x), pixel(y), 1, 1);
         let corner = gdk::Gravity::NorthWest;
         menu.popup_at_rect(&window, &at, corner, corner, None);
     }
