@@ -1450,10 +1450,10 @@ async fn human_checks_are_left_to_people(fixture: &Fixture) {
             .contains("HUMAN CHECK")
     );
     if !browser.shell.hidden {
-        let person = browser.clone();
+        let (person, behind) = (browser.clone(), format!("{}/second.html", fixture.site));
         glib::timeout_add_local_once(Duration::from_millis(1500), move || {
             assert!(person.person_in_control(), "the person drives now");
-            person.navigate(&person.page(), "back").unwrap();
+            person.navigate(&person.page(), &behind).unwrap();
         });
         let handoff =
             json!({"action": "handoff", "reason": "Please pass the check", "check": true});

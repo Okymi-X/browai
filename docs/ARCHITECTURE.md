@@ -40,7 +40,7 @@ What the hands of the AI do on a page.
 
 ### `src/engine/`
 Setting up WebKit, and its calls without safe bindings.
-- `src/engine/mod.rs`: profile folder and lock, site data, memory limits, sandbox.
+- `src/engine/mod.rs`: what the engine is told before it starts (drivers, video, name lookups), profile folder and lock, site data, memory limits, sandbox.
 - `src/engine/raw.rs`: the few WebKit calls without safe bindings.
 
 ### `src/format/`

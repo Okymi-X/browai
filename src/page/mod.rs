@@ -424,11 +424,15 @@ impl Page {
             // Loading of the page before it also ends like this, when the next one is asked for.
             let address = policy::without_sign_in(address);
             let was_awaited = Some(Awaited::Coming(address.clone()));
-            if *page.awaited.borrow() == was_awaited {
+            let is_awaited = *page.awaited.borrow() == was_awaited;
+            let is_missed = is_awaited && was_dropped;
+            if is_awaited {
                 page.awaited.take();
-                page.missed.set(was_dropped);
+                page.missed.set(is_missed);
             }
-            if !error.matches(webkit2gtk::NetworkError::Cancelled)
+            // Whoever asked for the page tries again and tells about it.
+            if !is_missed
+                && !error.matches(webkit2gtk::NetworkError::Cancelled)
                 // A video or sound opened directly loads in the engine's own player.
                 && !error.matches(webkit2gtk::PluginError::WillHandleLoad)
                 && !error.matches(webkit2gtk::PolicyError::FrameLoadInterruptedByPolicyChange)

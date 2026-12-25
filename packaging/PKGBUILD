@@ -9,7 +9,7 @@ license=('LicenseRef-unpublished')
 depends=('webkit2gtk-4.1' 'gtk3' 'cairo' 'glib2' 'glibc' 'libgcc' 'bubblewrap' 'xdg-dbus-proxy')
 makedepends=('cargo')
 optdepends=('gst-plugins-good: common video and sound on websites'
-            'gst-libav: more video and sound formats'
+            'gst-libav: H.264 and AAC, the video and sound of most websites'
             'gst-plugins-bad: adaptive video streams')
 options=('!debug' '!lto')
 

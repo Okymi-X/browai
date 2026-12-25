@@ -14,6 +14,8 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 - Actions return what happened, an image and the element list. `show` reduces that to `text` or `brief`; the definitions cost about 3,700 tokens once.
 - `mouse` moves, presses and releases one step at a time. The button stays down between calls, so the AI can look in between; other pointing actions are refused until it is released, and it is released when the person takes over.
 - `batch` steps use the same names and arguments as the tools.
+- `navigate` says "opened" only when that page arrived. If the page before took its place at the same moment, or the connection was dropped, it tries once more and then says what is in front. A site gets 25 seconds to answer.
+- Every element in a list can be told apart: one without words is named after where it leads or what its makers call it, and equal ones, such as six "Add to cart", say what they are for.
 
 ## Live vision
 - Every reply says where one is (the dialog in front, the section), what plays and how far it is, and what changed since the last view: what, where in the image, when, and the likely cause. The cause is a conclusion from timing, so it says "after", and "by itself" when nothing known came before.
@@ -49,12 +51,12 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 
 ## States
 - Prompt open (dialog, file chooser, permission, sign-in box, certificate, option menu): described in the result and resolved with the single `answer` tool. A script dialog freezes the page, so only its text is returned.
-- Page still loading after the cap: reported as such, never as finished.
+- Page still loading after the cap: reported as such, never as finished. A request that stays open all the time does not count, and a new page on which nothing can be used yet gets a second look.
 - Person in control: every tool except `handoff` is refused, a running action stops, and requests are not recorded.
 - Window closed by the person: its tabs are gone and the next call says so once; the one after opens the window again.
 - Page crashed: loaded again once and reported, because typed text is lost. If it crashes again within a minute it is left alone until someone reloads it.
 - Question left open when the person takes over: its card stays over the page and gets its buttons. Given back unanswered, it is the AI's again.
-- Human check: one in front of the whole page gets 12 seconds to pass by itself. If it stays, the reply says HUMAN CHECK, its controls carry no numbers, and `handoff` with `check` gives the window to the person until it is passed. The clearance is an ordinary cookie, so a profile remembers it and a private session does not.
+- Human check: named in every reply while it is open. Cloudflare's full page is known by the header the site answers with, others by what they show; one that covers the page counts as in front of it. One in front of the whole page gets 12 seconds to pass by itself. If it stays, the reply says HUMAN CHECK, its controls carry no numbers, and `handoff` with `check` gives the window to the person until it is passed. The clearance is an ordinary cookie, so a profile remembers it and a private session does not.
 - Human check with standing permission: the window comes to the person at once, with a notification, and the action continues when the check is passed. If nobody touches the browser in about half a minute, the AI gets control back and goes on elsewhere; the same page is not brought a second time.
 - Stale ref: refused with the advice to look again; never guessed.
 

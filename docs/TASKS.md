@@ -221,9 +221,10 @@
 - Verification: the code went to main before its branch was opened, the record through the gate; unit test of the chosen widths; cargo test, clippy with -D warnings; the finished program driven as the AI with the unfolded Fold7 checks at 360, 750 and 826 px
 
 ## T-027 Faults found on live sites
-- Status: doing
+- Status: done
 - Type: fix
 - Branch: fix/T-027-live-sites
 - Depends: T-026
 - Acceptance: a full-page check of Cloudflare is recognised from the first moment and given its time to pass by itself; a check that covers the page counts as in front of it; every kind of reply names an open check; navigate says so when the page before took the place of the new one, after trying once more; slow servers get more time; the tools are tried on live sites and what fails there is fixed
-- Verification: pending
+- Allow: risky src/engine/raw.rs - the bindings do not wrap the list of engine features; the block states its safety argument
+- Verification: cargo test (new: the page asked for arrives, busy pages, sign-ins in addresses, H.264 picture and navigator.storage, Cloudflare's header; the video test fails without the fix), clippy with -D warnings, all page tests in a visible window under Xvfb; live: 26 sites behind Cloudflare and similar services of which 25 open without help, a login, a form, a shop up to the checkout, drawing, an editor, maps, video, live video, downloads, uploads, tabs, settings and developer tools; hand-over on a real Turnstile page up to the person's part
