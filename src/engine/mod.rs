@@ -24,8 +24,22 @@ const NVIDIA: &str = "0x10de";
 
 const PRIVATE_NAME: &str = "Browai, private";
 
+/// The system waits 5 seconds before it asks for the address of a site again. On a network
+/// that loses packets, that made pages stand still and fail.
+const NAME_LOOKUPS: &str = "RES_OPTIONS";
+const ASK_AGAIN_SOON: &str = "timeout:1 attempts:4";
+
+/// The engine's shortest way for video pictures leaves H.264, the most common format, without
+/// a picture on Mesa drivers (WebKitGTK 2.54): it plays, and the page stays empty there.
+const SHORT_VIDEO_WAY_OFF: &str = "WEBKIT_GST_DMABUF_SINK_DISABLED";
+
 /// Has to run first, before GTK starts.
 pub fn prepare(hidden: bool) {
+    for (name, value) in [(NAME_LOOKUPS, ASK_AGAIN_SOON), (SHORT_VIDEO_WAY_OFF, "1")] {
+        if std::env::var_os(name).is_none() {
+            raw::tell_engine(name, value);
+        }
+    }
     if !hidden {
         return;
     }

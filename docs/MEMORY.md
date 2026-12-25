@@ -24,6 +24,7 @@
 - 2026-12-25 T-023: What a page asks is a card of the window over that page, not a dialog of the engine, so the browser names the site itself and it works the same by keyboard, narrow and dark
 - 2026-12-25 T-024: A device larger than the window is shown smaller through the page zoom (width / true width), so innerWidth and media queries are always those of the device and all position code, which already divides by the zoom, stays right
 - 2026-12-25 T-025: src/ has one folder per topic with mod.rs as its main part; shell/ is divided the same way. Own parts are linked as devices::, others as crate::format::devices::
+- 2026-12-25 T-027: navigator.storage is switched on through the engine's feature list; its file system API stays off, as it fails in WebKitGTK 2.54 and sites fall back to IndexedDB
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -64,9 +65,13 @@
 - 2026-12-25 T-024: innerWidth cuts off fractions -> a zoom of exactly shown/width can give 1 px less -> PageSize::placed divides by width + 0.01, but keeps a whole zoom such as 1 untouched, or thin borders get thinner
 - 2026-12-25 T-024: RecentInfo::application_info on another program's entry prints the file's name as a warning -> ask has_application first
 - 2026-12-25 T-024: Help label of a clicked sidebar button lies over the next one, and entering it counts as leaving the slid-out sidebar -> no_help_after_click
+- 2026-12-25 T-027: H.264 videos play without a picture on Mesa -> WebKitGTK 2.54's DMABuf video sink -> engine::prepare sets WEBKIT_GST_DMABUF_SINK_DISABLED; a visible window under Xvfb shows green videos unless WEBKIT_GST_DISABLE_GL_SINK=1
+- 2026-12-25 T-027: Loads stop after 10 s with 'Operation was cancelled' -> lost DNS or connection packets, the system asks again only after 5 s -> RES_OPTIONS timeout:1 in engine::prepare, and Session::navigate tries once more
+- 2026-12-25 T-027: The load that fails can belong to the page before, which was reloading itself -> Page::awaited holds the address the engine set out for, compared without sign-in
 
 ## Commands
 - Build: `cargo build --release`
 - Test: `cargo test`
 - Lint: `cargo clippy --all-targets -- -D warnings`
 - Icons: edit brand/mark.svg, then python3 brand/build.py
+- Page tests in a window: DISPLAY=:77 GDK_BACKEND=x11 WAYLAND_DISPLAY= WEBKIT_GST_DISABLE_GL_SINK=1 BROWAI_TEST_WINDOW=1 cargo test --test pages (with Xvfb :77 running)

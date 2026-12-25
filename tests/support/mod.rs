@@ -68,6 +68,7 @@ fn respond(mut stream: TcpStream, port: u16) {
         "/touch.html" => ("200 OK", html, page(include_str!("../site/touch.html"))),
         "/faults.html" => ("200 OK", html, page(include_str!("../site/faults.html"))),
         "/second.html" => ("200 OK", html, page(include_str!("../site/second.html"))),
+        "/clip.html" => ("200 OK", html, include_str!("../site/clip.html").into()),
         "/report.bin" => (
             "200 OK",
             "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"../report.bin\"",
@@ -84,6 +85,45 @@ fn respond(mut stream: TcpStream, port: u16) {
             let page =
                 "<title>Late</title><script>document.title += ' and alive'</script>here at last";
             ("200 OK", html, page.into())
+        }
+        // As Cloudflare answers for a site behind it; nothing in the page itself says so.
+        "/challenge" => (
+            "403 Forbidden",
+            "Content-Type: text/html\r\ncf-mitigated: challenge",
+            "<title>Just a moment...</title><button>Verify</button><script>
+             if (location.search) setTimeout(() => location.replace('/second.html'), 1500)</script>"
+                .into(),
+        ),
+        // A page that goes somewhere by itself, once, soon after it was opened.
+        "/restless" => (
+            "200 OK",
+            html,
+            "<title>Restless</title><script>if (!sessionStorage.gone) setTimeout(() => {
+             sessionStorage.gone = 1; location.reload() }, 1000)</script>"
+                .into(),
+        ),
+        "/covered" => (
+            "200 OK",
+            html,
+            "<title>Covered</title><iframe src='/frame.html?captcha-delivery.com'
+             style='position:fixed;inset:0;width:100%;height:100%;border:0'></iframe>"
+                .into(),
+        ),
+        // One request stays open, and what can be used comes a little later.
+        "/busy" => (
+            "200 OK",
+            html,
+            "<title>Busy</title><h2>Plain heading</h2><p>Plain words</p><script>fetch('/forever');
+             setTimeout(() => document.body.insertAdjacentHTML('beforeend',
+             `<a href='/second.html#part'><svg width='40' height='40'></svg></a><button id='open-menu'><svg
+             width='40' height='40'></svg></button><div onclick='1'><a href='/late'>Twice</a></div><div
+             style='cursor:pointer'>Card <span role='button'>Inside</span></div><ul><li>1<h3>Red
+             shoe</h3><button>Buy</button><li>2<h3>Blue hat</h3><button>Buy</button></ul>`), 700)</script>"
+                .into(),
+        ),
+        "/forever" => {
+            std::thread::sleep(Duration::from_secs(60));
+            ("200 OK", html, String::new())
         }
         "/language" => ("200 OK", html, language.cloned().unwrap_or_default()),
         // Asked for as a proxy.

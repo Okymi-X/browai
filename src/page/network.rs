@@ -1,7 +1,8 @@
 //! What a tab has requested, for debugging and for knowing when a page has settled.
 
+use crate::settings::policy;
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use webkit2gtk::{URIRequestExt, URIResponseExt, WebResource, WebResourceExt};
@@ -12,7 +13,8 @@ const KEPT_FAILURES: usize = 100;
 pub struct Network {
     entries: RefCell<VecDeque<Rc<Request>>>,
     next_id: Cell<u32>,
-    open: Cell<usize>,
+    /// What has no answer yet, and since when.
+    open: RefCell<HashMap<u32, Instant>>,
     last_change: Cell<Instant>,
     started: Cell<Instant>,
     tally: RefCell<Rc<Tally>>,
@@ -89,7 +91,7 @@ impl Default for Network {
         Self {
             entries: RefCell::default(),
             next_id: Cell::new(0),
-            open: Cell::new(0),
+            open: RefCell::default(),
             last_change: Cell::new(Instant::now()),
             started: Cell::new(Instant::now()),
             tally: RefCell::default(),
@@ -105,14 +107,15 @@ impl Network {
         record: bool,
     ) {
         let started = Instant::now();
-        self.open.set(self.open.get() + 1);
         self.last_change.set(started);
         self.next_id.set(self.next_id.get() + 1);
+        let id = self.next_id.get();
+        self.open.borrow_mut().insert(id, started);
         let entry = Rc::new(Request {
-            id: self.next_id.get(),
+            id,
             method: request.http_method().unwrap_or_else(|| "GET".into()).into(),
             resource: resource.clone(),
-            address: request.uri().unwrap_or_default().into(),
+            address: policy::without_sign_in(&request.uri().unwrap_or_default()),
             failure: RefCell::default(),
             started: crate::sight::timeline::now(),
             took: Cell::default(),
@@ -142,7 +145,7 @@ impl Network {
                 entry.took.set(Some(started.elapsed()));
             }
             if let Some(network) = network.upgrade() {
-                network.open.set(network.open.get().saturating_sub(1));
+                network.open.borrow_mut().remove(&id);
                 network.last_change.set(Instant::now());
             }
         });
@@ -159,7 +162,7 @@ impl Network {
     pub fn page_started(&self) {
         self.tally.take();
         self.started.set(Instant::now());
-        self.open.set(0);
+        self.open.take();
         self.last_change.set(Instant::now());
     }
 
@@ -167,6 +170,11 @@ impl Network {
         self.tally()
             .loaded_in
             .set(Some(self.started.get().elapsed()));
+    }
+
+    /// How long ago the page in front was asked for.
+    pub fn age(&self) -> Duration {
+        self.started.get().elapsed()
     }
 
     pub fn tally(&self) -> Rc<Tally> {
@@ -183,8 +191,11 @@ impl Network {
             .collect()
     }
 
-    pub fn is_quiet(&self, pause: Duration) -> bool {
-        self.open.get() == 0 && self.last_change.get().elapsed() >= pause
+    /// Whether nothing has happened for `pause`. What is open for longer than `patience` does
+    /// not count: some pages keep a request open all the time.
+    pub fn is_quiet(&self, pause: Duration, patience: Duration) -> bool {
+        let is_new = |since: &Instant| since.elapsed() < patience;
+        !self.open.borrow().values().any(is_new) && self.last_change.get().elapsed() >= pause
     }
 
     pub fn entries(&self) -> Vec<Rc<Request>> {

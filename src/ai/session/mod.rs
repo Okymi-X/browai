@@ -220,8 +220,8 @@ impl Session {
         let acted = |what: String, show| Ok(Done::Acted(what, show));
         match action {
             Action::Navigate(go) => {
-                browser.navigate(page, &go.to)?;
-                acted(format!("opened {}", go.to), go.show)
+                let what = self.navigate(page, &go.to).await?;
+                acted(what, go.show)
             }
             Action::Look(look) => self.look(page, look).await,
             Action::Read(read) => self.read(page, read.offset).await,
@@ -250,6 +250,38 @@ impl Session {
             ),
             other => self.dispatch_pointer(page, other).await,
         }
+    }
+
+    /// Opens an address. A page that goes somewhere by itself at the same moment, as checks
+    /// do once they are passed, takes the place of the new one; then it is asked for again.
+    async fn navigate(&self, page: &Rc<Page>, to: &str) -> Result<String> {
+        self.browser.navigate(page, to)?;
+        page.answered().await;
+        if page.take_missed() {
+            self.browser.navigate(page, to)?;
+            page.answered().await;
+        }
+        let to = policy::without_sign_in(to);
+        if page.take_missed() {
+            let front = page.address();
+            let place = if policy::host(&front) == policy::host(&policy::destination(&to)?) {
+                String::new()
+            } else {
+                format!(" {front} is still in front.")
+            };
+            bail!(
+                "{to} did not open, twice: the connection was dropped, or the page before it loaded itself again at the same moment.{place} Try again in a moment"
+            );
+        }
+        if page
+            .prompt()
+            .is_some_and(|prompt| prompt.is_about_leaving())
+        {
+            return Ok(format!(
+                "asked for {to}. It opens once the page in front may be left"
+            ));
+        }
+        Ok(format!("opened {to}"))
     }
 
     /// Actions of the mouse or finger.
@@ -464,8 +496,9 @@ impl Session {
                 format!("switched to tab {}", id()?)
             }
             TabAction::Close => {
-                self.browser.close_tab(id()?)?;
-                format!("closed tab {}", id()?)
+                let id = tabs.id.unwrap_or_else(|| self.browser.active_tab());
+                self.browser.close_tab(id)?;
+                format!("closed tab {id}")
             }
         };
         Ok(Done::Acted(what, tabs.show))

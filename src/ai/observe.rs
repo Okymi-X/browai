@@ -9,10 +9,14 @@ use crate::sight::perceive::{self, Element, Survey};
 use crate::sight::timeline;
 use crate::sight::vision::{self, Mark, Rect, View};
 use anyhow::{Result, bail};
+use gtk::glib;
 use std::fmt::Write as _;
+use std::time::Duration;
 use webkit2gtk::WebViewExt;
 
 const MAX_ENLARGE: f64 = 3.0;
+const STILL_NEW: Duration = Duration::from_secs(20);
+const SECOND_LOOK: Duration = Duration::from_millis(900);
 
 #[derive(Default)]
 pub struct Reply {
@@ -36,6 +40,15 @@ pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> R
     if !page.is_frozen() {
         text.push_str(&timeline::playing(page).await);
     }
+    let check = if page.is_frozen() {
+        None
+    } else {
+        // A page that cannot be asked has no known check.
+        human::look(page).await.ok().flatten()
+    };
+    if let Some(check) = &check {
+        let _ = writeln!(text, "{}", check.describe());
+    }
     if show == Show::Brief || page.is_frozen() {
         return Ok(text.into());
     }
@@ -43,7 +56,7 @@ pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> R
         text.push_str("This tab is empty. Open something with navigate.\n");
         return Ok(text.into());
     }
-    let mut survey = match perceive::survey(page, &browser.refs).await {
+    let mut survey = match survey(browser, page).await {
         Ok(survey) => survey,
         Err(error) => {
             // Error pages and plain files have no frame script; the image still helps.
@@ -56,8 +69,8 @@ pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> R
             return Ok(Reply { text, images });
         }
     };
-    if let Ok(Some(check)) = human::look(page).await {
-        let _ = writeln!(text, "{}", check.describe());
+    if let Some(check) = check {
+        // Its controls are not for the AI.
         survey.elements.retain(|e| !check.covers_middle(e.rect));
     }
     let images = match show {
@@ -74,6 +87,17 @@ pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> R
     }
     describe(&mut text, &survey);
     Ok(Reply { text, images })
+}
+
+/// What can be used on the page. A new page without anything is often only just appearing, so
+/// it gets a second look.
+async fn survey(browser: &Browser, page: &Page) -> Result<Survey> {
+    let survey = perceive::survey(page, &browser.refs).await?;
+    if survey.elements.is_empty() && page.network.age() < STILL_NEW {
+        glib::timeout_future(SECOND_LOOK).await;
+        return perceive::survey(page, &browser.refs).await;
+    }
+    Ok(survey)
 }
 
 /// An enlarged part of the page, given in pixels of the latest image.

@@ -20,7 +20,7 @@ use gtk::prelude::*;
 use serde_json::{Value, json};
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use support::Scratch;
 use webkit2gtk::{WebInspectorExt, WebViewExt};
 
@@ -138,8 +138,12 @@ fn main() {
         a_site_keeps_its_settings(&fixture).await;
         changes_are_told_with_their_reason(&fixture).await;
         sound_and_video_are_told(&fixture).await;
+        sites_find_what_they_need(&fixture).await;
         watching_shows_the_moments(&fixture).await;
         crashed_pages_come_back(&fixture).await;
+        the_page_asked_for_arrives(&fixture).await;
+        busy_pages_are_understood(&fixture).await;
+        sign_ins_are_never_shown(&fixture).await;
         human_checks_are_left_to_people(&fixture).await;
         own_checks_can_be_operated(&fixture).await;
         allowed_checks_come_by_themselves(&fixture).await;
@@ -1207,6 +1211,28 @@ async fn sound_and_video_are_told(fixture: &Fixture) {
     println!("ok sound_and_video_are_told");
 }
 
+/// What sites expect of every browser, and the engine does not give by itself.
+async fn sites_find_what_they_need(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/clip.html").await;
+    let page = fixture.browser.page();
+    let script = "const clip = document.querySelector('video');
+        for (let i = 0; i < 60 && !clip.error && clip.currentTime < 0.4; i++) await new Promise(r => setTimeout(r, 50));
+        return [clip.currentTime > 0, (await navigator.storage.estimate()).quota > 0]";
+    let found = act(&session, json!({"action": "evaluate", "script": script})).await;
+    let found = found.unwrap();
+    assert!(found.contains("[true,true]"), "{found}");
+    let mut capture = page.capture().await.unwrap();
+    let at = (50 * capture.stride() + 100 * 4) as usize;
+    let data = capture.data().unwrap();
+    let (blue, green, red) = (data[at], data[at + 1], data[at + 2]);
+    assert!(
+        red > 200 && green < 60 && blue < 60,
+        "{red} {green} {blue}: the video has no picture"
+    );
+    println!("ok sites_find_what_they_need");
+}
+
 async fn watching_shows_the_moments(fixture: &Fixture) {
     let session = Session::new(fixture.browser.clone());
     fixture.open("/live.html").await;
@@ -1296,6 +1322,77 @@ async fn crashed_pages_come_back(fixture: &Fixture) {
     println!("ok crashed_pages_come_back");
 }
 
+/// A page that loads itself again while the next one is on its way takes its place.
+async fn the_page_asked_for_arrives(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let restless =
+        json!({"action": "navigate", "to": format!("{}/restless", fixture.site), "show": "brief"});
+    act(&session, restless).await.unwrap();
+    let late =
+        json!({"action": "navigate", "to": format!("{}/late", fixture.site), "show": "brief"});
+    let late = act(&session, late).await.unwrap();
+    assert!(late.contains("Late and alive"), "{late}");
+    let timeline = json!({"action": "inspect", "what": "timeline"});
+    let timeline = act(&session, timeline).await.unwrap();
+    let went = timeline
+        .lines()
+        .filter(|line| line.contains("went to") && line.ends_with("/restless"));
+    assert_eq!(went.count(), 2, "{timeline}");
+    println!("ok the_page_asked_for_arrives");
+}
+
+async fn busy_pages_are_understood(fixture: &Fixture) {
+    let (browser, session) = (&fixture.browser, Session::new(fixture.browser.clone()));
+    let go = json!({"action": "navigate", "to": format!("{}/busy", fixture.site), "show": "text"});
+    let busy = act(&session, go).await.unwrap();
+    for named in [
+        "link \"to /second.html#part\"",
+        "button \"called open-menu\"",
+        "link \"Twice\"",
+        "button \"Inside\"",
+        "clickable \"Card Inside\"",
+        "button \"Buy\" (for \"Red shoe\")",
+        "button \"Buy\" (for \"Blue hat\")",
+    ] {
+        assert!(busy.contains(named), "{named} in {busy}");
+    }
+    assert!(!busy.contains("clickable \"Twice\""), "{busy}");
+    let found = act(&session, json!({"action": "find", "text": "plain"})).await;
+    let found = found.unwrap();
+    assert!(found.contains("heading \"Plain heading\""), "{found}");
+    assert!(found.contains("text \"Plain words\""), "{found}");
+
+    // The request that never ends must not slow down every step from now on.
+    glib::timeout_future(Duration::from_secs(3)).await;
+    let started = Instant::now();
+    let press = json!({"action": "press", "keys": "Tab", "show": "brief"});
+    act(&session, press).await.unwrap();
+    assert!(started.elapsed() < Duration::from_millis(1500));
+
+    let new = json!({"action": "tabs", "do": "new", "show": "brief"});
+    act(&session, new).await.unwrap();
+    let front = browser.active_tab();
+    let close = json!({"action": "tabs", "do": "close", "show": "brief"});
+    let closed = act(&session, close).await.unwrap();
+    assert!(closed.contains(&format!("closed tab {front}")), "{closed}");
+    println!("ok busy_pages_are_understood");
+}
+
+async fn sign_ins_are_never_shown(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let to = fixture.site.replace("://", "://ann:pw@") + "/private";
+    let go = json!({"action": "navigate", "to": to, "show": "text"});
+    let mut told = act(&session, go).await.unwrap();
+    assert!(told.contains("\"Private\""), "{told}");
+    for what in ["timeline", "network"] {
+        let inspect = json!({"action": "inspect", "what": what});
+        told += &act(&session, inspect).await.unwrap();
+    }
+    told += &fixture.browser.page().coming_address();
+    assert!(!told.contains("ann:"), "{told}");
+    println!("ok sign_ins_are_never_shown");
+}
+
 async fn human_checks_are_left_to_people(fixture: &Fixture) {
     let (browser, session) = (&fixture.browser, Session::new(fixture.browser.clone()));
     let go = |path: &str| json!({"action": "navigate", "to": format!("{}{path}", fixture.site), "show": "text"});
@@ -1330,6 +1427,18 @@ async fn human_checks_are_left_to_people(fixture: &Fixture) {
     let answer = act(&session, needless).await.unwrap();
     assert!(answer.contains("no human check"), "{answer}");
 
+    let passes = act(&session, go("/challenge?soon")).await.unwrap();
+    assert!(passes.contains("\"Second\""), "{passes}");
+    let brief =
+        json!({"action": "navigate", "to": format!("{}/challenge", fixture.site), "show": "brief"});
+    let brief = act(&session, brief).await.unwrap();
+    assert!(brief.contains("HUMAN CHECK by Cloudflare."), "{brief}");
+    let look = act(&session, json!({"action": "look"})).await.unwrap();
+    assert!(!look.contains("Verify"), "{look}");
+    assert!(act(&session, click(60, 60)).await.is_err());
+    let covered = act(&session, go("/covered")).await.unwrap();
+    assert!(covered.contains("in front of the whole page"), "{covered}");
+
     let hard = act(&session, go("/check.html?hard")).await.unwrap();
     assert!(hard.contains("in front of the whole page"), "{hard}");
     assert!(act(&session, click(60, 60)).await.is_err());
@@ -1341,10 +1450,10 @@ async fn human_checks_are_left_to_people(fixture: &Fixture) {
             .contains("HUMAN CHECK")
     );
     if !browser.shell.hidden {
-        let person = browser.clone();
+        let (person, behind) = (browser.clone(), format!("{}/second.html", fixture.site));
         glib::timeout_add_local_once(Duration::from_millis(1500), move || {
             assert!(person.person_in_control(), "the person drives now");
-            person.navigate(&person.page(), "back").unwrap();
+            person.navigate(&person.page(), &behind).unwrap();
         });
         let handoff =
             json!({"action": "handoff", "reason": "Please pass the check", "check": true});
