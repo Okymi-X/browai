@@ -200,8 +200,8 @@ mod tests {
         for (typed, expected) in [
             ("https://a.test/x", "https://a.test/x"),
             ("example.com/path?q=1", "https://example.com/path?q=1"),
-            ("localhost:3000/app", "http://localhost:3000/app"),
-            ("127.0.0.1:8080", "http://127.0.0.1:8080"),
+            ("localhost:47318/app", "http://localhost:47318/app"),
+            ("127.0.0.1:47318", "http://127.0.0.1:47318"),
             ("example.com:8443", "https://example.com:8443"),
             ("about:blank", "about:blank"),
             ("rust", "https://duckduckgo.com/?q=rust"),
@@ -282,10 +282,10 @@ mod tests {
     #[test]
     fn only_loopback_addresses_are_this_computer() {
         for own in [
-            "http://localhost:8080/x",
+            "http://localhost:47318/x",
             "https://127.0.0.1/",
             "http://127.9.9.9/",
-            "http://[::1]:3000/",
+            "http://[::1]:47318/",
         ] {
             assert!(is_this_computer(own), "{own}");
         }

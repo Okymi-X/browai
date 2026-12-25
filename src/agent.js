@@ -134,9 +134,12 @@
 
   // Labels inside an element that has no text of its own, such as an icon button.
   function innerLabel(element) {
-    const labelled = element.querySelector("img[alt], svg title, [aria-label], [title]");
-    return labelled && (labelled.alt || labelled.getAttribute("aria-label") || labelled.getAttribute("title")
-      || labelled.textContent);
+        for (const inner of element.querySelectorAll("img[alt], svg title, [aria-label], [title]")) {
+      const words = clean(inner.alt || inner.getAttribute("aria-label") || inner.getAttribute("title")
+        || inner.tagName === "title" && inner.textContent);
+      if (words) return words;
+    }
+    return "";
   }
 
   const hasValue = (element) => "value" in element && element.tagName !== "BUTTON" && element.tagName !== "LI";
@@ -296,8 +299,13 @@
 
     const news = browaiNews({ walk, clean, short, isShown, isInteractive, describe, roleOf, nameOf, stateOf, skipped: SKIPPED });
 
+    // The browser is told how many errors there are whenever that changes.
+  const faults = browaiAudit({ walk, clean, short, isShown, isNative, roleOf, nameOf, idOf, labelledBy, labelText,
+    innerLabel, changed: () => notify({}) });
+
   const commands = {
     ...news,
+    ...faults.commands,
     // The human check that is still open here. What was answered is never reported.
     check() {
       for (const { by, whole, area, answer } of CHECKS) {
@@ -479,7 +487,7 @@
   }
 
   const send = (message) => window.webkit.messageHandlers.browai.postMessage(JSON.stringify(
-    { token, path: path(), url: location.href, hidden: document.hidden, ...message }));
+    { token, path: path(), url: location.href, hidden: document.hidden, errors: faults.errorCount(), ...message }));
 
   // News that needs no reply; the browser never answers it.
   const notify = (message) => { send({ ...message, notice: true }).catch(() => {}); };

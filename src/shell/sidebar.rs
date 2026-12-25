@@ -5,6 +5,7 @@ use super::frame::Controls;
 use super::widgets::{call, clear, filling_label, host, icon_button, row, set_class, site_icon};
 use crate::browser::Browser;
 use crate::format::{Device, Format};
+use crate::policy::is_this_computer;
 use crate::tabs::{Space, TabInfo};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
@@ -251,7 +252,7 @@ impl Sidebar {
         self.place.set_text(shown);
         call(&self.address, if is_page { &address } else { shown });
         // Unencrypted pages say so in words, not only by a missing sign.
-        if address.starts_with("http://") {
+        if address.starts_with("http://") && !is_this_computer(&address) {
             self.place.set_text(&format!("{shown} - not secure"));
         }
         self.address.set_sensitive(person);

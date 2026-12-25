@@ -23,7 +23,11 @@ use webkit2gtk::{
 const CHANNEL: &str = "browai";
 const WORLD: &str = "browai";
 const SIGNAL: &str = "script-message-with-reply-received::browai";
-const SCRIPT: &str = concat!(include_str!("news.js"), include_str!("agent.js"));
+const SCRIPT: &str = concat!(
+    include_str!("news.js"),
+    include_str!("audit.js"),
+    include_str!("agent.js")
+);
 const TIMEOUT: Duration = Duration::from_millis(2500);
 
 /// Identifies one document in one frame. A reload makes a new token.
@@ -36,11 +40,14 @@ pub struct Frames {
     shared: Cell<bool>,
     arrivals: Cell<u64>,
     next_call: Cell<u64>,
+    /// Runs when the number of script errors changes.
+    heard: RefCell<Option<Box<dyn Fn()>>>,
 }
 
 struct Entry {
     arrived: u64,
     hidden: bool,
+    errors: usize,
     path: Vec<usize>,
     url: String,
     idle: Option<Reply>,
@@ -62,6 +69,9 @@ struct Message {
     notice: bool,
     #[serde(default)]
     hidden: bool,
+    /// Script errors since the document was opened.
+    #[serde(default)]
+    errors: usize,
     id: Option<u64>,
     #[serde(default)]
     result: Value,
@@ -111,8 +121,14 @@ impl Frames {
             return;
         }
         if message.notice {
-            if let Some(entry) = entries.get_mut(message.token.as_str()) {
-                entry.hidden = message.hidden;
+            let Some(entry) = entries.get_mut(message.token.as_str()) else {
+                return;
+            };
+            entry.hidden = message.hidden;
+            let has_news = std::mem::replace(&mut entry.errors, message.errors) != message.errors;
+            drop(entries);
+            if let (true, Some(heard)) = (has_news, &*self.heard.borrow()) {
+                heard();
             }
             return;
         }
@@ -130,6 +146,7 @@ impl Frames {
             Entry {
                 arrived,
                 hidden: message.hidden,
+                errors: message.errors,
                 path: message.path,
                 url: message.url,
                 idle: Some(reply),
@@ -161,6 +178,19 @@ impl Frames {
     /// Marks the channel as used by more than one tab.
     pub fn share(&self) {
         self.shared.set(true);
+    }
+
+    pub fn on_errors(&self, run: impl Fn() + 'static) {
+        self.heard.replace(Some(Box::new(run)));
+    }
+
+    /// Script errors on the page in front, in all its frames.
+    pub fn errors(&self) -> usize {
+        let entries = self.entries.borrow();
+        let in_front = entries
+            .values()
+            .filter(|entry| !(self.shared.get() && entry.hidden));
+        in_front.map(|entry| entry.errors).sum()
     }
 
     /// The frames of the tab in front, newest first.

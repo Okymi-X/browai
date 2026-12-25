@@ -149,6 +149,20 @@ pub struct Preferences {
     pub awake_tabs: Option<usize>,
     pub fast_cursor: bool,
     pub compact: bool,
+    pub developer_bar: DeveloperBar,
+    /// The web inspector opens in a window of its own.
+    pub inspector_apart: bool,
+}
+
+/// On which pages the person wants the tools for building websites.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeveloperBar {
+    /// On pages of this computer.
+    #[default]
+    Local,
+    Always,
+    Never,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -211,6 +225,14 @@ impl Options {
     pub fn prefer(&self, change: impl FnOnce(&mut Preferences)) {
         change(&mut self.saved.borrow_mut().preferences);
         self.save();
+    }
+
+    pub fn developer_bar(&self) -> DeveloperBar {
+        self.saved.borrow().preferences.developer_bar
+    }
+
+    pub fn inspector_apart(&self) -> bool {
+        self.saved.borrow().preferences.inspector_apart
     }
 
     pub fn dark(&self) -> Option<bool> {

@@ -7,12 +7,52 @@ use std::time::{Duration, Instant};
 use webkit2gtk::{URIRequestExt, URIResponseExt, WebResource, WebResourceExt};
 
 const KEPT: usize = 150;
+const KEPT_FAILURES: usize = 100;
 
 pub struct Network {
     entries: RefCell<VecDeque<Rc<Request>>>,
     next_id: Cell<u32>,
     open: Cell<usize>,
     last_change: Cell<Instant>,
+    started: Cell<Instant>,
+    tally: RefCell<Rc<Tally>>,
+}
+
+/// What the page in front has loaded. It counts for the person too, so it is only for the
+/// window, except for failures while the AI was driving.
+#[derive(Default)]
+pub struct Tally {
+    pub requests: Cell<usize>,
+
+    pub loaded_in: Cell<Option<Duration>>,
+    failures: RefCell<Vec<Failure>>,
+}
+
+struct Failure {
+    at: u64,
+    address: String,
+    problem: String,
+}
+
+impl Tally {
+    fn add_failure(&self, address: &str, problem: String) {
+        // The engine looks for this by itself; no page misses it.
+        if address.ends_with("/favicon.ico") {
+            return;
+        }
+        let mut failures = self.failures.borrow_mut();
+        if failures.len() < KEPT_FAILURES {
+            failures.push(Failure {
+                at: crate::timeline::now(),
+                address: address.to_owned(),
+                problem,
+            });
+        }
+    }
+
+    pub fn failed(&self) -> usize {
+        self.failures.borrow().len()
+    }
 }
 
 pub struct Request {
@@ -51,6 +91,8 @@ impl Default for Network {
             next_id: Cell::new(0),
             open: Cell::new(0),
             last_change: Cell::new(Instant::now()),
+            started: Cell::new(Instant::now()),
+            tally: RefCell::default(),
         }
     }
 }
@@ -75,14 +117,27 @@ impl Network {
             started: crate::timeline::now(),
             took: Cell::default(),
         });
-        let failed = Rc::downgrade(&entry);
+        let tally = self.tally();
+        tally.requests.set(tally.requests.get() + 1);
+
+        let (failed, address) = (Rc::downgrade(&entry), entry.address.clone());
+        let count = tally.clone();
         resource.connect_failed(move |_, error| {
+            // The page changed its mind, for example because the person went on.
+            if !error.matches(webkit2gtk::NetworkError::Cancelled) {
+                count.add_failure(&address, error.message().to_owned());
+            }
             if let Some(entry) = failed.upgrade() {
                 entry.failure.replace(Some(error.message().to_owned()));
             }
         });
         let (network, finished) = (Rc::downgrade(self), Rc::downgrade(&entry));
-        resource.connect_finished(move |_| {
+        let address = entry.address.clone();
+        resource.connect_finished(move |resource| {
+            let status = resource.response().map(|response| response.status_code());
+            if let Some(status) = status.filter(|status| *status >= 400) {
+                tally.add_failure(&address, format!("answered {status}"));
+            }
             if let Some(entry) = finished.upgrade() {
                 entry.took.set(Some(started.elapsed()));
             }
@@ -102,8 +157,30 @@ impl Network {
 
     /// Requests of the previous page no longer matter for settling.
     pub fn page_started(&self) {
+        self.tally.take();
+        self.started.set(Instant::now());
         self.open.set(0);
         self.last_change.set(Instant::now());
+    }
+
+    pub fn page_finished(&self) {
+        self.tally()
+            .loaded_in
+            .set(Some(self.started.get().elapsed()));
+    }
+
+    pub fn tally(&self) -> Rc<Tally> {
+        self.tally.borrow().clone()
+    }
+
+    /// Addresses that did not arrive since `since`, in milliseconds since 1970, and why.
+    pub fn failures(&self, since: u64) -> Vec<(String, String)> {
+        let tally = self.tally();
+        let failures = tally.failures.borrow();
+        let wanted = failures.iter().filter(|failure| failure.at >= since);
+        wanted
+            .map(|failure| (failure.address.clone(), failure.problem.clone()))
+            .collect()
     }
 
     pub fn is_quiet(&self, pause: Duration) -> bool {

@@ -14,12 +14,13 @@ use browai::perceive::{self, Survey};
 use browai::policy;
 use browai::prompt::Answer;
 use browai::session::Session;
-use browai::shell::Shell;
+use browai::shell::{Shell, inspector, style_sheet};
 use gtk::glib;
+use gtk::prelude::*;
 use serde_json::{Value, json};
 use std::rc::Rc;
 use std::time::Duration;
-use webkit2gtk::WebViewExt;
+use webkit2gtk::{WebInspectorExt, WebViewExt};
 
 struct Fixture {
     browser: Rc<Browser>,
@@ -109,6 +110,7 @@ fn main() {
         site: format!("http://127.0.0.1:{port}"),
     };
     glib::MainContext::default().block_on(async {
+        the_window_has_its_look();
         sees_elements_everywhere(&fixture).await;
         reads_and_finds(&fixture).await;
         captures_the_page(&fixture).await;
@@ -135,6 +137,9 @@ fn main() {
         allowed_checks_come_by_themselves(&fixture).await;
         nothing_works_while_the_person_drives(&fixture).await;
         the_person_can_follow_the_steps(&fixture).await;
+        faults_are_found_at_every_width(&fixture).await;
+        errors_of_the_person_stay_theirs(&fixture).await;
+        the_inspector_stays_in_the_window(&fixture).await;
     });
     println!("all page tests passed");
 }
@@ -1309,4 +1314,117 @@ async fn the_person_can_follow_the_steps(fixture: &Fixture) {
     assert_eq!(activity.count() - before, 2);
     assert!(!activity.is_working());
     println!("ok the_person_can_follow_the_steps");
+}
+
+async fn faults_are_found_at_every_width(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let faults = format!("{}/faults.html", fixture.site);
+    act(&session, json!({"action": "navigate", "to": faults}))
+        .await
+        .unwrap();
+    let before = fixture.browser.page().size();
+    let ask = json!({"action": "inspect", "what": "audit"});
+    let audit = act(&session, ask).await.unwrap();
+    for expected in [
+        "Checked at 390, 820 and ",
+        "Script errors (",
+        "notThere",
+        "Unhandled promise: no answer",
+        "Failed requests (1):\n  answered 404; ",
+        "Wider than the page (1):",
+        "it is 700 px wide; at 390 px; div.wide",
+        "Broken pictures (1):",
+        "gone.png; img#gone",
+        "Missing names (3):",
+        "only a placeholder",
+        "nothing says what this is for",
+        "the picture has no alt text",
+        "Low contrast (1):",
+        "p \"Faint words\": 2.84:1, needs 4.5:1 (#999999 on #ffffff",
+        "; 2 times",
+        "Small targets (2):",
+        "12x12 px",
+        "None: page.",
+        "The contrast of 1 texts over pictures",
+    ] {
+        assert!(audit.contains(expected), "no {expected:?} in\n{audit}");
+    }
+    assert_eq!(fixture.browser.page().size(), before);
+    println!("ok faults_are_found_at_every_width");
+}
+
+async fn errors_of_the_person_stay_theirs(fixture: &Fixture) {
+    let browser = &fixture.browser;
+    let page = browser.page();
+    browser.hand_over(true, "");
+    page.view.load_uri(&format!("{}/faults.html", fixture.site));
+    while page.frames.errors() < 2 || page.view.is_loading() {
+        glib::timeout_future(Duration::from_millis(20)).await;
+    }
+    let mine = browai::audit::check(browser, &page, 0).await.unwrap();
+    assert_eq!(mine.of(browai::audit::Kind::Script).count(), 2);
+    assert_eq!(page.network.tally().failed(), 1);
+    // A little later, because the clock counts in milliseconds.
+    glib::timeout_future(Duration::from_millis(5)).await;
+    browser.hand_over(false, "");
+    let session = Session::new(browser.clone());
+    let ask = json!({"action": "inspect", "what": "audit"});
+    let audit = act(&session, ask).await.unwrap();
+    assert!(
+        audit.contains("None: script errors, failed requests"),
+        "{audit}"
+    );
+    println!("ok errors_of_the_person_stay_theirs");
+}
+
+fn the_window_has_its_look() {
+    for dark in [false, true] {
+        let loaded = gtk::CssProvider::new().load_from_data(style_sheet(dark).as_bytes());
+        loaded.unwrap_or_else(|error| panic!("shell.css, dark {dark}: {error}"));
+    }
+    println!("ok the_window_has_its_look");
+}
+
+async fn comes_true(is_so: impl Fn() -> bool) {
+    for _ in 0..100 {
+        if is_so() {
+            return;
+        }
+        glib::timeout_future(Duration::from_millis(50)).await;
+    }
+    panic!("it did not come true within 5 seconds");
+}
+
+/// A window of its own would lie over the page and the bar below it.
+async fn the_inspector_stays_in_the_window(fixture: &Fixture) {
+    let style = inspector::original_style().unwrap();
+    let style = String::from_utf8_lossy(&style);
+    for part in ["--tab-bar-height", ".tab-bar", "#main", ".scope-bar"] {
+        assert!(style.contains(part), "inspector.css is made for {part}");
+    }
+    if fixture.browser.shell.hidden {
+        return;
+    }
+    fixture.open("/").await;
+    let page = fixture.browser.page();
+    let inspector = page.view.inspector().unwrap();
+    let height = page.view.allocated_height();
+    inspector.show();
+    // Its view is asked for only once it is in place: before that nobody else holds it, and
+    // the bindings would take it over and destroy it again.
+    comes_true(|| page.view.allocated_height() < height).await;
+    let tools = inspector.web_view().unwrap();
+    assert_eq!(tools.toplevel(), page.view.toplevel());
+    let (_, bottom) = page
+        .view
+        .translate_coordinates(&tools, 0, page.view.allocated_height())
+        .unwrap();
+    assert!(
+        bottom <= 0,
+        "the page ends above it, not {bottom} px inside"
+    );
+    inspector.close();
+    comes_true(|| page.view.allocated_height() == height).await;
+    assert!(tools.parent().is_none());
+    println!("ok the_inspector_stays_in_the_window");
 }

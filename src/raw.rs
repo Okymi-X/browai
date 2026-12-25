@@ -1,10 +1,11 @@
-//! The few WebKit calls the bindings do not wrap.
+//! The few calls to the engine and GTK that the bindings do not make safe.
 
 use futures_channel::oneshot;
 use gtk::glib::{
     self,
     translate::{ToGlibPtr, from_glib_full},
 };
+use gtk::prelude::WidgetExtManual;
 use javascriptcore::{Context, Value as JsValue};
 use std::path::Path;
 use webkit2gtk::{AuthenticationRequest, Credential, UserContentManager};
@@ -24,8 +25,9 @@ pub fn authenticate(request: &AuthenticationRequest, credential: &Credential) {
 
 /// Sets a variable that the engine and its page processes read when they start.
 pub fn tell_engine(name: &str, value: &str) {
-    // SAFETY: only `engine::prepare` calls this, at the start of the program, before GTK,
-    // the engine or any thread of ours could read the environment at the same time.
+    // SAFETY: only `engine::prepare` and `inspector::dress` call this, at the start of the
+    // program, before GTK, the engine or any thread of ours could read the environment at
+    // the same time.
     unsafe { std::env::set_var(name, value) }
 }
 
@@ -131,4 +133,10 @@ pub fn set_filter(manager: &UserContentManager, filter: Option<&Filter>) {
             ffi::webkit_user_content_manager_add_filter(manager.to_glib_none().0, filter.0);
         }
     }
+}
+
+/// Takes a window away for good. GTK keeps every window until it is told this.
+pub fn destroy(window: gtk::Window) {
+    // SAFETY: the caller gives the window away, and what held on to it only finds it closed.
+    unsafe { window.destroy() }
 }

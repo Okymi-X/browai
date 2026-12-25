@@ -1,7 +1,7 @@
 # Memory
 
 ## Current state
-- T-001 to T-009 are done. Open ideas: lower memory on script-heavy pages; Glance-style link preview; test against a real Cloudflare full-page check; audio and video need the GStreamer plugin packages of the system.
+- T-001 to T-020 are done; T-021 (design pass over the whole window) is next, then the package is built again. Open ideas: lower memory on script-heavy pages; test against a real Cloudflare full-page check; sound and video need the GStreamer plugin packages of the system.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
@@ -18,6 +18,8 @@
 - 2026-12-24 T-017: The window stays quiet while the AI drives: a violet ring marks the page it uses and a two-line bar tells the step; motion only while a step runs
 - 2026-12-24 T-018: Window controls are three grey dots at the top left, own design between Zen and Apple; hide uses the scratchpad on Hyprland because it has no minimized windows
 - 2026-12-24 T-019: The person's choices for the whole browser are remembered in settings.json, those of the AI last until the browser closes unless it says 'always'
+- 2026-12-24 T-020: The inspector opens between the page and the developer bar, because a window of its own covers the bar or halves the page on a tiling desktop; the person can move it out
+- 2026-12-24 T-020: The inspector is styled through GLib's resource overlay with the engine's own style sheet plus ours, not by a copy of the inspector
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -40,6 +42,10 @@
 - 2026-12-24 T-017: Clicks of the person never reach the page's event guard while the AI drives -> the cursor layer covers the page -> handle them on Cursor::widget
 - 2026-12-24 T-018: Sidebar gets the colours of the desktop theme -> Adwaita styles the class .sidebar -> set background and border explicitly in shell.css
 - 2026-12-24 T-019: Clicks inside a GtkEventBox without a visible window fall through to the widget behind it -> its input window is beside the children, not around them -> keep the visible window for sheets
+- 2026-12-24 T-020: A page is wider than the window lets it be, or a handle stops too early -> a WebKit view asks for the size of its content -> put it as overlay over an empty child that gets the size
+- 2026-12-24 T-020: The inspector never appears after webkit_web_inspector_get_web_view was called early -> the binding takes over the floating view and destroys it -> ask for it only inside the attach signal
+- 2026-12-24 T-020: The whole window loses its look -> GTK leaves out a style sheet with one mistake, such as :enabled -> the page tests load shell.css in light and dark
+- 2026-12-24 T-020: The AI could read what the person typed in the console -> messages were kept while the person drove -> only the time the AI drives is recorded
 
 ## Commands
 - Build: `cargo build --release`

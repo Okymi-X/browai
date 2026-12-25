@@ -285,7 +285,7 @@ const TOOLS: [Entry; 23] = [
     },
     Entry {
         name: "inspect",
-        about: "Developer tools: console, network requests, a response, downloads, memory.",
+        about: "Developer tools: console, network requests, a response, an audit of the page for its makers, downloads, memory.",
         reads: true,
         schema: schema_for_input::<a::Inspect>,
     },

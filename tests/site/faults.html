@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<title>Faults</title>
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 16px; font: 16px sans-serif; color: #222; background: #fff; }
+  .faint { color: #999; }
+  .wide { width: 700px; background: #eee; }
+  .tiny { width: 12px; height: 12px; padding: 0; border: 0; background: #555; }
+  .photo { background: linear-gradient(#000, #fff); color: #888; }
+  .glass { background: rgba(0, 0, 0, .8); color: #fff; }
+</style>
+<!-- Right on purpose: none of these may be reported. -->
+<p>Readable words with <a href="/">a link in them</a>.</p>
+<p class="glass">White on a dark layer</p>
+<p class="faint" style="font-size: 30px; color: #888">Large words need less contrast</p>
+<label>Your name <input></label>
+<button aria-label="Close">x</button>
+<button><svg width="30" height="30"><title>Menu</title></svg></button>
+<img alt="" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>">
+<div style="overflow: auto"><div style="width: 2000px">scrolls by itself</div></div>
+<!-- Wrong on purpose. -->
+<p class="faint">Faint words</p>
+<p class="faint">More faint words</p>
+<p class="photo">Words over a picture</p>
+<div class="wide">A block that is too wide for a phone</div>
+<input placeholder="Search">
+<button style="width: 40px; height: 40px"></button>
+<img id="gone" src="/gone.png" alt="A crab">
+<img src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>">
+<div><button class="tiny" aria-label="Less"></button><button class="tiny" aria-label="More"></button></div>
+<script>setTimeout(() => { notThere(); }, 0);</script>
+<script>Promise.reject(new Error("no answer"));</script>
+</html>
