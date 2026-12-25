@@ -1,6 +1,6 @@
 //! The pieces a panel of settings is made of. Each shows its own state and tells changes.
 
-use crate::shell::widgets::{call, clear, icon_button, row, short_label};
+use crate::shell::widgets::{Icon, call, clear, icon_button, row, short_label};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::cell::Cell;
@@ -212,8 +212,8 @@ pub fn stepper(
 ) -> gtk::Box {
     let (stepper, now) = (row(0, "stepper"), Rc::new(Cell::new(start)));
     let value = gtk::Label::new(at(start).as_deref());
-    let less = icon_button("list-remove-symbolic", "Less");
-    let more = icon_button("list-add-symbolic", "More");
+    let less = icon_button(Icon::Less, "Less");
+    let more = icon_button(Icon::Plus, "More");
     stepper.add(&less);
     stepper.add(&value);
     stepper.add(&more);
@@ -290,7 +290,7 @@ pub fn fill(holder: &gtk::Box, parts: &[&gtk::Widget]) {
 }
 
 pub fn close_button(name: &str) -> gtk::Button {
-    let button = icon_button("window-close-symbolic", name);
+    let button = icon_button(Icon::Close, name);
     call(&button, name);
     button
 }

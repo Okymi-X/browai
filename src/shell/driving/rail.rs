@@ -6,7 +6,9 @@ use crate::browser::Browser;
 use crate::engine::web;
 use crate::shell::driving::request::Request;
 use crate::shell::widgets::brand;
-use crate::shell::widgets::{call, clear, color, no_help_after_click, row, set_class, short_label};
+use crate::shell::widgets::{
+    Icon, call, clear, color, icon, no_help_after_click, row, set_class, short_label,
+};
 use gtk::cairo::{self, LineCap};
 use gtk::glib::{self, ControlFlow, Propagation};
 use gtk::pango::WrapMode;
@@ -272,8 +274,7 @@ impl Face {
             ring: gtk::DrawingArea::new(),
             is_turning: Rc::default(),
         };
-        let person =
-            gtk::Image::from_icon_name(Some("avatar-default-symbolic"), gtk::IconSize::Button);
+        let person = icon(Icon::Person);
         face.faces.add_named(&brand::icon(FACE), "ai");
         face.faces.add_named(&person, "person");
         face.faces.set_size_request(DISC, DISC);
@@ -356,10 +357,7 @@ impl Steps {
             list: gtk::Box::new(gtk::Orientation::Vertical, 0),
             known: Cell::default(),
         };
-        let icon = gtk::Image::from_icon_name(
-            Some("document-open-recent-symbolic"),
-            gtk::IconSize::Button,
-        );
+        let icon = icon(Icon::Clock);
         steps.button.set_image(Some(&icon));
         call(&steps.button, "What the AI did");
         no_help_after_click(&steps.button);

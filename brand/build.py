@@ -38,6 +38,16 @@ def render(source, target, height):
     subprocess.run(["rsvg-convert", "-h", str(height), str(source), "-o", str(target)], check=True)
 
 
+def collect(sources, target):
+    """One file with a picture for each size."""
+    with tempfile.TemporaryDirectory() as folder:
+        files = []
+        for size, source in sources.items():
+            files.append(Path(folder) / f"{size}.png")
+            render(HERE / source, files[-1], size)
+        subprocess.run(["magick", *map(str, files), str(target)], check=True)
+
+
 def main():
     mark, words = shapes("mark.svg"), shapes("wordmark.svg")
     logo = group(mark, 217.500, 0, 1) + "\n" + group(words, 0, 561, 1)
@@ -61,11 +71,13 @@ def main():
     outlined = edge + "\n" + group(small, 95, 50, 1)
     (HERE / "favicon.svg").write_text(picture(600, 600, outlined))
     render(HERE / "favicon.svg", HERE / "favicon.png", 64)
-    with tempfile.TemporaryDirectory() as folder:
-        sizes = [Path(folder) / f"{size}.png" for size in (16, 32, 48)]
-        for file in sizes:
-            render(HERE / "favicon.svg", file, file.stem)
-        subprocess.run(["magick", *map(str, sizes), str(HERE / "favicon.ico")], check=True)
+    collect({16: "favicon.svg", 32: "favicon.svg", 48: "favicon.svg"}, HERE / "favicon.ico")
+    # For the program on Windows. The tile needs room, so small sizes are the ones of a tab.
+    collect(
+        {16: "favicon.svg", 20: "favicon.svg", 24: "favicon.svg", 32: "favicon.svg", 48: "app-icon.svg",
+         64: "app-icon.svg", 256: "app-icon.svg"},
+        HERE / "app-icon.ico",
+    )
 
     # The cursor of the AI: its tip is the upper left corner of the body.
     edge = re.sub('fill="[^"]+"', "", "\n".join(mark.splitlines()[:3]))

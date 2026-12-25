@@ -2,6 +2,9 @@
 
 pub mod brand;
 pub mod fields;
+mod icons;
+
+pub use icons::{Icon, image as sign};
 
 use gtk::cairo::{Context, Format, ImageSurface, Surface};
 use gtk::gdk::{self, RGBA};
@@ -11,14 +14,22 @@ use gtk::prelude::*;
 
 const LINE_HEIGHT: f64 = 1.3;
 
-pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
-    let button = gtk::Button::from_icon_name(Some(icon), gtk::IconSize::Button);
-    call(&button, name);
+const ICON: i32 = 16;
+
+pub fn icon_button(icon: Icon, name: &str) -> gtk::Button {
+    let button = gtk::Button::new();
+    show_icon(&button, icon, name);
     button
 }
 
-pub fn icon(name: &str) -> gtk::Image {
-    gtk::Image::from_icon_name(Some(name), gtk::IconSize::Button)
+/// Gives a button another sign, and the name that goes with it.
+pub fn show_icon(button: &gtk::Button, icon: Icon, name: &str) {
+    button.set_image(Some(&self::icon(icon)));
+    call(button, name);
+}
+
+pub fn icon(icon: Icon) -> gtk::Image {
+    sign(icon, ICON)
 }
 
 /// Gives a control without words a name, for the tooltip and for screen readers.

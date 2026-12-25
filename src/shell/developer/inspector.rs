@@ -5,7 +5,8 @@ use crate::browser::Browser;
 use crate::engine::raw;
 use crate::engine::web::{WebInspector, WebInspectorExt, WebView, WebViewBase, WebViewExt};
 use crate::page::shown_address;
-use crate::shell::widgets::{self, call, floating, icon_button, row, short_label};
+use crate::shell::widgets::brand;
+use crate::shell::widgets::{Icon, floating, icon_button, row, short_label, show_icon};
 use crate::shell::window::frame::{self, Controls};
 use crate::shell::window::grip::{Grip, Pull};
 use gtk::glib::{self, Propagation};
@@ -151,8 +152,8 @@ impl Inspectors {
             inspector: inspector.downgrade(),
             tools,
             body: gtk::Overlay::new(),
-            place: icon_button("view-restore-symbolic", ""),
-            close: icon_button("window-close-symbolic", "Close the inspector (F12)"),
+            place: icon_button(Icon::Apart, ""),
+            close: icon_button(Icon::Close, "Close the inspector (F12)"),
             window: RefCell::default(),
         });
         open.lay_out();
@@ -255,12 +256,11 @@ impl Open {
 
     fn name(&self, is_apart: bool) {
         let (icon, name) = if is_apart {
-            ("go-bottom-symbolic", "Back below the page")
+            (Icon::Below, "Back below the page")
         } else {
-            ("view-restore-symbolic", "In a window of its own")
+            (Icon::Apart, "In a window of its own")
         };
-        self.place.set_image(Some(&widgets::icon(icon)));
-        call(&self.place, name);
+        show_icon(&self.place, icon, name);
         // A window has its own way to be closed.
         self.close.set_visible(!is_apart);
     }
@@ -279,8 +279,7 @@ impl Open {
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         let address = self.page.upgrade().map(|page| shown_address(&page));
         let address = address.unwrap_or_default();
-        window.set_title(&format!("Inspector - {address}"));
-        window.set_icon_name(Some("browai"));
+        brand::name_window(&window, &format!("Inspector - {address}"));
         window.set_default_size(SIZE.0, SIZE.1);
         window.style_context().add_class("browai");
         frame::dress(&window);

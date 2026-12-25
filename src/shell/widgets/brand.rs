@@ -58,6 +58,14 @@ pub fn icon(size: i32) -> gtk::Image {
     gtk::Image::from_surface(dense(&small.unwrap_or(icon)).as_ref())
 }
 
+/// Names a window and gives it the logo. Desktops that know the program take it from their
+/// own theme, and the others get the picture.
+pub fn name_window(window: &gtk::Window, title: &str) {
+    window.set_title(title);
+    gtk::Window::set_default_icon(&picture(FAVICON));
+    window.set_icon_name(Some("browai"));
+}
+
 /// Covers a page that shows nothing yet.
 pub struct Welcome {
     pub widget: gtk::Box,

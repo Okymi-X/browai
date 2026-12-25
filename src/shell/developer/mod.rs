@@ -10,7 +10,7 @@ use crate::devtools::audit::{self, Audit, Fault, Kind, ScriptError};
 use crate::page::Page;
 use crate::shell::cards::chooser;
 use crate::shell::widgets::{
-    call, clear, filling_label, icon_button, no_help_after_click, row, set_class, short_label,
+    Icon, call, clear, filling_label, icon_button, no_help_after_click, row, set_class, short_label,
 };
 use gtk::glib::{self, ControlFlow, Propagation};
 use gtk::pango::{EllipsizeMode, WrapMode};
@@ -70,7 +70,7 @@ impl Developer {
             check: gtk::Button::with_label("Check page"),
             inspect: gtk::Button::with_label("Inspect"),
             fresh: icon_button(
-                "view-refresh-symbolic",
+                Icon::Reload,
                 "Reload without what was stored (Ctrl+Shift+R)",
             ),
             open: Cell::default(),
@@ -99,7 +99,7 @@ impl Developer {
         }
         self.loading.style_context().add_class("quiet");
 
-        let copy = icon_button("edit-copy-symbolic", "Copy this list");
+        let copy = icon_button(Icon::Copy, "Copy this list");
         let owner = Rc::downgrade(self);
         copy.connect_clicked(move |button| {
             if let Some(developer) = owner.upgrade() {
@@ -112,7 +112,7 @@ impl Developer {
             call(button, "Copy this list");
             Propagation::Proceed
         });
-        let close = icon_button("window-close-symbolic", "Close this list");
+        let close = icon_button(Icon::Close, "Close this list");
         let owner = Rc::downgrade(self);
         close.connect_clicked(move |_| {
             if let Some(developer) = owner.upgrade() {

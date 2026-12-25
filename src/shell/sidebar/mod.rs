@@ -12,8 +12,8 @@ use crate::settings::policy::is_this_computer;
 use crate::shell::cards::chooser;
 use crate::shell::widgets::brand;
 use crate::shell::widgets::{
-    call, clear, filling_label, host, icon, icon_button, no_help_after_click, point_together, row,
-    set_class, short_label, site_icon,
+    Icon, call, clear, filling_label, host, icon, icon_button, no_help_after_click, point_together,
+    row, set_class, short_label, show_icon, site_icon,
 };
 use crate::shell::window::frame::Controls;
 use gtk::gdk;
@@ -28,7 +28,6 @@ const PINS_PER_ROW: usize = 4;
 const RIGHT_BUTTON: u32 = 3;
 const MIDDLE_BUTTON: u32 = 2;
 /// A page uses the camera, the microphone or the screen.
-const RECORDS: &str = "media-record-symbolic";
 const ENTER: &str = "Enter the saved sign-in";
 const STOP: &str = "Stop using the camera, the microphone and the screen";
 
@@ -71,7 +70,7 @@ impl Sidebar {
 
         let new_tab = gtk::Button::new();
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        let plus = gtk::Image::from_icon_name(Some("list-add-symbolic"), gtk::IconSize::Button);
+        let plus = icon(Icon::Plus);
         line.pack_start(&plus, false, false, 0);
         line.pack_start(&filling_label("New tab"), true, true, 0);
         new_tab.add(&line);
@@ -85,21 +84,21 @@ impl Sidebar {
         no_help_after_click(&device);
         let format = |(kind, icon, name)| (kind, icon_button(icon, name));
         let formats = [
-            (None, "computer-symbolic", "Desktop format"),
-            (Some(Kind::Tablet), "tablet-symbolic", "Tablet format"),
-            (Some(Kind::Phone), "phone-symbolic", "Phone format"),
+            (None, Icon::Desktop, "Desktop format"),
+            (Some(Kind::Tablet), Icon::Tablet, "Tablet format"),
+            (Some(Kind::Phone), Icon::Phone, "Phone format"),
         ];
         let sidebar = Self {
             widget: gtk::EventBox::new(),
             controls: Controls::new(),
-            compact: icon_button("sidebar-show-symbolic", "Compact mode (Ctrl+Alt+C)"),
-            back: icon_button("go-previous-symbolic", "Back"),
-            forward: icon_button("go-next-symbolic", "Forward"),
-            reload: icon_button("view-refresh-symbolic", "Reload"),
+            compact: icon_button(Icon::Sidebar, "Compact mode (Ctrl+Alt+C)"),
+            back: icon_button(Icon::Back, "Back"),
+            forward: icon_button(Icon::Forward, "Forward"),
+            reload: icon_button(Icon::Reload, "Reload"),
             address,
             place,
-            key: icon_button("dialog-password-symbolic", ENTER),
-            star: icon_button("non-starred-symbolic", "Bookmark this page"),
+            key: icon_button(Icon::Key, ENTER),
+            star: icon_button(Icon::Star, "Bookmark this page"),
             pins: gtk::Box::new(gtk::Orientation::Vertical, 6),
             space: SpaceName::new(),
             tabs: gtk::Box::new(gtk::Orientation::Vertical, 2),
@@ -108,9 +107,9 @@ impl Sidebar {
             device_name,
             device_size,
             formats: formats.into_iter().map(format).collect(),
-            turn: icon_button("object-rotate-right-symbolic", "Turn on its side"),
-            fold: icon_button("view-dual-symbolic", "Unfold"),
-            settings: icon_button("emblem-system-symbolic", "Settings (Ctrl+comma)"),
+            turn: icon_button(Icon::Turn, "Turn on its side"),
+            fold: icon_button(Icon::Unfold, "Unfold"),
+            settings: icon_button(Icon::Settings, "Settings (Ctrl+comma)"),
             spaces: gtk::Box::new(gtk::Orientation::Horizontal, 2),
             drawn: RefCell::default(),
             loading: Cell::default(),
@@ -298,13 +297,11 @@ impl Sidebar {
             return;
         }
         let (icon, name) = if loading {
-            ("process-stop-symbolic", "Stop loading")
+            (Icon::Close, "Stop loading")
         } else {
-            ("view-refresh-symbolic", "Reload")
+            (Icon::Reload, "Reload")
         };
-        let image = gtk::Image::from_icon_name(Some(icon), gtk::IconSize::Button);
-        self.reload.set_image(Some(&image));
-        call(&self.reload, name);
+        show_icon(&self.reload, icon, name);
     }
 
     fn show_address(&self, browser: &Browser, person: bool) {
@@ -329,13 +326,11 @@ impl Sidebar {
         self.address.set_sensitive(person);
         let kept = browser.library.is_bookmarked(&address);
         let (icon, name) = if kept {
-            ("starred-symbolic", "Remove the bookmark (Ctrl+D)")
+            (Icon::StarFilled, "Remove the bookmark (Ctrl+D)")
         } else {
-            ("non-starred-symbolic", "Bookmark this page (Ctrl+D)")
+            (Icon::Star, "Bookmark this page (Ctrl+D)")
         };
-        let image = gtk::Image::from_icon_name(Some(icon), gtk::IconSize::Button);
-        self.star.set_image(Some(&image));
-        call(&self.star, name);
+        show_icon(&self.star, icon, name);
         self.star.set_sensitive(person && is_page);
     }
 
@@ -371,7 +366,7 @@ impl Sidebar {
                 marks.set_halign(gtk::Align::Center);
                 marks.add(&tab_icon(tab, 18));
                 if tab.records {
-                    marks.add(&icon(RECORDS));
+                    marks.add(&icon(Icon::Record));
                 }
                 if tab.asks_unseen() {
                     marks.add(&question_mark());
@@ -442,9 +437,9 @@ fn tab_row(browser: &Browser, tab: &TabInfo, person: bool) -> gtk::Box {
     holder.pack_start(&select, true, true, 0);
     if tab.playing || tab.muted {
         let (icon, name) = if tab.muted {
-            ("audio-volume-muted-symbolic", "Turn sound on")
+            (Icon::Muted, "Turn sound on")
         } else {
-            ("audio-volume-high-symbolic", "Turn sound off")
+            (Icon::Sound, "Turn sound off")
         };
         holder.pack_start(
             &act_on(browser, tab.id, icon, name, Browser::toggle_mute),
@@ -454,20 +449,14 @@ fn tab_row(browser: &Browser, tab: &TabInfo, person: bool) -> gtk::Box {
         );
     }
     if tab.records {
-        let stop = act_on(browser, tab.id, RECORDS, STOP, Browser::stop_recording);
+        let stop = act_on(browser, tab.id, Icon::Record, STOP, Browser::stop_recording);
         holder.pack_start(&stop, false, false, 0);
     }
     if tab.asks_unseen() {
         holder.pack_start(&question_mark(), false, false, 6);
     }
     let close = format!("Close {title}");
-    let close = act_on(
-        browser,
-        tab.id,
-        "window-close-symbolic",
-        &close,
-        Browser::remove_tab,
-    );
+    let close = act_on(browser, tab.id, Icon::Close, &close, Browser::remove_tab);
     close.style_context().add_class("close");
     holder.pack_end(&close, false, false, 0);
     point_together(&holder);
@@ -485,7 +474,7 @@ fn question_mark() -> gtk::Label {
 fn act_on(
     browser: &Browser,
     id: u32,
-    icon: &str,
+    icon: Icon,
     name: &str,
     act: fn(&Browser, u32),
 ) -> gtk::Button {

@@ -2,7 +2,7 @@
 
 use crate::browser::Browser;
 use crate::engine::web::{FindController, FindControllerExt, FindOptions, WebViewExt};
-use crate::shell::widgets::{floating, hinted, icon_button, row};
+use crate::shell::widgets::{Icon, floating, hinted, icon_button, row};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::rc::{Rc, Weak};
@@ -23,9 +23,9 @@ impl FindBar {
         let entry = gtk::Entry::new();
         entry.set_width_chars(20);
         let field = hinted(&entry, "Find on this page");
-        let previous = icon_button("go-up-symbolic", "Previous match");
-        let next = icon_button("go-down-symbolic", "Next match");
-        let close = icon_button("window-close-symbolic", "Close");
+        let previous = icon_button(Icon::Up, "Previous match");
+        let next = icon_button(Icon::Down, "Next match");
+        let close = icon_button(Icon::Close, "Close");
         line.pack_start(&field, true, true, 0);
         for button in [&previous, &next, &close] {
             line.pack_start(button, false, false, 0);

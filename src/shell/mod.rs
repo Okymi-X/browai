@@ -30,7 +30,7 @@ use sidebar::Sidebar;
 use sidebar::drawer::Drawer;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use widgets::brand::Welcome;
+use widgets::brand::{self, Welcome};
 use widgets::{color, row, set_class};
 use window::grip::{self, Grip, Pull};
 use window::offstage::Offstage;
@@ -126,8 +126,7 @@ impl Shell {
         use_page_pixels();
         load_style();
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
-        window.set_title("Browai");
-        window.set_icon_name(Some("browai"));
+        brand::name_window(&window, "Browai");
         window.set_default_size(width, height);
         window.style_context().add_class("browai");
         frame::dress(&window);
