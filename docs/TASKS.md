@@ -265,9 +265,9 @@
 - Allow: risky tests/signing/mod.rs - the test sets three variables before any thread starts, so that the keyring of the person is never touched; the block states its safety argument
 
 ## T-032 Windows and macOS
-- Status: todo
+- Status: doing
 - Type: feat
-- Branch: feat/T-032-windows-macos
+- Branch: feat/T-032-browai-exe
 - Depends: T-031
 - Acceptance: Browai runs on Windows with its window and on macOS, installed by documented steps that were tried where a machine for it exists; what was not tried is named
 - Verification: pending
