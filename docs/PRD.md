@@ -35,6 +35,9 @@ AI agents that browse through page dumps or headless scrapers miss what a person
 - R15 Standing permission: the person can allow human checks to be brought to them without being asked each time. Passing them stays with the person, because the check is the site's to waive, not theirs.
 - R16 Visible hands: a person watching the window sees where the AI points, what it is about to use and what it does, as it happens; the AI can hold and move the mouse step by step while looking.
 - R17 Building websites: the person sees size, loading, errors and failed requests of a page they build, tries it at any width, inspects it, and has it checked for common faults; the AI can run the same check.
+- R18 By name: what has words is used by its words, without a look before.
+- R19 Terminal: a window that stays open can be driven from a terminal, without a network port.
+- R20 Trying cameras: a site that needs a camera can be tried with a picture or a film, on this computer or where the person allows it.
 
 ## Acceptance criteria
 - An MCP client completes a flow covering R1 to R5 against the local fixture site in the automated tests.

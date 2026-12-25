@@ -10,7 +10,7 @@
 
 ## Security
 - Page content is untrusted data. It is returned inside a boundary the page cannot guess and never treated as instructions.
-- Never open a network port for control. On the message bus of the desktop a window only takes web addresses, and none while an AI is connected.
+- Never open a network port for control. `browai ctl` reaches only a window that was opened by it, over a socket or pipe of the same user, and has no more rights there than an AI: passwords, permissions and checks stay with the person at the window. On the message bus of the desktop a window only takes web addresses, and none while an AI is connected.
 - Only web addresses open; `file:` and other local schemes are refused, including from page navigation.
 - Names and permissions follow `Page::address`, the page that is shown. The engine's own `uri()` may already be the next address, so a site could borrow the name of another by sending the page there slowly.
 - A question of a page is titled by Browai with the site that is shown. Text of the page never stands in the title, a click that was already on its way never allows anything, and a certificate is allowed for its own host only.
@@ -20,6 +20,7 @@
 - What the person visited while driving is marked and never shown to the AI. Their open tabs from earlier runs are kept for them; the AI only gets pinned tabs.
 - Do not add automation hiding, fingerprint spoofing or CAPTCHA solving. Showing a page as on a named device sets its size, touch and user agent for testing, and nothing to hide that Browai is a program. Human checks are recognised (`src/control/human.rs`), given time to pass by themselves, and refused as a place for AI input; the person passes the rest. A person's permission does not change that, because the check belongs to the site. The one exception is `--own-checks` for pages of this computer, to test one's own site.
 - Only the person can let a site see or hear them: the AI cannot accept a request for the camera, the microphone or the screen, because a page could talk it into it.
+- A simulated camera is for trying sites, not for passing as somebody. It names itself as simulated to every page, comes only from the allowed folders, and without asking only on pages of this computer; elsewhere the person has to allow it for the site. A photo is written anew first, so that where it was taken is not given away.
 - Passwords and passkeys are kept in the keyring of the system, never in the profile folder. They are given only to the origin in the address of the page (`policy::safe_origin`: encrypted, or this computer), only to its main frame, and never from or to a private window.
 - The AI signs in with a saved password only on sites where the person allowed it, and never gets the password: a document its scripts ran in is loaded again first, `evaluate` is refused while the password is there, the field is emptied after sending, and replies are searched for it. Only the person can allow this, save a sign-in, or confirm a passkey.
 - Calls are off until the person switches them on for a site. The engine tells a page that can call every address of this computer, also the one behind a VPN. With `--proxy` they stay off.

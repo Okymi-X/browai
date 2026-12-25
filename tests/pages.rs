@@ -65,7 +65,8 @@ impl Fixture {
         let limit = Duration::from_secs(3);
         if control::wait_for(&page, line, false, limit).await.is_err() {
             let text = perceive::outline(&page, &self.browser.refs).await.unwrap();
-            panic!("\"{line}\" did not happen:\n{text}");
+            let (address, title) = (page.address(), page.title());
+            panic!("\"{line}\" did not happen at {address} \"{title}\":\n{text}");
         }
     }
 

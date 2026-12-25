@@ -5,13 +5,17 @@ Two interfaces. The MCP tool contract serves a model that sees one image and som
 ## Workflows
 - Act by sight: `look`, then `click` with a mark number or with x,y from the image.
 - Act by text: `find` or `read`, then use the returned ref; off-screen targets are scrolled into view.
+- Act by name: `click` with the words on a button, `type` with the name of a field. No `look` is needed before. What is not there yet is waited for up to 5 seconds, and when several things have that name they are listed with their refs instead of one being guessed.
+- From a terminal: `browai ctl open <address>` opens a window that stays, `browai ctl click Send` and every other tool drive it, `browai ctl close` ends it.
 - Several known steps: `batch`, which stops at the first failure and returns one final observation.
 - Sign-in or verification: `handoff` start, the person works in the window and presses the control button to give it back.
 - Saved sign-in: where the person allowed it for the site, `sign_in` enters the name and the password and sends them, also when a site asks for them one after the other. `look` mentions it when a sign-in form is there.
 
 ## Tools
 Twenty-four tools: `navigate look read find click hover drag mouse scroll type press select answer tabs library wait watch evaluate inspect save settings sign_in handoff batch`.
-- Places are given the same way everywhere: `ref`, or `x` and `y` in the latest image.
+- Places are given the same way everywhere: `name`, `ref`, or `x` and `y` in the latest image.
+- `look` with `whole` shows the page from top to bottom in pieces of readable size, up to 32,000 px; `save` with `jpeg` writes it to one file. `look` with `on` shows up to four devices side by side in one image, each at the same scale, by changing the size only: what a site sends to a real phone needs `settings` with `device`. Afterwards the page is where it was, and positions still belong to the last normal image.
+- `evaluate` takes `seconds`, up to 600; 30 are normal.
 - Actions return what happened, an image and the element list. `show` reduces that to `text` or `brief`; the definitions cost about 3,700 tokens once.
 - `mouse` moves, presses and releases one step at a time. The button stays down between calls, so the AI can look in between; other pointing actions are refused until it is released, and it is released when the person takes over.
 - `batch` steps use the same names and arguments as the tools.
@@ -30,6 +34,7 @@ Twenty-four tools: `navigate look read find click hover drag mouse scroll type p
 - `settings` without a field lists everything that is set. A change is for every site until the browser closes, for every site always, or for the site of the page (`for`: `now`, `always`, `site`). A site's own setting goes first, then `now`, then `always`.
 - Per site: zoom, smallest text, images, JavaScript, videos that start by themselves, own CSS, blocked hosts, and permissions refused without asking. A blocked host still opens when visited itself. `ads` stands for a short built-in list of advertising and tracking hosts, not for a full blocking list.
 - For the whole browser: format, dark, languages, identification, tracking protection, tabs kept awake, and the pace of the cursor.
+- `camera` puts a picture or a film in the place of the camera until the browser closes. The page gets it in the size it asks for, held as the picture is, and silence for sound. Pages of this computer get it; for other sites the person has a switch in the settings of the site, and the reply says so.
 - The proxy is on the command line only (`--proxy`): where traffic goes is the person's decision.
 
 ## Formats
@@ -54,6 +59,7 @@ Twenty-four tools: `navigate look read find click hover drag mouse scroll type p
 - Prompt open (dialog, file chooser, permission, sign-in box, certificate, option menu): described in the result and resolved with the single `answer` tool. A script dialog freezes the page, so only its text is returned.
 - Page still loading after the cap: reported as such, never as finished. A request that stays open all the time does not count, and a new page on which nothing can be used yet gets a second look.
 - Person in control: every tool except `handoff` is refused, a running action stops, and requests are not recorded.
+- AI needs the person: the window comes to the front, its name in the lists of the desktop starts with "The AI needs you", and a notice names the site. The notice stays until the person comes; a click on it opens the window. A desktop in Do Not Disturb keeps it back.
 - Window closed by the person: its tabs are gone and the next call says so once; the one after opens the window again.
 - Page crashed: loaded again once and reported, because typed text is lost. If it crashes again within a minute it is left alone until someone reloads it.
 - Page does not answer: after 6 seconds a card names the site and offers `Keep waiting` and `Load again`; the AI gets the same as an error and can `answer`, or `navigate` elsewhere in the same tab. Waiting asks again after 20 seconds. The card goes by itself when the page answers.

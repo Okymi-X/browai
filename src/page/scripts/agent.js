@@ -598,12 +598,15 @@
   // News that needs no reply; the browser never answers it.
   const notify = (message) => { send({ ...message, notice: true }).catch(() => {}); };
 
+  let isLeft = false;
+
   async function serve() {
     let message = {};
     for (;;) {
       const reply = await send(message);
-      // The browser drops the request when it no longer needs this document.
-      if (!reply) return;
+      // The browser drops the request when it no longer needs this document. One that is being
+      // left stays silent: its answer would come after the next one and be taken for it.
+      if (!reply || isLeft) return;
       const { id, command, args } = JSON.parse(reply);
       message = { id };
       try {
@@ -615,6 +618,7 @@
   }
 
   addEventListener("pagehide", () => {
+    isLeft = true;
     notify({ closed: true });
   });
   addEventListener("input", (event) => { edited ||= event.isTrusted; }, true);

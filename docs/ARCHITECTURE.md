@@ -10,7 +10,9 @@ Every folder in `src/` is one topic. Its `mod.rs` says what the folder is for an
 The side of the AI: what it can ask for, the one path that runs it, what it gets back.
 - `src/ai/activity.rs`: what the AI is doing and its last steps, in words for the person; `src/ai/session/telling.rs` has the words. `src/shell/driving/rail.rs` (the bar) and `src/shell/driving/request.rs` (a request of the AI) show them.
 - `src/ai/actions.rs`, `src/ai/session/mod.rs`, `src/ai/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.
+- `src/ai/session/aiming.rs`: from what the AI names (a number, words, a position) to the one thing meant. `src/ai/session/viewing.rs`: `look`.
 - `src/ai/server.rs`: MCP tools.
+- `src/ai/terminal/`: `browai ctl`. The window it opens runs the same tools as the MCP server and waits behind a door in the runtime folder of the user: a Unix socket in a folder only they can enter, whose caller is checked too, or a named pipe on Windows with a name that cannot be guessed. One command is one connection with one line of JSON each way. `src/ai/terminal/words.rs` turns words into fields by the schemas of the tools, so a new tool needs nothing there.
 
 ### `src/browser/`
 Who is in control, and everything the tabs share.
@@ -31,6 +33,7 @@ One live page: its frames, requests and questions. `scripts/` runs inside pages.
 ### `src/sight/`
 What the AI sees, now and over time.
 - `src/sight/vision.rs`: image size limits, coordinate scaling, drawing marks, JPEG encoding.
+- `src/sight/overview.rs`: the page from top to bottom in pieces, and the same page on several screens side by side. `src/devtools/resizing.rs` changes the size of a page for a moment and puts it back.
 - `src/sight/perceive.rs`, `src/sight/refs.rs`: one view of the page from all frames, with stable element numbers.
 - `src/sight/watch.rs`, `src/sight/motion.rs`: watching over time: which moments to keep and where the picture changed.
 
@@ -40,7 +43,7 @@ What the hands of the AI do on a page.
 - `src/control/hand.rs`: the AI's mouse or finger: how it travels, presses, holds and lets go, built on `src/control/input.rs`. `src/shell/driving/cursor.rs` shows it to the person.
 - `src/control/mod.rs`: pointing, clicking, dragging, scrolling, typing, choosing and waiting, built on both.
 - `src/control/human.rs`: recognises human checks, waits for automatic ones, keeps the AI off the others. New services are added to `CHECKS` in `src/page/scripts/agent.js`.
-- `src/control/human.rs`, `src/ai/session/handing.rs`, `src/browser/notify.rs`: recognising human checks, giving the browser to the person and back, and the notification for it.
+- `src/control/human.rs`, `src/ai/session/handing.rs`, `src/browser/notify.rs`: recognising human checks, giving the browser to the person and back, and the notice on the desktop, of which there is at most one: it stays until the person comes, and a click on it brings the window to the front.
 
 ### `src/engine/`
 Setting up WebKit, and its calls without safe bindings.
@@ -65,6 +68,7 @@ What can be chosen and what is allowed.
 ### `src/devtools/`
 For people who build websites, and for the AI helping them.
 - `src/devtools/audit.rs`, `src/page/scripts/audit.js`: the check of a page for its makers, at several widths, for the person and the AI. `src/browser/developing.rs`: what the developer bar asks for.
+- `src/devtools/camera.rs`, `src/page/scripts/camera.js`: a picture or a film in the place of the camera. The file is given to the page inside the script, bound to its origin, by `FirstScript` of the engine (`src/engine/web/*/first.rs`), which runs before the scripts of the page. The real camera is never opened.
 - `src/devtools/mod.rs`, `src/devtools/console.rs`, `src/engine/memory.rs`: scripts, console, network, saved pages and memory use.
 
 ### `src/shell/`

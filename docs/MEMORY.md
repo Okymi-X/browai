@@ -31,6 +31,8 @@
 - 2026-12-25 T-032: Windows gets a program of its own: GTK window as on Linux, WebView2 (part of Windows) under the names of the engine in src/engine/web; WSL was dropped because the user wants an .exe
 - 2026-12-25 T-032: Tried in Windows 11: GTK 3.24 cross-compiled on Linux with the MSYS2 ucrt64 libraries, WebView2 in a native child window, cards above it as native child windows or see-through popups, scripts in an isolated world and trusted input through the inspector protocol inside the program
 - 2026-12-25 T-034: A silent page is asked, not killed: 6 s without an answer raise the question Stuck for the person and the AI, 20 s after keep waiting. Silence does not count while a script of ours works, a dialog is open or the inspector is used
+- 2026-12-25 T-035: A simulated camera names itself as simulated and is given without asking only to pages of this computer; elsewhere the person allows it per site. The script is bound to the origin
+- 2026-12-25 T-035: browai ctl speaks one JSON line per connection over a socket (pipe on Windows) of the same user; only windows it opened listen, and they run the tools of the MCP server
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -79,6 +81,9 @@
 - 2026-12-25 T-032: WebView2 140: Target.setAutoAttach with waitForDebuggerOnStart leaves frames of other sites blank for good, as commands to them get no answer; attach without waiting and use runImmediately
 - 2026-12-25 T-034: After a crash the shared frame channel kept the documents of the dead process, which then counted as silent -> Frames::forget in recover()
 - 2026-12-25 T-034: WebKitGTK decides ontouchstart when a page process starts -> switching between desktop and a device needs a new process, only after the page agreed to be left
+- 2026-12-25 T-035: A page that is left could still answer a question asked at that moment; the answer came after the next page had registered, was taken for a new main document and threw that one out: the AI saw an empty page -> agent.js says nothing after pagehide (isLeft)
+- 2026-12-25 T-035: dbus-run-session tests share XDG_RUNTIME_DIR with the desktop: at-spi and the document portal of the person broke -> give them an own XDG_RUNTIME_DIR, NO_AT_BRIDGE=1, GTK_USE_PORTAL=0
+- 2026-12-25 T-035: WebKitGTK plays a video for a canvas only while it is in the document and not hidden; opacity 0 and 1 px are enough (camera.js)
 
 ## Commands
 - Build: `cargo build --release`
