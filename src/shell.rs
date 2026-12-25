@@ -2,6 +2,7 @@
 //! borrows this window only while the person has to do something.
 
 mod brand;
+mod chooser;
 pub mod cursor;
 mod desktop;
 mod developer;
@@ -25,7 +26,10 @@ mod spot;
 mod widgets;
 
 use crate::browser::Browser;
+use crate::format::PageSize;
+use crate::page::Page;
 use brand::Welcome;
+use chooser::Chooser;
 use cursor::Cursor;
 use developer::Developer;
 use drawer::Drawer;
@@ -43,7 +47,7 @@ use rail::Rail;
 use settings::Settings;
 use sidebar::Sidebar;
 use spot::Spot;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use webkit2gtk::{PrintOperation, PrintOperationExt, WebView, WebViewExt};
 use widgets::{color, row, set_class};
@@ -87,6 +91,7 @@ pub struct Shell {
     settings: Rc<Settings>,
     findbar: Rc<FindBar>,
     developer: Rc<Developer>,
+    chooser: Rc<Chooser>,
     pub(crate) inspectors: Rc<Inspectors>,
     grip: Rc<Grip>,
     pub(crate) spot: Rc<Spot>,
@@ -96,7 +101,9 @@ pub struct Shell {
     is_full: Cell<bool>,
     initial: (i32, i32),
     /// The page size, when it does not follow the window.
-    fixed: Cell<Option<(i32, i32)>>,
+    fixed: Cell<Option<PageSize>>,
+    /// Pages higher than the window are cut off instead of shown smaller.
+    cuts: Cell<bool>,
     _moving: [gtk::Gesture; 2],
     _outlining: gtk::Gesture,
 }
@@ -107,6 +114,8 @@ struct Frame {
     cell: gtk::Box,
     ring: gtk::Box,
     page: gtk::Overlay,
+    /// The page that is in it.
+    shows: RefCell<Weak<Page>>,
     welcome: Welcome,
     question: Rc<Question>,
 }
@@ -179,6 +188,7 @@ impl Shell {
             settings: Settings::new(),
             findbar: FindBar::new(),
             developer: Developer::new(),
+            chooser: Chooser::new(),
             inspectors: Inspectors::new(),
             grip,
             spot: Spot::new(),
@@ -187,6 +197,7 @@ impl Shell {
             is_full: Cell::default(),
             initial: (width, height),
             fixed: Cell::default(),
+            cuts: Cell::default(),
             _moving: moving,
             _outlining: outlining,
         };
@@ -246,7 +257,12 @@ impl Shell {
     }
 
     /// Shows one page, or two next to each other. Pages move without reloading.
-    pub(crate) fn arrange(&self, left: &WebView, right: Option<&WebView>) {
+    pub(crate) fn arrange(&self, left: &Rc<Page>, right: Option<&Rc<Page>>) {
+        for (frame, page) in self.frames.iter().zip([Some(left), right]) {
+            let page = page.map(Rc::downgrade).unwrap_or_default();
+            frame.shows.replace(page);
+        }
+        let (left, right) = (&left.view, right.map(|page| &page.view));
         for old in self.aside.children() {
             if right.is_none_or(|view| *view.upcast_ref::<gtk::Widget>() != old) {
                 move_to(&old, self.pages.upcast_ref());
@@ -264,16 +280,22 @@ impl Shell {
     }
 
     /// Fixes the page size, for example to a phone's, or lets it follow the window.
-    pub fn set_page_size(&self, size: Option<(i32, i32)>) {
+    pub(crate) fn set_page_size(&self, size: Option<PageSize>) {
         self.fixed.set(size);
-        if let Some((width, _)) = size.filter(|_| self.is_shown()) {
-            self.widen_for(width);
+        if let Some(size) = size.filter(|_| self.is_shown()) {
+            self.widen_for(size.width);
         }
         self.fit();
     }
 
+    /// Whether pages higher than the window are cut off instead of shown smaller.
+    pub(crate) fn cut_pages(&self, cuts: bool) {
+        self.cuts.set(cuts);
+        self.fit();
+    }
+
     /// Asks the desktop for a window that a page of this width fits into, as far as the
-    /// screen goes. It may refuse; then the page is narrower.
+    /// screen goes. It may refuse; then the page is shown smaller.
     fn widen_for(&self, page: i32) {
         let pages = if self.is_split() { 2 } else { 1 };
         let missing = (page - self.room().0) * pages;
@@ -289,7 +311,7 @@ impl Shell {
     }
 
     /// The size pages are fixed to, if they do not follow the window.
-    pub(crate) fn page_size(&self) -> Option<(i32, i32)> {
+    pub(crate) fn page_size(&self) -> Option<PageSize> {
         self.fixed.get()
     }
 
@@ -315,30 +337,41 @@ impl Shell {
         self.frames[1].cell.is_visible()
     }
 
-    /// Applies the page size to the page or pages on screen.
-    fn fit(&self) {
-        let edge = if self.is_shown() && !self.is_full.get() {
+    /// Applies the page size and the zoom to the page or pages on screen.
+    pub(crate) fn fit(&self) {
+        let (is_shown, fixed) = (self.is_shown(), self.fixed.get());
+        let edge = if is_shown && !self.is_full.get() {
             RING
         } else {
             0
         };
-        let (align, width, below) = if self.is_shown() {
-            self.area.set_size_request(-1, -1);
-            let room = self.area.allocated_height() - 2 * edge;
-            match self.fixed.get() {
-                // The window may be smaller than the device; then the page is as well.
-                Some((width, height)) => {
-                    let widest = Some(self.room().0).filter(|widest| *widest > 0);
-                    let width = widest.map_or(width, |widest| width.min(widest));
-                    (gtk::Align::Center, width, (room - height).max(0))
+        let room = match self.room() {
+            // Before the window has a size.
+            (width, _) if width <= 0 => self.initial,
+            room if is_shown => room,
+            // Nothing limits a page that is not in the window.
+            _ => match fixed.and_then(|size| size.height) {
+                Some(_) => (i32::MAX, i32::MAX),
+                None => (i32::MAX, self.initial.1),
+            },
+        };
+        let mut largest = (0, 0);
+        for frame in &self.frames {
+            let page = frame.shows.borrow().upgrade();
+            let zoom = page.as_ref().map_or(1.0, |page| page.zoom());
+            let placed = fixed.map(|size| size.placed(zoom, room, !self.cuts.get()));
+            let (align, width, below) = match placed {
+                Some(placed) => {
+                    let (width, height) = placed.size;
+                    largest = (largest.0.max(width), largest.1.max(height));
+                    let below = if is_shown { room.1 - height } else { 0 };
+                    (gtk::Align::Center, width, below)
                 }
                 None => (gtk::Align::Fill, -1, 0),
+            };
+            if let Some(page) = page {
+                enlarge(&page.view, placed.map_or(zoom, |placed| placed.scale));
             }
-        } else {
-            self.fit_offscreen();
-            (gtk::Align::Fill, -1, 0)
-        };
-        for frame in &self.frames {
             frame.cell.set_halign(align);
             frame.cell.set_margin_bottom(below);
             frame.page.set_size_request(width, -1);
@@ -347,11 +380,16 @@ impl Shell {
             frame.page.set_margin_start(edge);
             frame.page.set_margin_end(edge);
         }
+        if is_shown {
+            self.area.set_size_request(-1, -1);
+        } else {
+            self.fit_offscreen(fixed.map(|_| largest));
+        }
     }
 
-    fn fit_offscreen(&self) {
+    fn fit_offscreen(&self, page: Option<(i32, i32)>) {
         let pages = if self.is_split() { 2 } else { 1 };
-        let (width, height) = self.fixed.get().map_or(self.initial, |(width, height)| {
+        let (width, height) = page.map_or(self.initial, |(width, height)| {
             (width * pages + GAP * (pages - 1), height)
         });
         self.area.set_size_request(width, height);
@@ -471,6 +509,8 @@ impl Shell {
         self.palette.connect(&owner);
         self.settings.connect(&owner);
         self.developer.connect(&owner);
+        self.chooser.connect(&owner);
+        self.cut_pages(browser.cuts_devices());
         self.inspectors.connect(&owner);
         self.grip.change_width_of_page(&owner);
         self.findbar.connect(&owner);
@@ -504,6 +544,7 @@ impl Shell {
         self.update_tools(browser);
         if !person {
             self.spot.hide();
+            self.chooser.close();
             self.palette.close();
             self.settings.close();
         }
@@ -564,6 +605,11 @@ impl Shell {
         self.settings.open(browser);
     }
 
+    /// Opens the card to choose a width or a device.
+    pub(crate) fn choose_format(&self, browser: &Browser, at: &gtk::Button, in_sidebar: bool) {
+        self.chooser.open(browser, at, in_sidebar);
+    }
+
     pub(crate) fn find(&self) {
         self.findbar.open();
     }
@@ -572,6 +618,13 @@ impl Shell {
         if let Some(page) = browser.current() {
             PrintOperation::new(&page.view).run_dialog(Some(&self.window));
         }
+    }
+}
+
+/// Each change of the zoom lays the page out again, so only a real one is made.
+fn enlarge(view: &WebView, scale: f64) {
+    if (view.zoom_level() - scale).abs() > 1e-6 {
+        view.set_zoom_level(scale);
     }
 }
 
@@ -616,6 +669,7 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
         cell,
         ring,
         page: frame,
+        shows: RefCell::default(),
         welcome,
         question,
     }

@@ -84,12 +84,12 @@ impl Browser {
             .get()
             .and_then(|(left, right)| Some((self.awake_page(left)?, self.awake_page(right)?)));
         if let Some((left, right)) = pair {
-            self.shell.arrange(&left.view, Some(&right.view));
+            self.shell.arrange(&left, Some(&right));
             return;
         }
         self.split.set(None);
         if let Some(page) = self.current() {
-            self.shell.arrange(&page.view, None);
+            self.shell.arrange(&page, None);
         }
     }
 

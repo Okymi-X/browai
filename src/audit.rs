@@ -2,6 +2,7 @@
 //! of a phone, of a tablet and of the window. The page is not loaded again for it.
 
 use crate::browser::Browser;
+use crate::format::PageSize;
 use crate::frames::{Frame, Token};
 use crate::page::Page;
 use crate::policy;
@@ -13,10 +14,9 @@ use serde_json::json;
 use std::fmt::Write as _;
 use std::rc::Rc;
 use std::time::Duration;
-use webkit2gtk::WebViewExt;
 
-/// Of common phones and tablets, in the pixels pages count in.
-const NARROW: [i32; 2] = [390, 820];
+/// The width most phones have, and that of the usual tablet, in the pixels pages count in.
+const NARROW: [i32; 2] = [360, 820];
 /// Closer than this, two widths show the same.
 const APART: i32 = 100;
 const POLL: Duration = Duration::from_millis(60);
@@ -111,7 +111,7 @@ pub struct Audit {
 }
 
 /// Gives the page back the size it had, also when the check is cut off.
-struct Resized<'a>(&'a Browser, Option<(i32, i32)>);
+struct Resized<'a>(&'a Browser, Option<PageSize>);
 
 impl Drop for Resized<'_> {
     fn drop(&mut self) {
@@ -135,12 +135,12 @@ pub async fn check(browser: &Browser, page: &Rc<Page>, since: u64) -> Result<Aud
     for (address, problem) in page.network.failures(since) {
         audit.add_event(Kind::Request, problem, address);
     }
-    let full = browser.shell.room().0;
+    let full = browser.widest();
     let sized = Resized(browser, browser.shell.page_size());
-    let is_new = |width: &i32| *width + APART < full;
-    for width in NARROW.into_iter().filter(is_new) {
-        let height = browser.shell.room().1;
-        browser.shell.set_page_size(Some((width, height)));
+    for width in widths(sized.1.map(|size| size.width), full) {
+        let height = None;
+        let size = PageSize { width, height };
+        browser.shell.set_page_size(Some(size));
         audit.measure(page, width).await?;
     }
     browser.shell.set_page_size(None);
@@ -153,6 +153,19 @@ pub async fn check(browser: &Browser, page: &Rc<Page>, since: u64) -> Result<Aud
     };
     audit.faults.sort_by_key(order);
     Ok(audit)
+}
+
+/// The widths to check besides that of the window. The one the page has now replaces a common
+/// one that is close to it.
+fn widths(now: Option<i32>, full: i32) -> Vec<i32> {
+    let is_other = |width: i32, other: i32| (width - other).abs() >= APART;
+    let mut widths: Vec<_> = NARROW.into_iter().filter(|w| w + APART < full).collect();
+    if let Some(now) = now.filter(|now| is_other(*now, full)) {
+        widths.retain(|width| is_other(*width, now));
+        widths.push(now);
+        widths.sort_unstable();
+    }
+    widths
 }
 
 /// Script errors of the page since `since`, in milliseconds since 1970.
@@ -336,7 +349,7 @@ impl Audit {
 
 /// Waits until the page itself has the new width, and for what it does then.
 async fn arrive_at(page: &Page, width: i32) -> Result<Frame> {
-    let wanted = f64::from(width) / page.view.zoom_level();
+    let wanted = f64::from(width);
     let mut now = 0.0;
     for _ in 0..POLLS {
         glib::timeout_future(POLL).await;

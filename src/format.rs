@@ -1,72 +1,122 @@
-//! The kinds of device a page can be shown for.
+//! What pages are shown on, and how large they are on the screen then.
 
-use schemars::JsonSchema;
-use serde::Deserialize;
+use crate::devices::{Device, Kind, Screen};
+use anyhow::Result;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-#[schemars(inline)]
-pub enum Device {
-    #[default]
-    Desktop,
-    Tablet,
-    Phone,
-}
-
+/// Nothing chosen is the desktop, whose pages follow the window.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Format {
-    pub device: Device,
+    pub device: Option<Device>,
     pub sideways: bool,
+    /// Only of a foldable.
+    pub unfolded: bool,
 }
 
-impl Device {
-    pub const ALL: [Self; 3] = [Self::Desktop, Self::Tablet, Self::Phone];
+/// In the pixels pages count in. Without a height the page is as high as there is room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PageSize {
+    pub width: i32,
+    pub height: Option<i32>,
+}
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Desktop => "desktop",
-            Self::Tablet => "tablet",
-            Self::Phone => "phone",
+/// How a page appears: its size on the screen and how much larger that is than its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placed {
+    pub size: (i32, i32),
+    pub scale: f64,
+}
+
+impl Format {
+    /// Understands "desktop", a kind of device or the name of one.
+    pub fn parse(name: &str) -> Result<Option<Device>> {
+        if name.eq_ignore_ascii_case("desktop") {
+            return Ok(None);
         }
+        Device::parse(name).map(Some)
     }
 
-    pub fn parse(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|device| device.name() == name)
+    /// Another device in the same position.
+    pub fn on(self, device: Option<Device>) -> Self {
+        Self { device, ..self }
+    }
+
+    pub fn kind(self) -> Option<Kind> {
+        self.device.map(|device| device.model.kind)
     }
 
     /// Phones and tablets are used with a finger.
     pub fn is_touch(self) -> bool {
-        self != Self::Desktop
+        self.device.is_some()
     }
 
-    /// How sites are told what they are shown on. Both are devices with the same page
-    /// engine as this browser; the desktop uses the engine's own identification.
+    pub fn folds(self) -> bool {
+        self.device
+            .is_some_and(|device| device.model.inside.is_some())
+    }
+
+    /// Empty for the engine's own identification.
     pub fn user_agent(self) -> &'static str {
-        match self {
-            Self::Desktop => "",
-            Self::Tablet => {
-                "Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
-            }
-            Self::Phone => {
-                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
-            }
+        self.device.map_or("", Device::user_agent)
+    }
+
+    /// The size of the page, or `None` to follow the window.
+    pub fn size(self) -> Option<PageSize> {
+        let model = self.device?.model;
+        let inside = model.inside.as_ref().filter(|_| self.unfolded);
+        let Screen { usual, turned } = inside.unwrap_or(&model.screen);
+        let (width, height) = *if self.sideways { turned } else { usual };
+        Some(PageSize::exact((width, height)))
+    }
+
+    /// In words, such as "iPhone Duo, unfolded, on its side".
+    pub fn describe(self) -> String {
+        let name = self.device.map_or("desktop", |device| device.name);
+        let mut text = name.to_owned();
+        if self.folds() {
+            text.push_str(if self.unfolded {
+                ", unfolded"
+            } else {
+                ", folded"
+            });
         }
+        if self.is_touch() && self.sideways {
+            text.push_str(", on its side");
+        }
+        text
     }
 }
 
-impl Format {
-    /// The page size, or `None` to follow the window.
-    pub fn size(self) -> Option<(i32, i32)> {
-        let (width, height) = match self.device {
-            Device::Desktop => return None,
-            Device::Tablet => (820, 1180),
-            Device::Phone => (390, 844),
-        };
-        Some(if self.sideways {
-            (height, width)
-        } else {
-            (width, height)
-        })
+impl PageSize {
+    pub fn exact((width, height): (i32, i32)) -> Self {
+        Self {
+            width,
+            height: Some(height),
+        }
+    }
+
+    /// The page always gets its width. Where the window has no room for it, it is shown
+    /// smaller, and if it is to be seen `whole`, also for its height.
+    pub fn placed(self, zoom: f64, room: (i32, i32), whole: bool) -> Placed {
+        let width = f64::from(self.width);
+        let mut scale = zoom.min(f64::from(room.0) / width);
+        if let Some(height) = self.height.filter(|_| whole) {
+            scale = scale.min(f64::from(room.1) / f64::from(height));
+        }
+        // Down, so that the height still has room; almost whole counts as whole.
+        let shown = (width * scale + 1e-6).floor().max(1.0);
+        if shown != width * scale {
+            // Exact for whole pixels of the screen. The engine cuts off fractions, so the
+            // page must not count a trace less than its width.
+            scale = shown / (width + 0.01);
+        }
+        let height = self.height.map_or(room.1, |height| {
+            let shown = (f64::from(height) * scale).round() as i32;
+            shown.min(room.1)
+        });
+        Placed {
+            size: (shown as i32, height),
+            scale,
+        }
     }
 }
 
@@ -74,26 +124,73 @@ impl Format {
 mod tests {
     use super::*;
 
-    #[test]
-    fn turning_swaps_the_sides() {
-        let phone = Device::Phone;
-        let size = |sideways| {
-            Format {
-                device: phone,
-                sideways,
-            }
-            .size()
+    fn size(name: &str, sideways: bool, unfolded: bool) -> (i32, i32) {
+        let format = Format {
+            device: Format::parse(name).unwrap(),
+            sideways,
+            unfolded,
         };
-        assert_eq!(size(false), Some((390, 844)));
-        assert_eq!(size(true), Some((844, 390)));
+        let size = format.size().unwrap();
+        (size.width, size.height.unwrap())
+    }
+
+    #[test]
+    fn devices_turn_and_unfold() {
+        assert_eq!(size("phone", false, false), (390, 844));
+        assert_eq!(size("phone", true, false), (844, 390));
+        // Only a foldable unfolds.
+        assert_eq!(size("phone", false, true), (390, 844));
+        assert_eq!(size("iPhone Duo", false, false), (382, 618));
+        assert_eq!(size("iPhone Duo", false, true), (951, 620));
+        assert_eq!(size("iPhone Duo", true, true), (669, 902));
+        assert_eq!(Format::parse("desktop").unwrap(), None);
         assert_eq!(Format::default().size(), None);
     }
 
     #[test]
-    fn names_are_understood() {
-        for device in Device::ALL {
-            assert_eq!(Device::parse(device.name()), Some(device));
+    fn a_format_is_told_in_words() {
+        let mut format = Format {
+            device: Format::parse("iPhone Duo").unwrap(),
+            sideways: true,
+            unfolded: true,
+        };
+        assert_eq!(format.describe(), "iPhone Duo, unfolded, on its side");
+        format.device = Format::parse("Pixel 9").unwrap();
+        assert_eq!(format.describe(), "Pixel 9, on its side");
+        assert_eq!(format.on(None).describe(), "desktop");
+    }
+
+    #[test]
+    fn a_page_keeps_its_width_in_a_small_window() {
+        for (width, height) in [(390, 844), (820, 1180), (1376, 1032), (1440, 900)] {
+            for room in [(1600, 1500), (826, 659), (411, 300)] {
+                for (zoom, whole) in [(1.0, true), (1.0, false), (1.5, true)] {
+                    let page = PageSize::exact((width, height));
+                    let placed = page.placed(zoom, room, whole);
+                    assert!(placed.size.0 <= room.0 && placed.size.1 <= room.1);
+                    let seen = f64::from(placed.size.0) / placed.scale;
+                    assert_eq!(seen as i32, width);
+                    if whole {
+                        let seen = f64::from(placed.size.1) / placed.scale;
+                        assert!((seen - f64::from(height)).abs() < 2.0, "{seen}");
+                    }
+                }
+            }
         }
-        assert_eq!(Device::parse("watch"), None);
+    }
+
+    #[test]
+    fn a_page_with_room_has_its_own_size() {
+        let page = PageSize::exact((390, 844));
+        let placed = page.placed(1.0, (1000, 900), true);
+        assert_eq!(placed.size, (390, 844));
+        assert!((placed.scale - 1.0).abs() < 1e-3);
+        // Cut off at the bottom instead of smaller.
+        assert_eq!(page.placed(1.0, (1000, 500), false).size, (390, 500));
+        let wide = PageSize {
+            width: 1440,
+            height: None,
+        };
+        assert_eq!(wide.placed(1.0, (720, 500), true).size, (720, 500));
     }
 }

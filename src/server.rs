@@ -297,7 +297,7 @@ const TOOLS: [Entry; 23] = [
     },
     Entry {
         name: "settings",
-        about: "Show pages as on a phone, tablet or desktop; change size, zoom, dark mode, images, JavaScript; clear site data.",
+        about: "Show pages as on a real phone, foldable or tablet, or on a desktop; change size, zoom, dark mode, images, JavaScript; clear site data.",
         reads: false,
         schema: schema_for_input::<a::Settings>,
     },

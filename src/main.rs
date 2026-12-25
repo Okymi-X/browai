@@ -57,10 +57,7 @@ fn run(config: Config) -> Result<()> {
     };
     let (open, device) = (config.open.clone(), config.device);
     let browser = Browser::new(config, shell)?;
-    browser.show_as(Format {
-        device,
-        sideways: false,
-    });
+    browser.show_as(Format::default().on(device));
     let main_loop = glib::MainLoop::new(None, false);
 
     if serving {

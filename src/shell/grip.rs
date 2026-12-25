@@ -7,6 +7,7 @@ use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
+use webkit2gtk::WebViewExt;
 
 pub const THICKNESS: i32 = 14;
 const LINE: (i32, i32) = (4, 44);
@@ -111,20 +112,26 @@ impl Grip {
     /// Makes this the handle for the width of the page.
     pub fn change_width_of_page(self: &Rc<Self>, browser: &Weak<Browser>) {
         let (owner, changed) = (browser.clone(), browser.clone());
+        // How large the page is shown, when the handle is taken.
+        let scale = Rc::new(Cell::new(1.0));
+        let taken = scale.clone();
         self.connect(
             move || {
                 let browser = owner.upgrade().filter(|b| b.person_in_control())?;
-                Some(browser.page().size().0 as i32)
+                let page = browser.page();
+                taken.set(page.view.zoom_level());
+                Some(page.own_size().0)
             },
             move |width, pulled| {
                 let Some(browser) = changed.upgrade() else {
                     return;
                 };
                 // The page is in the middle, so it grows to both sides.
-                let width = width + 2 * pulled;
-                let widest = browser.shell.room().0;
-                let is_full = width >= widest - SNAP && browser.natural_width() == widest;
-                let width = width.clamp(NARROWEST, widest.max(NARROWEST));
+                let window = browser.widest();
+                let most = window.max(width).max(NARROWEST);
+                let width = width + (f64::from(2 * pulled) / scale.get()) as i32;
+                let width = width.clamp(NARROWEST, most);
+                let is_full = (width - window).abs() <= SNAP && !browser.format().is_touch();
                 browser.set_width((!is_full).then_some(width));
             },
         );

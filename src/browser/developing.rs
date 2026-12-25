@@ -2,8 +2,9 @@
 
 use super::Browser;
 use crate::audit::{self, Audit, Fault};
-use crate::format::Format;
+use crate::format::PageSize;
 use crate::options::DeveloperBar;
+use crate::page::Page;
 use crate::{perceive, policy};
 use anyhow::{Context as _, Result};
 use gtk::glib;
@@ -45,7 +46,10 @@ impl Browser {
         self.width.set(width);
         self.shell.spot.hide();
         let format = self.format.get().size();
-        let own = width.map(|width| (width, format.map_or(i32::MAX, |(_, height)| height)));
+        let own = width.map(|width| PageSize {
+            width,
+            height: format.and_then(|size| size.height),
+        });
         self.shell.set_page_size(own.or(format));
         if let Some(page) = self.current() {
             // Positions in the last image no longer fit the page.
@@ -67,10 +71,20 @@ impl Browser {
 
     /// The width a page has without the person's choice.
     pub(crate) fn natural_width(&self) -> i32 {
-        let format: Format = self.format.get();
-        format
-            .size()
-            .map_or_else(|| self.shell.room().0, |(width, _)| width)
+        let size = self.format.get().size();
+        size.map_or_else(|| self.widest(), |size| size.width)
+    }
+
+    /// The widest a page can be in this window without being shown smaller than it is set.
+    pub(crate) fn widest(&self) -> i32 {
+        let zoom = self.current().map_or(1.0, |page| page.zoom());
+        (f64::from(self.shell.room().0) / zoom) as i32
+    }
+
+    /// How much of its size a page has in percent, if the window has no room for all of it.
+    pub(crate) fn shrunk(&self, page: &Page) -> Option<i32> {
+        let part = page.view.zoom_level() / page.zoom();
+        (part < 0.995).then(|| (part * 100.0).round() as i32)
     }
 
     pub(crate) fn inspect(&self) {
