@@ -8,6 +8,10 @@ use gtk::gdk;
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::Graphics::Gdi::{
+    CombineRgn, CreateRectRgn, DeleteObject, RGN_OR, SetWindowRgn,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
     WS_EX_TRANSPARENT,
@@ -95,8 +99,25 @@ impl Layers {
                     let _ = region.subtract(&shape);
                 }
             }
-            window.shape_combine_region(Some(&region), 0, 0);
+            leave_free(super::view::handle(&window), &region);
         }
+    }
+}
+
+/// Gives a window exactly this shape. GTK would make small steps of it into boxes, and the
+/// round corners of cards would have pieces of nothing beside them.
+fn leave_free(window: HWND, region: &Region) {
+    // SAFETY: a window of this thread that is there now. It owns the shape afterwards, and
+    // the pieces are only used here.
+    unsafe {
+        let whole = CreateRectRgn(0, 0, 0, 0);
+        for piece in (0..region.num_rectangles()).map(|number| region.rectangle(number)) {
+            let (left, top) = (piece.x(), piece.y());
+            let piece = CreateRectRgn(left, top, left + piece.width(), top + piece.height());
+            CombineRgn(Some(whole), Some(whole), Some(piece), RGN_OR);
+            let _ = DeleteObject(piece.into());
+        }
+        SetWindowRgn(window, Some(whole), true);
     }
 }
 
