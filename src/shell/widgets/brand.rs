@@ -1,7 +1,7 @@
 //! The logo in the window. The files come from `brand/build.py`.
 
-use crate::shell::is_dark;
 use crate::shell::size::px;
+use crate::shell::theme::is_dark;
 use gtk::cairo::Surface;
 use gtk::gdk::prelude::*;
 use gtk::gdk_pixbuf::{InterpType, Pixbuf};

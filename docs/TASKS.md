@@ -269,8 +269,21 @@
 - Type: feat
 - Branch: feat/T-032-browai-exe
 - Depends: T-031
-- Acceptance: a Windows program of its own, without WSL and without anything of Edge to be seen: the window, cards, cursor, settings and sign-ins of Browai over the web engine that is part of Windows; the AI drives it over stdio with the same tools; the page tests that apply pass in a Windows machine; built on Linux by one documented command; Linux stays as it is
+- Acceptance: a Windows program of its own, without WSL and without anything of Edge to be seen: the window, cards, cursor, settings and sign-ins of Browai over the web engine that is part of Windows; the AI drives it over stdio with the same tools; the page tests that apply pass on a Windows machine; built on Linux by one documented command; as large as the desktop wants it (125, 150 %) and in its light or dark, the taskbar stays in front; an installer for one person; Linux stays as it is
 - Verification: pending
+- Allow: risky src/ai/pipes/windows.rs - the handles of standard input and output are only to be had from the system; each block states its safety argument
+- Allow: risky src/browser/links/windows.rs - one call lets the window that is open come to the front; each block states its safety argument
+- Allow: risky src/engine/memory/windows.rs - the memory of the processes is asked of the system; each block states its safety argument
+- Allow: risky src/engine/web/windows/calls.rs - WebView2 is COM; every call goes through one macro there; each block states its safety argument
+- Allow: risky src/engine/web/windows/inspector.rs - the window of the developer tools is moved into ours; each block states its safety argument
+- Allow: risky src/engine/web/windows/keys.rs - the keyboard is handed between the window and the page; each block states its safety argument
+- Allow: risky src/engine/web/windows/over.rs - windows of GTK are ordered and shaped above those of the engine; each block states its safety argument
+- Allow: risky src/engine/web/windows/picture.rs - a picture of a page that is stopped by a question comes from the system; each block states its safety argument
+- Allow: risky src/engine/web/windows/protocol.rs - strings of the engine are read and given back; each block states its safety argument
+- Allow: risky src/engine/web/windows/scale.rs - one call asks how large the desktop wants everything; each block states its safety argument
+- Allow: risky src/engine/web/windows/view.rs - GDK's window handle is not in the bindings, and windows of the system are made and moved; each block states its safety argument
+- Allow: risky src/keys/keyring/windows.rs - the credential store of Windows gives pointers; each block states its safety argument
+- Allow: risky src/shell/window/taskbar.rs - a mark on the window tells the taskbar to stay in front; each block states its safety argument
 
 ## T-033 Browai for macOS
 - Status: todo

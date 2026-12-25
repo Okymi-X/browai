@@ -2,11 +2,11 @@
 //! the whole browser, and it is put to use at the next start.
 
 use super::Browser;
-use crate::engine::web::{WebContextExt, WebsiteDataManagerExt};
+use crate::engine::web::{self, WebContextExt, WebsiteDataManagerExt};
 use crate::settings::options::{PageOptions, Permission, Scope};
 use crate::settings::policy;
+use crate::shell::theme;
 use gtk::glib;
-use gtk::prelude::*;
 
 /// Two are enough to go back and forth, and each one costs memory.
 const AWAKE: usize = 2;
@@ -19,7 +19,9 @@ impl Browser {
         self.awake_tabs.set(awake.unwrap_or(AWAKE).max(1));
         self.shell.cursor.set_fast(chosen.fast_cursor);
         self.shell.drawer.set_compact(chosen.compact);
-        show_dark(chosen.dark);
+        theme::choose(chosen.dark);
+        let context = self.context.clone();
+        theme::on_change(move |dark| web::show_dark(&context, dark));
         if let Some(is_on) = chosen.tracking_protection {
             self.protect(is_on);
         }
@@ -79,7 +81,7 @@ impl Browser {
     /// `None` follows the desktop.
     pub(crate) fn prefer_dark(&self, dark: Option<bool>) {
         self.options.prefer(|chosen| chosen.dark = dark);
-        show_dark(dark);
+        theme::choose(dark);
     }
 
     pub(crate) fn prefer_compact(&self, compact: bool) {
@@ -213,16 +215,6 @@ fn dictionaries(chosen: &[String], desktop: &[String]) -> Vec<String> {
         names.extend(possible);
     }
     names
-}
-
-fn show_dark(dark: Option<bool>) {
-    let Some(desktop) = gtk::Settings::default() else {
-        return;
-    };
-    match dark {
-        Some(dark) => desktop.set_gtk_application_prefer_dark_theme(dark),
-        None => desktop.reset_property("gtk-application-prefer-dark-theme"),
-    }
 }
 
 #[cfg(test)]

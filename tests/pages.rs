@@ -287,7 +287,9 @@ async fn captures_the_page(fixture: &Fixture) {
     fixture.open("/").await;
     let page = fixture.browser.page();
     let capture = page.capture().await.unwrap();
-    let size = (f64::from(capture.width()), f64::from(capture.height()));
+    // A picture has every pixel of the screen, of which a point can take several.
+    let points = |pixels: i32| f64::from(pixels) / web::density(&page.view);
+    let size = (points(capture.width()), points(capture.height()));
     assert_eq!(size, page.size());
     println!("ok captures_the_page");
 }

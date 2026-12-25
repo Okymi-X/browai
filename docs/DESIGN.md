@@ -118,7 +118,7 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 | line | `#C5C8D4` | `#434655` |
 | AI, with white on it | `#5B2DF5` | `#6C45FF` |
 
-Dark follows the desktop, the choice of the person in the settings, or for one run `settings` with `dark`.
+Dark follows the desktop, also when it changes, unless the person chose light or dark in the settings, or for one run `settings` with `dark`. Window and pages always agree.
 
 The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a sheet of 640 x 560 px over the window, which steps back behind it: what floats has the 2 px outline of ink, like the address palette. Six sections, one at a time: this site, all sites, browser, privacy, AI, developer. It opens at the site in front, because that is why people come.
 - A row says what is set on the left, with a line of 13 px where the name is not enough, and has its control on the right. Rows that belong together share one quiet area.

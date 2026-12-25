@@ -45,4 +45,4 @@ AI agents that browse through page dumps or headless scrapers miss what a person
 - R8 is measured as proportional set size from `/proc` against Chrome on the same pages and recorded in `docs/ARCHITECTURE.md`. Status: met with the default settings, where idle tabs sleep. With every tab awake, and on pages with very large scripts, it uses more than Chromium.
 
 ## Open questions
-- macOS and Windows: WebKitGTK makes this Linux only today.
+- macOS: Browai runs on Linux and Windows. Its seam for engines is ready for the one of macOS, but nobody could try that without a Mac yet.

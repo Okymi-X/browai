@@ -6,6 +6,7 @@ pub mod developer;
 pub mod driving;
 mod sidebar;
 pub mod size;
+pub mod theme;
 mod widgets;
 mod window;
 
@@ -133,6 +134,7 @@ impl Shell {
         use_page_pixels();
         let wanted = size::room_for(size);
         let (width, height) = if hidden { wanted } else { on_screen(wanted) };
+        theme::follow(!hidden);
         load_style();
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         brand::name_window(&window, NAME);
@@ -808,22 +810,14 @@ fn is_empty(view: gtk::Widget) -> bool {
         .is_ok_and(|view| view.uri().is_none_or(|uri| uri.is_empty()) && !view.is_loading())
 }
 
-/// Whether the desktop, or the person in the settings, wants light words on dark ground.
-fn is_dark() -> bool {
-    gtk::Settings::default().is_some_and(|settings| {
-        let theme = settings.gtk_theme_name().unwrap_or_default().to_lowercase();
-        settings.is_gtk_application_prefer_dark_theme() || theme.contains("dark")
-    })
-}
-
 /// The look of the window. One mistake in it and GTK leaves all of it out.
 pub fn style_sheet(dark: bool) -> String {
     format!("{}\n{STYLE}", if dark { DARK } else { LIGHT })
 }
 
-/// Follows the desktop's light or dark appearance, also when it changes.
+/// Puts the look on the window, light or dark.
 fn load_style() {
-    let (Some(screen), Some(settings)) = (gdk::Screen::default(), gtk::Settings::default()) else {
+    let Some(screen) = gdk::Screen::default() else {
         return;
     };
     let provider = gtk::CssProvider::new();
@@ -832,12 +826,9 @@ fn load_style() {
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
-    let load = move |_: &gtk::Settings| {
-        if let Err(error) = provider.load_from_data(size::styled(style_sheet(is_dark())).as_bytes())
-        {
+    theme::on_change(move |dark| {
+        if let Err(error) = provider.load_from_data(size::styled(style_sheet(dark)).as_bytes()) {
             eprintln!("browai: the window style is broken: {error}");
         }
-    };
-    load(&settings);
-    settings.connect_gtk_application_prefer_dark_theme_notify(load);
+    });
 }

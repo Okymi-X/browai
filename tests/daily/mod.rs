@@ -2,6 +2,7 @@
 
 use super::{Fixture, act};
 use browai::ai::session::Session;
+use browai::shell::theme;
 use serde_json::json;
 use std::time::{Duration, Instant};
 
@@ -10,6 +11,7 @@ pub async fn run(fixture: &Fixture) {
     a_slow_page_can_be_waited_for(fixture).await;
     what_does_not_open_is_an_error(fixture).await;
     a_phone_is_one_for_its_pages(fixture).await;
+    pages_are_light_or_dark_as_chosen(fixture).await;
     a_script_has_the_time_it_is_given(fixture).await;
 }
 
@@ -119,6 +121,28 @@ async fn a_phone_is_one_for_its_pages(fixture: &Fixture) {
     let mouse = "false false false false false false";
     assert!(desktop.contains(mouse), "{desktop}");
     println!("ok a_phone_is_one_for_its_pages");
+}
+
+async fn pages_are_light_or_dark_as_chosen(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/kind.html").await;
+    // Light comes last, as most desktops of the people who found this are dark.
+    for dark in [true, false] {
+        let be = json!({"action": "settings", "dark": dark, "show": "brief"});
+        act(&session, be).await.unwrap();
+        // The page is told by another process.
+        let script = "const dark = matchMedia('(prefers-color-scheme: dark)');
+            for (let n = 0; n < 40 && dark.matches !== wanted; n++)
+                await new Promise(done => setTimeout(done, 50));
+            return `is dark: ${dark.matches}`;";
+        let script = format!("const wanted = {dark}; {script}");
+        let ask = json!({"action": "evaluate", "script": script});
+        let page = act(&session, ask).await.unwrap();
+        assert!(page.contains(&format!("is dark: {dark}")), "{page}");
+        assert_eq!(theme::is_dark(), dark, "the window");
+    }
+    theme::choose(None);
+    println!("ok pages_are_light_or_dark_as_chosen");
 }
 
 async fn a_script_has_the_time_it_is_given(fixture: &Fixture) {

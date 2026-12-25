@@ -12,9 +12,9 @@ use crate::format::{Format, PageSize};
 use crate::page::Page;
 use crate::settings::options::{PageOptions, Scope, ZOOM};
 use crate::settings::policy;
+use crate::shell::theme;
 use anyhow::{Context as _, Result, bail};
 use gtk::glib;
-use gtk::prelude::*;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
@@ -119,8 +119,8 @@ impl Browser {
             let exact = exact.map(PageSize::exact);
             self.shell.set_page_size(exact.or(self.format.get().size()));
         }
-        if let (Some(dark), Some(desktop)) = (change.dark, gtk::Settings::default()) {
-            desktop.set_gtk_application_prefer_dark_theme(dark);
+        if change.dark.is_some() {
+            theme::choose(change.dark);
         }
         if let Some(pace) = change.cursor {
             self.shell.cursor.set_fast(pace == Pace::Fast);
@@ -166,8 +166,7 @@ impl Browser {
             // Before a page is open.
             _ => "auto".into(),
         };
-        let is_dark = gtk::Settings::default()
-            .is_some_and(|desktop| desktop.is_gtk_application_prefer_dark_theme());
+        let is_dark = theme::is_dark();
         let is_protected = self.is_protected();
         let languages = self.options.languages();
         let mut text = format!(

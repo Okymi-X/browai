@@ -38,3 +38,6 @@ pub fn scale() -> f64 {
 pub fn density(view: &WebView) -> f64 {
     f64::from(gtk::prelude::WidgetExt::scale_factor(view))
 }
+
+/// Pages follow the theme of GTK here without being told.
+pub fn show_dark(_: &WebContext, _: bool) {}

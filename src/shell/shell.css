@@ -21,7 +21,8 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai entry selection { background: @ink; color: @surface; }
 .browai .quiet { color: @quiet; }
 
-.browai .page { background: white; }
+/* Seen at the round corners, and before there is anything of a page. */
+.browai .page { background: @surface; }
 
 .browai .sidebar { padding: 8px; background: none; border: none; color: @ink; }
 .browai .drawer .sidebar { background: @surface; border: 2px solid @ink; border-radius: 12px; }

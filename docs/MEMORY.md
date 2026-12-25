@@ -33,6 +33,11 @@
 - 2026-12-25 T-034: A silent page is asked, not killed: 6 s without an answer raise the question Stuck for the person and the AI, 20 s after keep waiting. Silence does not count while a script of ours works, a dialog is open or the inspector is used
 - 2026-12-25 T-035: A simulated camera names itself as simulated and is given without asking only to pages of this computer; elsewhere the person allows it per site. The script is bound to the origin
 - 2026-12-25 T-035: browai ctl speaks one JSON line per connection over a socket (pipe on Windows) of the same user; only windows it opened listen, and they run the tools of the MCP server
+- 2026-12-25 T-032: WebView2 on Windows behind the same seam (src/engine/web) as WebKitGTK, although it is Chromium-based: the system brings and updates it, and one of our own would be ten times as large
+- 2026-12-25 T-032: Pages on Windows are native windows over GTK's: cards cut their shape out of them, the cursor of the AI is drawn on a sheet of glass above
+- 2026-12-25 T-032: SmartScreen is off on Windows, because it would send every visited address to Microsoft
+- 2026-12-25 T-032: Sizes in the window are points and go through shell/size.rs, because GTK 3 only enlarges by whole numbers and Windows by quarters
+- 2026-12-25 T-032: Light or dark is decided in shell/theme only: chosen, else the desktop (portal, UISettings), else the name of the GTK theme; pages are told the same
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -84,6 +89,10 @@
 - 2026-12-25 T-035: A page that is left could still answer a question asked at that moment; the answer came after the next page had registered, was taken for a new main document and threw that one out: the AI saw an empty page -> agent.js says nothing after pagehide (isLeft)
 - 2026-12-25 T-035: dbus-run-session tests share XDG_RUNTIME_DIR with the desktop: at-spi and the document portal of the person broke -> give them an own XDG_RUNTIME_DIR, NO_AT_BRIDGE=1, GTK_USE_PORTAL=0
 - 2026-12-25 T-035: WebKitGTK plays a video for a canvas only while it is in the document and not hidden; opacity 0 and 1 px are enough (camera.js)
+- 2026-12-25 T-032: Windows takes a window as large as the screen for full screen and puts the taskbar behind it; the invisible shadow counts. NonRudeHWND on the window prevents it
+- 2026-12-25 T-032: WebView2: a failed page is loaded again by Edge itself, a load dies with the process before it, and CapturePreview does nothing while a dialog is open
+- 2026-12-25 T-032: WebView2: children inherit pipes and keep callers waiting; standard handles are made private at the start (ai/pipes/windows.rs)
+- 2026-12-25 T-032: The search card closes when the keyboard leaves the window, so a picture taken by another program never shows it; click and picture belong into one program
 
 ## Commands
 - Build: `cargo build --release`
@@ -93,3 +102,4 @@
 - Page tests in a window: DISPLAY=:77 GDK_BACKEND=x11 WAYLAND_DISPLAY= WEBKIT_GST_DISABLE_GL_SINK=1 BROWAI_TEST_WINDOW=1 cargo test --test pages (with Xvfb :77 running)
 - Newest engine in a container: podman image from archlinux:latest with webkit2gtk-4.1, run --privileged with Xvfb and dbus-run-session, cargo test --test pages.
 - BROWAI_TEST_WINDOW=1 BROWAI_TEST_ONLY=daily cargo test --test pages runs only the faults of a day of use, in a window
+- packaging/windows/build.sh - Browai.exe, zip and installer for Windows, built on Linux

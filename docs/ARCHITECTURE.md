@@ -1,7 +1,7 @@
 # Architecture
 
 ## Overview
-`browai` is a GTK application that embeds WebKitGTK. The GTK main thread owns every tab and runs AI actions one at a time as async tasks. A second thread serves MCP on stdio and passes actions over a channel. Nothing listens on the network.
+`browai` is a GTK application that embeds a web engine of the system: WebKitGTK on Linux, WebView2 on Windows. The GTK main thread owns every tab and runs AI actions one at a time as async tasks. A second thread serves MCP on stdio and passes actions over a channel. Nothing listens on the network.
 
 ## Components
 Every folder in `src/` is one topic. Its `mod.rs` says what the folder is for and holds the main part of it; only `main.rs` (start) and `lib.rs` (list of the topics) stand beside the folders.
@@ -46,9 +46,13 @@ What the hands of the AI do on a page.
 - `src/control/human.rs`, `src/ai/session/handing.rs`, `src/browser/notify.rs`: recognising human checks, giving the browser to the person and back, and the notice on the desktop, of which there is at most one: it stays until the person comes, and a click on it brings the window to the front.
 
 ### `src/engine/`
-Setting up WebKit, and its calls without safe bindings.
+The web engine, and nothing else names it.
+- `src/engine/web/`: the one seam. `linux/` hands on WebKitGTK with what it lacks; `windows/` has the same names over WebView2, so that everything above it is written once.
 - `src/engine/mod.rs`: what the engine is told before it starts (drivers, video, name lookups), profile folder and lock, site data, memory limits, sandbox.
-- `src/engine/raw.rs`: the few WebKit calls without safe bindings.
+- `src/engine/raw.rs`: the few calls to GTK and the system without safe bindings.
+- `src/engine/web/windows/protocol.rs`, `channel.rs`, `start.rs`: the engine's own protocol, which reaches it inside the program and never over a port, and the private channel into each frame. `view.rs`, `loading.rs`, `input.rs`, `keys.rs`: the page as a widget. `asking.rs`, `menu.rs`, `failing.rs`, `finding.rs`, `inspector.rs`: what Edge would show itself and Browai shows in its place.
+- `src/engine/web/windows/over.rs`: a page is a window of the engine and would cover everything GTK draws. Cards therefore cut their shape out of it, and the cursor of the AI is drawn on a sheet of glass above it. `picture.rs` keeps the last picture of a page that has to step back for a card over all of it.
+- `src/engine/web/windows/scale.rs`: how much larger the desktop wants the window. GTK 3 only knows whole numbers, Windows also 125 and 150 %.
 - `src/engine/web/linux/touch.rs`: tells the engine that there is a touch screen while a phone or tablet is shown. WebKitGTK asks GDK for it, so the program answers `gdk_seat_get_capabilities` itself; `build.rs` exports the name. Scripts learn of `ontouchstart` only when their process starts, so changing between a device with and one without touch takes a new process.
 
 ### `src/format/`
@@ -74,6 +78,7 @@ For people who build websites, and for the AI helping them.
 ### `src/shell/`
 The window for the person.
 - `src/shell/mod.rs`, `src/shell/shell.css`: the layout of the window, its look and colours. The parts only call `Browser`; they hold no browser state.
+- `src/shell/size.rs`: sizes are written in points and become pixels here, `NNpx` of the style sheet too. `src/shell/theme/`: light or dark, from the choice of the person or the AI, else from the desktop (the settings portal on Linux, the colours of Windows), also while the program runs.
 - `src/shell/window/`: the window itself, with `offstage.rs` for a hidden browser and `shortcuts.rs`. `src/shell/sidebar/`: the sidebar. `src/shell/driving/`: how the AI shows what it does. `src/shell/cards/`: what lies over the pages for a while, with `palette.rs` and `findbar.rs`. `src/shell/developer/`: the bar for people who build websites. `src/shell/widgets/`: what they share.
 - `brand/`: the logo and `build.py`, which makes the icons. `src/shell/widgets/brand.rs` shows them in the window.
 - `src/shell/developer/mod.rs` (the bar), `src/shell/window/grip.rs` (handles that change a size), `src/shell/developer/spot.rs` (the frame around a fault).
@@ -81,7 +86,7 @@ The window for the person.
 - `src/shell/cards/settings.rs`: the settings of the person, made of the controls in `src/shell/widgets/fields.rs`.
 - `src/shell/cards/question.rs`: what a page asks the person, as a card over that page. `src/page/prompt.rs` holds the questions in their order, and `src/browser/trusting.rs` the certificates that were refused, because the engine names each only once.
 - `src/shell/sidebar/drawer.rs`: the sidebar beside the page, or sliding over it. `src/shell/sidebar/naming.rs`: the name of the space in it. `src/shell/window/focus.rs`: the keyboard's way through the window.
-- `src/shell/window/frame.rs`: the frame and controls of the window; `src/shell/window/desktop.rs` hides it, on Hyprland with a command on that desktop's own socket.
+- `src/shell/window/frame.rs`: the frame and controls of the window; `src/shell/window/desktop.rs` hides it, on Hyprland with a command on that desktop's own socket, and lets it cover the screen; `taskbar.rs` tells Windows that it does so only then, because Windows takes the size alone for a sign and puts the taskbar behind the window.
 
 ## Data flow
 1. The MCP client calls a tool; the server thread sends the action to the main thread.
@@ -95,13 +100,16 @@ The window for the person.
 - Command line: `browai --help`.
 
 ## Dependencies
-- System: GTK 3, WebKitGTK 4.1 API (2.40 or later). GStreamer plugins for audio and video.
+- Linux: GTK 3, WebKitGTK 4.1 API (2.40 or later). GStreamer plugins for audio and video.
+- Windows 10 or 11 with WebView2, which is part of Windows 11. GTK 3 comes with the program, in the versions and with the checksums of `packaging/windows/parts.txt`.
 - Crates: `gtk`, `webkit2gtk`, `rmcp` (MCP), `tokio` (MCP thread only), `serde`, `serde_json`, `schemars`, `jpeg-encoder`, `base64`, `rustix` (safe descriptor handling), `lexopt`, `anyhow`.
 
 ## Deployment
 `cargo build --release` produces one binary. The MCP client starts it (standard input is a pipe or socket); the window opens on the first tool call and the program ends with the client. Started from a terminal or a launcher it is an ordinary browser window without AI.
 
 `packaging/PKGBUILD` makes an Arch Linux package with the launcher entry and the icon: `cd packaging && makepkg -si`.
+
+`packaging/windows/build.sh` makes `Browai.exe` on Linux, as a zip and with an installer for one person that needs no administrator. `browai.com` beside it is the same program for terminals, because a window program of Windows has no output there. The programs are not signed.
 
 ## Memory
 Proportional set size of all processes, hidden release build against headless Chromium with a fresh profile, public sites, evening of 2026-12-24, two runs each. Live sites vary from run to run.
@@ -122,6 +130,7 @@ Proportional set size of all processes, hidden release build against headless Ch
 ## Tradeoffs
 - WebKit over Servo: Servo is pure Rust but still fails on many real sites.
 - WebKit over embedded Chromium: smaller memory use, a system library instead of a bundled engine, and a browser that is not Chrome. Cost: sites that only support Chrome may misbehave.
+- WebView2 on Windows, although it is made from Chromium: it is the engine Windows brings and keeps up to date, WebKitGTK does not exist there, and one of our own would be ten times as large. Nothing of Edge is to be seen but its developer tools inside our frame.
 - GTK 3 over GTK 4: only GTK 3 lets the application create real input events.
 - Response bodies: the engine keeps them only for the page and its scripts, styles and images. `inspect` says so for the rest instead of requesting again, because a repeated request can have effects.
 - Marks are drawn on the captured image, not in the page: the site cannot see or be disturbed by them.

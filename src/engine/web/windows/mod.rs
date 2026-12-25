@@ -39,7 +39,7 @@ pub use asking::{
     AuthenticationRequest, FileChooserRequest, OptionMenu, ScriptDialog, ScriptDialogType, sign_in,
 };
 pub use channel::{Reply, UserContentManager, open_channel};
-pub use context::{TlsCertificate, WebContext, WebsiteDataManager, WebsiteDataTypes};
+pub use context::{TlsCertificate, WebContext, WebsiteDataManager, WebsiteDataTypes, show_dark};
 pub use doing::{
     PrintOperation, is_public_suffix, let_person_in, on_console, on_focus, print_to, run_script,
     save_page,

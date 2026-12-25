@@ -14,6 +14,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
+    COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
     COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE,
     CreateCoreWebView2EnvironmentWithOptions, GetAvailableCoreWebView2BrowserVersionString,
     ICoreWebView2Environment, ICoreWebView2EnvironmentOptions, ICoreWebView2Profile,
@@ -267,6 +268,19 @@ pub struct WebsiteDataTypes;
 
 impl WebsiteDataTypes {
     pub const ALL: Self = Self;
+}
+
+/// Lets pages find a dark or a light screen.
+pub fn show_dark(context: &WebContext, dark: bool) {
+    let scheme = if dark {
+        COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK
+    } else {
+        COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT
+    };
+    context.with_profile(move |profile| {
+        let set = com!(profile.SetPreferredColorScheme(scheme));
+        tried(set, "show pages in light or dark");
+    });
 }
 
 impl WebsiteDataManager {
