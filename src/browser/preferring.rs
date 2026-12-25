@@ -42,7 +42,7 @@ impl Browser {
         }
     }
 
-    pub(crate) fn choose(&self, scope: Scope, change: PageOptions) {
+    pub fn choose(&self, scope: Scope, change: PageOptions) {
         let address = self.site().unwrap_or_default();
         self.tell(self.options.choose(scope, &address, change));
         self.dress_all();

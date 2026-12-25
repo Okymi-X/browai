@@ -33,6 +33,11 @@ const ASK_AGAIN_SOON: &str = "timeout:1 attempts:4";
 /// a picture on Mesa drivers (WebKitGTK 2.54): it plays, and the page stays empty there.
 const SHORT_VIDEO_WAY_OFF: &str = "WEBKIT_GST_DMABUF_SINK_DISABLED";
 
+/// Whether the engine was built with voice and video calls. Older packages are not.
+pub fn can_call() -> bool {
+    raw::is_built_with("PeerConnection")
+}
+
 /// Has to run first, before GTK starts.
 pub fn prepare(hidden: bool) {
     for (name, value) in [(NAME_LOOKUPS, ASK_AGAIN_SOON), (SHORT_VIDEO_WAY_OFF, "1")] {

@@ -76,6 +76,11 @@ pub struct PageOptions {
     /// Permissions to refuse without asking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refuse: Option<Vec<Permission>>,
+    /// Voice and video calls. The engine tells a page that can call every address of this
+    /// computer, so this is off, and only the person can switch it on for a site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub calls: Option<bool>,
 }
 
 impl PageOptions {
@@ -90,6 +95,7 @@ impl PageOptions {
             style: self.style.or_else(|| base.style.clone()),
             block: self.block.or_else(|| base.block.clone()),
             refuse: self.refuse.or_else(|| base.refuse.clone()),
+            calls: self.calls.or(base.calls),
         }
     }
 

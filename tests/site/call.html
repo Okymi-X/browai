@@ -1,0 +1,49 @@
+<!doctype html><title>Call</title>
+<!-- Both ends of a call in one page. The picture is drawn, so no camera is needed. -->
+<style>body { margin: 0 } video { width: 160px; height: 120px }</style>
+<canvas width="160" height="120" hidden></canvas><video autoplay muted playsinline></video>
+<p id="told"></p>
+<button onclick="ask('getUserMedia', { video: true })">Camera on</button>
+<button onclick="ask('getDisplayMedia', { video: true })">Share screen</button>
+<script>
+  const tell = words => { document.getElementById("told").textContent = words; };
+
+  function ask(what, wish) {
+    tell("asked");
+    navigator.mediaDevices[what](wish).then(() => tell("allowed"), problem => tell(problem.name));
+  }
+
+  async function call() {
+    if (typeof RTCPeerConnection === "undefined") return "no calls";
+    const paint = document.querySelector("canvas").getContext("2d");
+    setInterval(() => { paint.fillStyle = "rgb(0, 200, 0)"; paint.fillRect(0, 0, 160, 120); }, 40);
+    // One path for everything, as real services have it.
+    const way = { bundlePolicy: "max-bundle" };
+    const [here, there] = [new RTCPeerConnection(way), new RTCPeerConnection(way)];
+    here.onicecandidate = event => there.addIceCandidate(event.candidate).catch(() => {});
+    there.onicecandidate = event => here.addIceCandidate(event.candidate).catch(() => {});
+    const video = document.querySelector("video");
+    there.ontrack = event => { video.srcObject = event.streams[0]; };
+    const heard = new Promise(done => {
+      there.ondatachannel = event => { event.channel.onmessage = message => done(message.data); };
+    });
+    const channel = here.createDataChannel("words");
+    channel.onopen = () => channel.send("hello");
+    const stream = document.querySelector("canvas").captureStream(25);
+    stream.getTracks().forEach(track => here.addTrack(track, stream));
+    await here.setLocalDescription(await here.createOffer());
+    await there.setRemoteDescription(here.localDescription);
+    await there.setLocalDescription(await there.createAnswer());
+    await here.setRemoteDescription(there.localDescription);
+    const words = await heard;
+    const copy = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+    // The first pictures can still be black.
+    for (let tries = 0; tries < 200; tries++) {
+      copy.drawImage(video, 0, 0, 1, 1);
+      const [red, green] = copy.getImageData(0, 0, 1, 1).data;
+      if (green > 150 && red < 60) return `${words}, green`;
+      await new Promise(done => setTimeout(done, 50));
+    }
+    return `${words}, no picture`;
+  }
+</script>

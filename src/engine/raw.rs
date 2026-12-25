@@ -35,6 +35,25 @@ pub fn tell_engine(name: &str, value: &str) {
 /// Switches on parts of the engine that it has but leaves off. Unknown names do nothing, as
 /// the list differs between its versions. The bindings do not wrap these types.
 pub fn switch_on(settings: &Settings, names: &[&str]) {
+    each_feature(|feature, name| {
+        if names.contains(&name) {
+            let settings = settings.to_glib_none().0;
+            // SAFETY: the settings are alive, and the feature is while this runs.
+            unsafe {
+                ffi::webkit_settings_set_feature_enabled(settings, feature, true.into_glib());
+            }
+        }
+    });
+}
+
+/// Whether the engine was built with this. Distributions leave parts out.
+pub fn is_built_with(name: &str) -> bool {
+    let mut is_there = false;
+    each_feature(|_, known| is_there |= known == name);
+    is_there
+}
+
+fn each_feature(mut run: impl FnMut(*mut ffi::WebKitFeature, &str)) {
     // SAFETY: the list and its features are valid until the reference received here is
     // released at the end; identifiers are strings of the features, read before that.
     unsafe {
@@ -42,13 +61,7 @@ pub fn switch_on(settings: &Settings, names: &[&str]) {
         for index in 0..ffi::webkit_feature_list_get_length(list) {
             let feature = ffi::webkit_feature_list_get(list, index);
             let name = CStr::from_ptr(ffi::webkit_feature_get_identifier(feature));
-            if names
-                .iter()
-                .any(|wanted| wanted.as_bytes() == name.to_bytes())
-            {
-                let settings = settings.to_glib_none().0;
-                ffi::webkit_settings_set_feature_enabled(settings, feature, true.into_glib());
-            }
+            run(feature, name.to_str().unwrap_or_default());
         }
         ffi::webkit_feature_list_unref(list);
     }

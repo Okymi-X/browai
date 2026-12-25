@@ -239,12 +239,12 @@
 - Verification: page test (typing after the focus is taken away, and into fields as before), cargo test, clippy with -D warnings; live: a focused search field keeps the short reply
 
 ## T-029 Calls and newer media
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-029-calls-and-media
 - Depends: T-028
-- Acceptance: with an engine that has it, two pages connect with RTCPeerConnection and exchange pictures and data; with a proxy set, calls are off, because they would go around it; the camera, the microphone and the screen are allowed by the person only; AV1 video plays with its plugin; requestIdleCallback exists; older engines behave as before
-- Verification: pending
+- Acceptance: with an engine that has it, and where the person switched calls on for the site, two ends connect with RTCPeerConnection and exchange pictures and data; with a proxy set, calls are off, because they would go around it; the camera, the microphone and the screen are allowed by the person only; AV1 video plays with its plugin; requestIdleCallback exists; older engines behave as before
+- Verification: all page tests on WebKitGTK 2.54.1 (installed, built without calls) and three times on 2.54.6 (current Arch, in a container), where the call shows the picture of the other end; new tests: calls are off until the person allows them and the AI cannot, camera and screen refused to the AI, swipes scroll; AV1 played with gst-plugin-dav1d; clippy with -D warnings
 
 ## T-030 What an ordinary browser has
 - Status: todo

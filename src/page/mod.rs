@@ -7,6 +7,7 @@ pub mod prompt;
 use crate::browser::Browser;
 use crate::control::input::{self, Button};
 use crate::engine::raw::{self, Filter};
+use crate::settings::config::Config;
 use crate::settings::options::{Autoplay, PageOptions};
 use crate::settings::policy;
 use crate::shell::driving::cursor::Cursor;
@@ -69,6 +70,8 @@ pub struct Page {
     options: RefCell<PageOptions>,
     /// The AI may operate human checks on pages of this computer.
     pub owns_checks: bool,
+    /// Calls go from computer to computer and would show the address that a proxy hides.
+    is_proxied: bool,
     /// What is asked, the first in front.
     prompts: RefCell<VecDeque<Rc<Prompt>>>,
     notes: RefCell<Vec<String>>,
@@ -98,7 +101,7 @@ impl Page {
         origin: &Origin<'_>,
         cursor: Rc<Cursor>,
         browser: &Weak<Browser>,
-        owns_checks: bool,
+        config: &Config,
     ) -> Rc<Self> {
         let builder = WebView::builder().settings(&settings());
         let (view, frames) = match origin {
@@ -128,7 +131,8 @@ impl Page {
             seen: Cell::default(),
             crashed: Cell::default(),
             options: RefCell::default(),
-            owns_checks,
+            owns_checks: config.own_checks,
+            is_proxied: config.proxy.is_some(),
             prompts: RefCell::default(),
             notes: RefCell::default(),
             goal: RefCell::default(),
@@ -174,6 +178,7 @@ impl Page {
             settings.set_minimum_font_size(options.minimum_font.unwrap_or(0));
             settings.set_auto_load_images(options.images.unwrap_or(true));
             settings.set_enable_javascript_markup(options.javascript.unwrap_or(true));
+            settings.set_enable_webrtc(options.calls == Some(true) && !self.is_proxied);
         }
         if let Some(manager) = self.view.user_content_manager() {
             manager.remove_all_style_sheets();
@@ -840,6 +845,7 @@ fn destination(decision: &PolicyDecision) -> Option<glib::GString> {
 
 fn settings() -> Settings {
     let settings = Settings::new();
+    settings.set_enable_webrtc(false);
     // Pages kept for the back button cost memory and would answer with stale content.
     settings.set_enable_page_cache(false);
     settings.set_enable_write_console_messages_to_stdout(true);
@@ -848,6 +854,9 @@ fn settings() -> Settings {
     settings.set_enable_media_stream(true);
     settings.set_javascript_can_access_clipboard(true);
     // Sites use `navigator.storage` without asking first, as every other browser has it.
-    raw::switch_on(&settings, &["StorageAPI", "StorageAPIEstimate"]);
+    raw::switch_on(
+        &settings,
+        &["StorageAPI", "StorageAPIEstimate", "RequestIdleCallback"],
+    );
     settings
 }

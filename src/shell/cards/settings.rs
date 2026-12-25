@@ -2,6 +2,7 @@
 //! has its own tool for what it may set and cannot open this.
 
 use crate::browser::Browser;
+use crate::engine;
 use crate::settings::options::{ADS, Autoplay, DeveloperBar, PageOptions, Permission, Scope};
 use crate::shell::widgets::fields::{
     below, careful, chips, choice, close_button, explanation, field, fill, fit, fold, group,
@@ -275,6 +276,9 @@ impl Settings {
             loading.upcast(),
             self.refusing(scope, &options).upcast(),
         ];
+        if is_site && can_call(browser) {
+            parts.push(self.calling(&options).upcast());
+        }
         if is_site {
             let owner = Rc::downgrade(self);
             let back = careful(
@@ -298,6 +302,23 @@ impl Settings {
             parts.push(forget.upcast());
         }
         parts
+    }
+
+    fn calling(self: &Rc<Self>, options: &PageOptions) -> gtk::Box {
+        let change = self.chooser(Scope::Site);
+        let calls = switch(options.calls.unwrap_or_default(), move |is_on| {
+            change(PageOptions {
+                calls: Some(is_on),
+                ..PageOptions::default()
+            });
+        });
+        let group = group();
+        group.add(&field(
+            "Voice and video calls",
+            "The site then sees the network addresses of this computer.",
+            &calls,
+        ));
+        group
     }
 
     fn showing(self: &Rc<Self>, scope: Scope, options: &PageOptions) -> gtk::Box {
@@ -419,6 +440,11 @@ impl Settings {
         group.add(&below("Refuse without asking", &chips));
         group
     }
+}
+
+/// Not every engine is built with calls, and they would go around a proxy.
+fn can_call(browser: &Browser) -> bool {
+    browser.config.proxy.is_none() && engine::can_call()
 }
 
 impl Settings {

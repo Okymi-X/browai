@@ -81,6 +81,13 @@ impl Prompt {
         matches!(self, Self::Dialog(_))
     }
 
+    /// Whether it would let the site see or hear the person. That is not the AI's to give:
+    /// a page could talk it into it.
+    pub fn is_for_the_person(&self) -> bool {
+        matches!(self, Self::Permission { request, .. }
+            if request.is::<UserMediaPermissionRequest>())
+    }
+
     /// What is being asked, and how the model answers it.
     pub fn describe(&self) -> String {
         format!("{}. {}", self.question(), self.how_to_answer())
@@ -126,6 +133,9 @@ impl Prompt {
                 _ => "answer accept=true or false",
             },
             Self::Files(_) => "answer with files=[paths], or accept=false",
+            Self::Permission { .. } if self.is_for_the_person() => {
+                "Only the person can allow it: hand off with this question, or answer accept=false"
+            }
             Self::Permission { .. } => "answer accept=true or false",
             Self::SignIn(_) => "answer with user and password, or accept=false",
             Self::Certificate { .. } => {

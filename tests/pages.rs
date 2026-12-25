@@ -11,6 +11,7 @@ use browai::devtools;
 use browai::page::Page;
 use browai::page::prompt::Answer;
 use browai::settings::config::Config;
+use browai::settings::options::{PageOptions, Scope};
 use browai::settings::policy;
 use browai::shell::developer::inspector;
 use browai::shell::{Shell, style_sheet};
@@ -22,7 +23,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use support::Scratch;
-use webkit2gtk::{WebInspectorExt, WebViewExt};
+use webkit2gtk::{SettingsExt, WebInspectorExt, WebViewExt};
 
 struct Fixture {
     browser: Rc<Browser>,
@@ -132,6 +133,7 @@ fn main() {
         a_site_is_prepared_before_it_arrives(&fixture).await;
         sessions_report_and_debug(&fixture).await;
         formats_change_size_and_input(&fixture).await;
+        swipes_scroll(&fixture).await;
         devices_have_their_true_size(&fixture).await;
         clicks_land_at_every_zoom(&fixture).await;
         settings_change_pages(&fixture).await;
@@ -139,6 +141,9 @@ fn main() {
         changes_are_told_with_their_reason(&fixture).await;
         sound_and_video_are_told(&fixture).await;
         sites_find_what_they_need(&fixture).await;
+        calls_connect(&fixture).await;
+        the_ai_gives_no("Camera on", &fixture).await;
+        the_ai_gives_no("Share screen", &fixture).await;
         watching_shows_the_moments(&fixture).await;
         crashed_pages_come_back(&fixture).await;
         the_page_asked_for_arrives(&fixture).await;
@@ -934,6 +939,30 @@ async fn formats_change_size_and_input(fixture: &Fixture) {
     println!("ok formats_change_size_and_input");
 }
 
+async fn swipes_scroll(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/touch.html").await;
+    act(&session, json!({"action": "settings", "device": "phone"}))
+        .await
+        .unwrap();
+    let script = "document.body.style.height = '4000px'; window.clicks = 0;
+        addEventListener('click', () => clicks++)";
+    act(&session, json!({"action": "evaluate", "script": script}))
+        .await
+        .unwrap();
+    let path = json!([{"x": 300, "y": 600}, {"x": 300, "y": 200}]);
+    act(&session, json!({"action": "drag", "path": path}))
+        .await
+        .unwrap();
+    let ask = json!({"action": "evaluate", "script": "return [scrollY > 300, clicks]"});
+    let there = act(&session, ask).await.unwrap();
+    assert_eq!(there, "[true,0]", "a swipe scrolls and is no tap");
+    act(&session, json!({"action": "settings", "device": "desktop"}))
+        .await
+        .unwrap();
+    println!("ok swipes_scroll");
+}
+
 /// Every device has its true size, also where the window has no room for it.
 async fn devices_have_their_true_size(fixture: &Fixture) {
     let session = Session::new(fixture.browser.clone());
@@ -1231,6 +1260,57 @@ async fn sites_find_what_they_need(fixture: &Fixture) {
         "{red} {green} {blue}: the video has no picture"
     );
     println!("ok sites_find_what_they_need");
+}
+
+/// Not every engine is built with calls; there it only has to say so.
+async fn calls_connect(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/call.html").await;
+    let script = "return [await call(), typeof requestIdleCallback]";
+    let call = json!({"action": "evaluate", "script": script});
+    let nothing = act(&session, call.clone()).await.unwrap();
+    assert_eq!(nothing, r#"["no calls","function"]"#, "off until allowed");
+    let theirs = json!({"action": "settings", "for": "site", "calls": true});
+    let refused = act(&session, theirs).await.unwrap_err().to_string();
+    assert!(refused.contains("only the person"), "{refused}");
+
+    let browser = &fixture.browser;
+    let calls = |is_on| PageOptions {
+        calls: Some(is_on),
+        ..PageOptions::default()
+    };
+    browser.choose(Scope::Site, calls(true));
+    fixture.open("/call.html").await;
+    let answer = act(&session, call).await.unwrap();
+    let is_built_in = browai::engine::can_call();
+    let expected = if is_built_in {
+        "hello, green"
+    } else {
+        "no calls"
+    };
+    assert!(answer.contains(expected), "{answer}");
+    browser.choose(Scope::Site, calls(false));
+    println!("ok calls_connect: {expected}");
+}
+
+async fn the_ai_gives_no(name: &str, fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    fixture.open("/call.html").await;
+    let page = fixture.browser.page();
+    // A camera and a screen that the engine draws itself.
+    let settings = webkit2gtk::WebViewExt::settings(&page.view).unwrap();
+    settings.set_enable_mock_capture_devices(true);
+    fixture.click(name).await;
+    comes_true("the question", || page.prompt().is_some()).await;
+    let allow = json!({"action": "answer", "accept": true});
+    let refused = act(&session, allow).await.unwrap_err().to_string();
+    assert!(refused.contains("only the person"), "{refused}");
+    assert!(page.prompt().is_some(), "the person can still answer it");
+    let refuse = json!({"action": "answer", "accept": false});
+    act(&session, refuse).await.unwrap();
+    let told = json!({"action": "wait", "text": "NotAllowedError", "seconds": 5});
+    act(&session, told).await.unwrap();
+    println!("ok the_ai_gives_no: {name}");
 }
 
 async fn watching_shows_the_moments(fixture: &Fixture) {

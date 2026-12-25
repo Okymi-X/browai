@@ -10,7 +10,10 @@ depends=('webkit2gtk-4.1' 'gtk3' 'cairo' 'glib2' 'glibc' 'libgcc' 'bubblewrap' '
 makedepends=('cargo')
 optdepends=('gst-plugins-good: common video and sound on websites'
             'gst-libav: H.264 and AAC, the video and sound of most websites'
-            'gst-plugins-bad: adaptive video streams')
+            'gst-plugins-bad: adaptive video streams, voice and video calls'
+            'gst-plugin-dav1d: AV1 video'
+            'geoclue: location for sites you allow it'
+            'xdg-desktop-portal: sharing the screen in a call')
 options=('!debug' '!lto')
 
 _repository="$startdir/.."

@@ -113,6 +113,7 @@ Dark follows the desktop, the choice of the person in the settings, or for one r
 The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a sheet of 640 x 560 px over the window, which steps back behind it: what floats has the 2 px outline of ink, like the address palette. Six sections, one at a time: this site, all sites, look, privacy, AI, developer. It opens at the site in front, because that is why people come.
 - A row says what is set on the left, with a line of 13 px where the name is not enough, and has its control on the right. Rows that belong together share one quiet area.
 - A choice works at once and is remembered; there is no save button. What needs the page to load again says so at the foot, with the button for it.
+- What the engine or the start does not allow has no row, for example voice and video calls on an engine built without them.
 - What cannot be undone asks in its own button ("Forget history", then "Really forget?"), without a second window.
 - The sheet closes with Escape, Ctrl+comma, its button or a click beside it. Other shortcuts wait while it is open. While the AI drives it is closed and cannot be opened.
 - The controls use ink, never violet: they are the person's. Between the possibilities of one choice the arrow keys move.
