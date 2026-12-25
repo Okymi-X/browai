@@ -213,9 +213,9 @@
 - Allow: srp src/page/scripts/audit.js - moved unchanged; the counted function is the wrapper of the module
 
 ## T-026 The page check always includes the device in use
-- Status: planned
+- Status: done
 - Type: fix
 - Branch: pending
 - Depends: T-025
 - Acceptance: with the Galaxy Z Fold7 unfolded (750 px) in a window with 826 px for the page, the check runs at 360, 750 and 826 px
-- Verification: pending
+- Verification: unit test of the chosen widths; cargo test, clippy with -D warnings; the finished program driven as the AI with the unfolded Fold7 checks at 360, 750 and 826 px

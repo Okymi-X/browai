@@ -155,12 +155,12 @@ pub async fn check(browser: &Browser, page: &Rc<Page>, since: u64) -> Result<Aud
     Ok(audit)
 }
 
-/// The widths to check besides that of the window. The one the page has now replaces a common
-/// one that is close to it.
+/// The widths to check besides that of the window. The one the page has now is always among
+/// them and replaces a common one that is close to it.
 fn widths(now: Option<i32>, full: i32) -> Vec<i32> {
     let is_other = |width: i32, other: i32| (width - other).abs() >= APART;
     let mut widths: Vec<_> = NARROW.into_iter().filter(|w| w + APART < full).collect();
-    if let Some(now) = now.filter(|now| is_other(*now, full)) {
+    if let Some(now) = now.filter(|now| *now != full) {
         widths.retain(|width| is_other(*width, now));
         widths.push(now);
         widths.sort_unstable();
@@ -372,5 +372,19 @@ fn listed(widths: &[i32]) -> String {
         Some((last, [])) => format!("{last} px"),
         Some((last, rest)) => format!("{} and {last} px", rest.join(", ")),
         None => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::widths;
+
+    #[test]
+    fn the_width_in_use_is_always_checked() {
+        assert_eq!(widths(None, 1200), [360, 820]);
+        assert_eq!(widths(None, 826), [360]);
+        assert_eq!(widths(Some(750), 826), [360, 750]);
+        assert_eq!(widths(Some(390), 1200), [390, 820]);
+        assert_eq!(widths(Some(1200), 1200), [360, 820]);
     }
 }
