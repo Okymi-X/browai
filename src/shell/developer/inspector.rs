@@ -40,7 +40,9 @@ struct Open {
     tools: WebViewBase,
     /// The tools and the buttons for them.
     body: gtk::Box,
-    name: gtk::Label,
+    /// Above the tools, where they have no room for the buttons.
+    above: gtk::Box,
+    buttons: gtk::Box,
     /// Moves it out of the window and back.
     place: gtk::Button,
     close: gtk::Button,
@@ -153,7 +155,8 @@ impl Inspectors {
             inspector: inspector.downgrade(),
             tools,
             body: gtk::Box::new(gtk::Orientation::Vertical, 0),
-            name: short_label("Inspector"),
+            above: row(8, "tools"),
+            buttons: row(2, "corner"),
             place: icon_button(Icon::Apart, ""),
             close: icon_button(Icon::Close, "Close the inspector (F12)"),
             window: RefCell::default(),
@@ -238,11 +241,10 @@ impl Inspectors {
 
 impl Open {
     fn lay_out(&self) {
-        let buttons = row(2, "corner");
-        buttons.add(&self.place);
-        buttons.add(&self.close);
+        self.buttons.add(&self.place);
+        self.buttons.add(&self.close);
         if web::TOOLS_LEAVE_CORNER {
-            let buttons = floating(&buttons);
+            let buttons = floating(&self.buttons);
             buttons.set_halign(gtk::Align::End);
             buttons.set_valign(gtk::Align::Start);
             // In the middle of the row of sections, which leaves this corner free.
@@ -253,11 +255,11 @@ impl Open {
             layers.add_overlay(&buttons);
             self.body.pack_start(&layers, true, true, 0);
         } else {
-            let above = row(8, "tools");
-            self.name.style_context().add_class("space");
-            above.pack_start(&self.name, false, false, 0);
-            above.pack_end(&buttons, false, false, 0);
-            self.body.pack_start(&above, false, false, 0);
+            let name = short_label("Inspector");
+            name.style_context().add_class("space");
+            self.above.pack_start(&name, false, false, 0);
+            self.above.pack_end(&self.buttons, false, false, 0);
+            self.body.pack_start(&self.above, false, false, 0);
             self.body.pack_start(&self.tools, true, true, 0);
         }
         let owner = self.inspector.clone();
@@ -278,7 +280,6 @@ impl Open {
         show_icon(&self.place, icon, name);
         // A window has its own way to be closed.
         self.close.set_visible(!is_apart);
-        self.name.set_visible(!is_apart);
     }
 
     /// Takes it out of where it is.
@@ -287,8 +288,20 @@ impl Open {
             parent.remove(&self.body);
         }
         if let Some(window) = self.window.take() {
+            if !web::TOOLS_LEAVE_CORNER {
+                self.move_buttons(&self.above);
+                self.above.show();
+            }
             raw::destroy(window);
         }
+    }
+
+    /// One row at the top of a window is enough.
+    fn move_buttons(&self, row: &gtk::Box) {
+        if let Some(old) = self.buttons.parent().and_downcast::<gtk::Container>() {
+            old.remove(&self.buttons);
+        }
+        row.pack_end(&self.buttons, false, false, 0);
     }
 
     fn enter_window(&self) {
@@ -309,6 +322,10 @@ impl Open {
         top.pack_start(&controls.widget, false, false, 0);
         top.pack_start(&name, false, false, 0);
         top.pack_start(&page, false, true, 0);
+        if !web::TOOLS_LEAVE_CORNER {
+            self.move_buttons(&top);
+            self.above.hide();
+        }
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.set_border_width(EDGE);
         content.pack_start(&top, false, false, 0);
@@ -325,6 +342,7 @@ impl Open {
             }
             Propagation::Stop
         });
+        self.above.set_no_show_all(true);
         window.show_all();
         window.present();
         self.window.replace(Some(window));
