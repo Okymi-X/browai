@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use webkit2gtk::{
     UserContentInjectedFrames, UserContentManager, UserContentManagerExt, UserScript,
     UserScriptInjectionTime,
@@ -26,9 +26,13 @@ const SIGNAL: &str = "script-message-with-reply-received::browai";
 const SCRIPT: &str = concat!(
     include_str!("scripts/news.js"),
     include_str!("scripts/audit.js"),
+    include_str!("scripts/signin.js"),
     include_str!("scripts/agent.js")
 );
+/// For the page itself, as the engine has no passkeys.
+const PASSKEYS: &str = include_str!("scripts/passkey.js");
 const TIMEOUT: Duration = Duration::from_millis(2500);
+const TURN: Duration = Duration::from_millis(5);
 
 /// Identifies one document in one frame. A reload makes a new token.
 pub type Token = Rc<str>;
@@ -40,8 +44,19 @@ pub struct Frames {
     shared: Cell<bool>,
     arrivals: Cell<u64>,
     next_call: Cell<u64>,
-    /// Runs when the number of script errors changes.
-    heard: RefCell<Option<Box<dyn Fn()>>>,
+    heard: RefCell<Option<Heard>>,
+}
+
+type Heard = Box<dyn Fn(&Token, News)>;
+
+/// What a document tells without being asked.
+pub enum News {
+    /// The number of script errors changed.
+    Errors,
+    /// A sign-in was sent.
+    Entered { name: String, password: String },
+    /// The page asks for a passkey, or takes that back.
+    Passkey(Value),
 }
 
 struct Entry {
@@ -76,6 +91,14 @@ struct Message {
     #[serde(default)]
     result: Value,
     error: Option<String>,
+    entered: Option<Entered>,
+    passkey: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct Entered {
+    name: String,
+    password: String,
 }
 
 /// A frame as last seen.
@@ -88,7 +111,8 @@ pub struct Frame {
 
 impl Frames {
     /// Installs the script and the channel; returns what a new web view needs.
-    pub fn install() -> (UserContentManager, Rc<Self>) {
+    /// With `passkeys`, pages can ask for them.
+    pub fn install(passkeys: bool) -> (UserContentManager, Rc<Self>) {
         let manager = UserContentManager::new();
         let frames = Rc::new(Self::default());
         manager.register_script_message_handler_with_reply(CHANNEL, Some(WORLD));
@@ -107,6 +131,15 @@ impl Frames {
             &[],
             &[],
         ));
+        if passkeys {
+            manager.add_script(&UserScript::new(
+                PASSKEYS,
+                UserContentInjectedFrames::TopFrame,
+                UserScriptInjectionTime::Start,
+                &[],
+                &[],
+            ));
+        }
         (manager, frames)
     }
 
@@ -121,15 +154,8 @@ impl Frames {
             return;
         }
         if message.notice {
-            let Some(entry) = entries.get_mut(message.token.as_str()) else {
-                return;
-            };
-            entry.hidden = message.hidden;
-            let has_news = std::mem::replace(&mut entry.errors, message.errors) != message.errors;
             drop(entries);
-            if let (true, Some(heard)) = (has_news, &*self.heard.borrow()) {
-                heard();
-            }
+            self.hear(message);
             return;
         }
         let known = entries.remove(message.token.as_str());
@@ -163,6 +189,28 @@ impl Frames {
         }
     }
 
+    fn hear(&self, message: Message) {
+        let mut news = Vec::new();
+        let token: Token = message.token.into();
+        if let Some(entry) = self.entries.borrow_mut().get_mut(&token) {
+            entry.hidden = message.hidden;
+            if std::mem::replace(&mut entry.errors, message.errors) != message.errors {
+                news.push(News::Errors);
+            }
+        } else {
+            return;
+        }
+        if let Some(Entered { name, password }) = message.entered {
+            news.push(News::Entered { name, password });
+        }
+        news.extend(message.passkey.map(News::Passkey));
+        if let Some(heard) = &*self.heard.borrow() {
+            for one in news {
+                heard(&token, one);
+            }
+        }
+    }
+
     pub fn main(&self) -> Option<Frame> {
         self.all().into_iter().find(|frame| frame.path.is_empty())
     }
@@ -180,7 +228,7 @@ impl Frames {
         self.shared.set(true);
     }
 
-    pub fn on_errors(&self, run: impl Fn() + 'static) {
+    pub fn on_news(&self, run: impl Fn(&Token, News) + 'static) {
         self.heard.replace(Some(Box::new(run)));
     }
 
@@ -222,6 +270,7 @@ impl Frames {
         command: &str,
         args: Value,
     ) -> Result<T> {
+        self.turn(token).await;
         let answer = self.send(token, command, &args)?;
         match glib::future_with_timeout(TIMEOUT, answer).await {
             Ok(Ok(Ok(result))) => Ok(serde_json::from_value(result)?),
@@ -231,6 +280,18 @@ impl Frames {
                 self.entries.borrow_mut().remove(token);
                 bail!("the page did not answer in time")
             }
+        }
+    }
+
+    /// Waits while a frame is still busy with the command of somebody else.
+    async fn turn(&self, token: &str) {
+        let is_busy = || {
+            let entries = self.entries.borrow();
+            entries.get(token).is_some_and(|entry| entry.idle.is_none())
+        };
+        let started = Instant::now();
+        while is_busy() && started.elapsed() < TIMEOUT {
+            glib::timeout_future(TURN).await;
         }
     }
 

@@ -360,13 +360,18 @@
 
     const news = browaiNews({ walk, clean, short, isShown, isInteractive, describe, roleOf, nameOf, stateOf, skipped: SKIPPED });
 
-    // The browser is told how many errors there are whenever that changes.
+    const signIn = browaiSignIn({ walk, isShown, announce, notify: (message) => notify(message) });
+  const passkeys = browaiPasskeys({ notify: (message) => notify(message) });
+
+  // The browser is told how many errors there are whenever that changes.
   const faults = browaiAudit({ walk, clean, short, isShown, isNative, roleOf, nameOf, idOf, labelledBy, labelText,
     innerLabel, changed: () => notify({}) });
 
   const commands = {
     ...news,
     ...faults.commands,
+    ...signIn,
+    ...passkeys,
     // The human check that is still open here. What was answered is never reported.
     check() {
       for (const { by, whole, area, answer } of CHECKS) {

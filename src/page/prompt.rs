@@ -1,11 +1,13 @@
 //! Everything a page or the engine can ask the user, in one place.
 
+use crate::browser::signing::{Entered, PasskeyAsk};
 use crate::engine::raw;
 use crate::settings::options::Permission;
 use anyhow::{Result, bail};
 use gtk::gio::{TlsCertificate, TlsCertificateFlags};
 use gtk::glib::prelude::*;
 use std::path::PathBuf;
+use std::rc::Rc;
 use webkit2gtk::{
     AuthenticationRequest, AuthenticationRequestExt, Credential, CredentialPersistence,
     DeviceInfoPermissionRequest, FileChooserRequest, FileChooserRequestExt,
@@ -33,6 +35,9 @@ pub enum Prompt {
         problem: String,
     },
     Options(OptionMenu),
+    /// Whether to keep what the person signed in with. Only asked while they drive.
+    Keep(Entered),
+    Passkey(Rc<PasskeyAsk>),
 }
 
 /// How to resolve a prompt.
@@ -81,11 +86,14 @@ impl Prompt {
         matches!(self, Self::Dialog(_))
     }
 
-    /// Whether it would let the site see or hear the person. That is not the AI's to give:
-    /// a page could talk it into it.
+    /// Whether it would let the site see or hear the person, or vouch for them. That is not
+    /// the AI's to give: a page could talk it into it.
     pub fn is_for_the_person(&self) -> bool {
-        matches!(self, Self::Permission { request, .. }
-            if request.is::<UserMediaPermissionRequest>())
+        match self {
+            Self::Permission { request, .. } => request.is::<UserMediaPermissionRequest>(),
+            Self::Keep(_) | Self::Passkey(_) => true,
+            _ => false,
+        }
     }
 
     /// What is being asked, and how the model answers it.
@@ -122,6 +130,11 @@ impl Prompt {
                     .collect();
                 format!("open list of options: {}", labels.join(" / "))
             }
+            Self::Keep(_) => "whether to keep a sign-in".into(),
+            Self::Passkey(ask) if ask.new_name().is_some() => {
+                "the site wants to make a passkey".into()
+            }
+            Self::Passkey(_) => "the site asks for a passkey".into(),
         }
     }
 
@@ -133,7 +146,7 @@ impl Prompt {
                 _ => "answer accept=true or false",
             },
             Self::Files(_) => "answer with files=[paths], or accept=false",
-            Self::Permission { .. } if self.is_for_the_person() => {
+            _ if self.is_for_the_person() => {
                 "Only the person can allow it: hand off with this question, or answer accept=false"
             }
             Self::Permission { .. } => "answer accept=true or false",
@@ -141,7 +154,7 @@ impl Prompt {
             Self::Certificate { .. } => {
                 "answer accept=true only if the person agreed to open it anyway"
             }
-            Self::Options(_) => "answer with option=label, or accept=false",
+            _ => "answer with option=label, or accept=false",
         }
     }
 
@@ -161,7 +174,8 @@ impl Prompt {
                 Ok(())
             }
             Self::SignIn(request) => sign_in(request, answer),
-            Self::Certificate { .. } => Ok(()),
+            // The browser does what follows.
+            Self::Certificate { .. } | Self::Keep(_) | Self::Passkey(_) => Ok(()),
             Self::Options(menu) => pick_option(menu, answer),
         }
     }

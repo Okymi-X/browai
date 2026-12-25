@@ -25,6 +25,10 @@ impl Client {
         let mut child = Command::new(env!("CARGO_BIN_EXE_browai"))
             .args(["--hidden"])
             .env("XDG_DATA_HOME", scratch.join("data"))
+            // The keyring of whoever runs this is left alone.
+            .env("SECRET_BACKEND", "file")
+            .env("SECRET_FILE_TEST_PATH", scratch.join("test.keyring"))
+            .env("SECRET_FILE_TEST_PASSWORD", "test")
             .args(arguments)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -121,7 +125,7 @@ fn an_ai_browses_over_stdio() {
     let scratch = Scratch::new("stdio");
     let mut client = Client::start(&scratch, &["--profile", "single"]);
     let tools = client.request("tools/list", json!({}));
-    assert_eq!(tools["tools"].as_array().unwrap().len(), 23);
+    assert_eq!(tools["tools"].as_array().unwrap().len(), 24);
 
     let page = client.call("navigate", json!({"to": site}));
     assert!(

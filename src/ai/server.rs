@@ -39,7 +39,7 @@ the smaller ones, or a batch, when you do not need to see every step.
 far as the timing shows. Check there whether an action worked. For things that move or happen by themselves, use watch; \
 inspect timeline has the whole story.
 - When a reply says WAITING FOR AN ANSWER, use answer.
-- For sign-in, payment, two-factor codes and anything the person should decide, use handoff. The person then \
+- Where the person allows it, sign_in signs in with an account they saved. For other sign-ins, payment, two-factor codes and anything the person should decide, use handoff. The person then \
 drives in the window until they give control back.
 - When a reply says HUMAN CHECK, the browser has already waited for it to pass by itself. Use handoff with check true \
 if you need what it protects. Passing it once is usually remembered.
@@ -174,7 +174,7 @@ struct Entry {
     schema: fn() -> Result<Arc<JsonObject>, String>,
 }
 
-const TOOLS: [Entry; 23] = [
+const TOOLS: [Entry; 24] = [
     Entry {
         name: "navigate",
         about: "Open an address, search the web, or go back, forward, reload or stop.",
@@ -300,6 +300,12 @@ const TOOLS: [Entry; 23] = [
         about: "Show pages as on a real phone, foldable or tablet, or on a desktop; change size, zoom, dark mode, images, JavaScript; clear site data.",
         reads: false,
         schema: schema_for_input::<a::Settings>,
+    },
+    Entry {
+        name: "sign_in",
+        about: "Sign in to this site with an account the person saved in the browser and lets you use. You do not see the password.",
+        reads: false,
+        schema: schema_for_input::<a::SignIn>,
     },
     Entry {
         name: "handoff",

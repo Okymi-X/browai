@@ -83,6 +83,7 @@ fn reading(action: &Action) -> Option<Words> {
         Action::Read(_) => ("reading the page", "read the page"),
         Action::Watch(_) => ("watching the page", "watched the page"),
         Action::Inspect(_) => ("inspecting the page", "inspected the page"),
+        Action::SignIn(_) => ("signing in with a saved account", "signed in"),
         Action::Save(_) => ("saving the page", "saved the page"),
         Action::Wait(_) => ("waiting for the page", ""),
         Action::Answer(_) => ("answering the page", ""),

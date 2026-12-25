@@ -7,9 +7,10 @@ Two interfaces. The MCP tool contract serves a model that sees one image and som
 - Act by text: `find` or `read`, then use the returned ref; off-screen targets are scrolled into view.
 - Several known steps: `batch`, which stops at the first failure and returns one final observation.
 - Sign-in or verification: `handoff` start, the person works in the window and presses the control button to give it back.
+- Saved sign-in: where the person allowed it for the site, `sign_in` enters the name and the password and sends them, also when a site asks for them one after the other. `look` mentions it when a sign-in form is there.
 
 ## Tools
-Twenty-three tools: `navigate look read find click hover drag mouse scroll type press select answer tabs library wait watch evaluate inspect save settings handoff batch`.
+Twenty-four tools: `navigate look read find click hover drag mouse scroll type press select answer tabs library wait watch evaluate inspect save settings sign_in handoff batch`.
 - Places are given the same way everywhere: `ref`, or `x` and `y` in the latest image.
 - Actions return what happened, an image and the element list. `show` reduces that to `text` or `brief`; the definitions cost about 3,700 tokens once.
 - `mouse` moves, presses and releases one step at a time. The button stays down between calls, so the AI can look in between; other pointing actions are refused until it is released, and it is released when the person takes over.
@@ -121,7 +122,8 @@ The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a shee
 ### Questions of pages
 Dialogs, sign-in, untrusted certificates, permissions, files and lists: what a page asks lies over that page as a card of at most 420 px in its upper part, one at a time and in the order they came. A dialog goes first, because the page stands still until it is answered.
 - The first line is Browai's and names the site ("example.org wants to know your location"). What the page says stands below it as plain text and scrolls when it is longer than a third of the page.
-- Behind the card the page steps back, except for a permission: there it goes on.
+- Behind the card the page steps back, except for a permission, a sign-in to save and a passkey: there it goes on.
+- Saving a sign-in is asked after the site took it, not before. The key beside the star enters a saved one and leaves sending it to the person. A passkey card always waits a moment before it can be accepted, because the page chose when it appears.
 - The filled button is the usual answer. Where something is allowed or lost ("Allow", "Open anyway", "Leave"), the filled one is the careful answer, and the other works only after half a second, because a page chooses the moment of its question and could have the person's click land there. Escape is always the careful answer.
 - "Never on this site" is remembered with the settings of the site and can be taken back there. A site asks for a certificate again each time it was refused.
 - After a wrong password the name stays, and the keyboard is in the password.

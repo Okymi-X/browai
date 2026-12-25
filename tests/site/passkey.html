@@ -1,0 +1,70 @@
+<!doctype html>
+<title>Passkey</title>
+<button id="make">Make key</button>
+<button id="again">Make another</button>
+<button id="use">Use key</button>
+<button id="other">Key of another site</button>
+<button id="stop">Ask and stop</button>
+<p id="log"></p>
+<script>
+  // Checks the answers as a server would.
+  const at = (id) => document.getElementById(id);
+  const say = (text) => at("log").append(text, document.createElement("br"));
+  const user = { id: new Uint8Array([1, 2, 3]), name: "ann@example.org", displayName: "Ann" };
+  const fresh = () => crypto.getRandomValues(new Uint8Array(32));
+  const text = (bytes) => new TextDecoder().decode(bytes);
+  const web64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  let known, publicKey;
+
+  // Browsers check signatures as two plain numbers; keys sign them in DER.
+  function plain(der) {
+    const bytes = new Uint8Array(der), size = bytes[3];
+    const number = (from, length) => {
+      const part = bytes.slice(from, from + length).slice(-32), whole = new Uint8Array(32);
+      whole.set(part, 32 - part.length);
+      return whole;
+    };
+    return new Uint8Array([...number(4, size), ...number(6 + size, bytes[5 + size])]);
+  }
+
+  async function make(excludeCredentials) {
+    const challenge = fresh();
+    const made = await navigator.credentials.create({ publicKey: { rp: { name: "Test" }, user, challenge, excludeCredentials,
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }], authenticatorSelection: { userVerification: "required" },
+      extensions: { credProps: true } } });
+    const client = JSON.parse(text(made.response.clientDataJSON));
+    const isRight = made instanceof PublicKeyCredential && client.challenge === web64(challenge)
+      && client.origin === location.origin && client.type === "webauthn.create"
+      && made.toJSON().response.publicKeyAlgorithm === -7 && made.getClientExtensionResults().credProps.rk;
+    known = made.rawId;
+    publicKey = made.response.getPublicKey();
+    say(isRight ? "made" : "made wrongly");
+  }
+
+  async function use() {
+    const challenge = fresh();
+    const used = await navigator.credentials.get({ publicKey: { challenge, userVerification: "required" } });
+    const { authenticatorData, clientDataJSON, signature, userHandle } = used.response;
+    const signed = new Uint8Array([...new Uint8Array(authenticatorData),
+      ...new Uint8Array(await crypto.subtle.digest("SHA-256", clientDataJSON))]);
+    const curve = { name: "ECDSA", namedCurve: "P-256" };
+    const key = await crypto.subtle.importKey("spki", publicKey, curve, false, ["verify"]);
+    const isSigned = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, plain(signature), signed);
+    const isVerified = (new Uint8Array(authenticatorData)[32] & 5) === 5;
+    const isRight = isSigned && isVerified && JSON.parse(text(clientDataJSON)).challenge === web64(challenge)
+      && new Uint8Array(userHandle).join() === "1,2,3" && used.id === web64(known);
+    say(isRight ? "signed in" : `wrong: ${isSigned} ${isVerified}`);
+  }
+
+  const run = (id, act) => { at(id).onclick = () => act().catch((error) => say(`${id}: ${error.name}`)); };
+  run("make", () => make());
+  run("again", () => make([{ type: "public-key", id: known }]));
+  run("use", use);
+  run("other", () => navigator.credentials.get({ publicKey: { challenge: fresh(), rpId: "example.org" } }));
+  run("stop", () => {
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 600);
+    return navigator.credentials.get({ publicKey: { challenge: fresh() }, signal: stop.signal });
+  });
+  say(typeof PublicKeyCredential);
+</script>

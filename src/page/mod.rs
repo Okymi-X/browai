@@ -5,13 +5,14 @@ pub mod network;
 pub mod prompt;
 
 use crate::browser::Browser;
+use crate::browser::signing::Signing;
 use crate::control::input::{self, Button};
 use crate::engine::raw::{self, Filter};
 use crate::settings::config::Config;
 use crate::settings::options::{Autoplay, PageOptions};
 use crate::settings::policy;
 use crate::shell::driving::cursor::Cursor;
-use frames::Frames;
+use frames::{Frames, News};
 use network::Network;
 use prompt::Prompt;
 
@@ -87,6 +88,7 @@ pub struct Page {
     missed: Cell<bool>,
     /// The person has asked to close the tab.
     closes: Cell<bool>,
+    pub signing: Signing,
 }
 
 /// What a new page is created from.
@@ -106,7 +108,7 @@ impl Page {
         let builder = WebView::builder().settings(&settings());
         let (view, frames) = match origin {
             Origin::Context(context) => {
-                let (manager, frames) = Frames::install();
+                let (manager, frames) = Frames::install(config.profile_dir.is_some());
                 let builder = builder.web_context(*context).user_content_manager(&manager);
                 (builder.build(), frames)
             }
@@ -140,6 +142,7 @@ impl Page {
             awaited: RefCell::default(),
             missed: Cell::default(),
             closes: Cell::default(),
+            signing: Signing::default(),
         });
         page.connect_loading(browser);
         page.connect_policy(browser);
@@ -148,6 +151,7 @@ impl Page {
         page.connect_display(browser);
         page.connect_guard(browser);
         page.connect_tools(browser);
+        page.connect_news(browser);
         page
     }
 
@@ -160,10 +164,17 @@ impl Page {
                 browser.shell.inspectors.serve(&view);
             }
         });
-        let owner = browser.clone();
-        self.frames.on_errors(move || {
-            if let Some(browser) = owner.upgrade() {
-                browser.refresh();
+    }
+
+    fn connect_news(&self, browser: &Weak<Browser>) {
+        let (owner, frames) = (browser.clone(), Rc::downgrade(&self.frames));
+        self.frames.on_news(move |token, news| {
+            let Some((browser, frames)) = owner.upgrade().zip(frames.upgrade()) else {
+                return;
+            };
+            match news {
+                News::Errors => browser.refresh(),
+                news => browser.told(&frames, token, news),
             }
         });
     }
@@ -231,7 +242,13 @@ impl Page {
 
     /// The page that asked is gone. The engine takes that as a no.
     fn clear_prompts(&self) {
-        self.prompts.take();
+        // What the browser itself asks outlives the page it is about.
+        self.withdraw(|prompt| !matches!(prompt, Prompt::Keep(_)));
+    }
+
+    /// Takes questions away that nobody needs to answer any more.
+    pub fn withdraw(&self, is_over: impl Fn(&Prompt) -> bool) {
+        self.prompts.borrow_mut().retain(|prompt| !is_over(prompt));
     }
 
     pub fn is_frozen(&self) -> bool {
@@ -389,6 +406,7 @@ impl Page {
                     page.awaited.take();
                     // The page before it could still ask while this one was coming.
                     page.clear_prompts();
+                    page.signing.page_left();
                     let address = page.coming_address();
                     page.goal.take();
                     page.timeline.opened(&address);
@@ -400,6 +418,9 @@ impl Page {
                     page.network.page_finished();
                     page.timeline.loaded();
                     page.remember_visit(&owner);
+                    if let Some(browser) = owner.upgrade() {
+                        browser.recall_names(&page);
+                    }
                 }
                 _ => {}
             }
@@ -665,7 +686,7 @@ impl Page {
         !allowed
     }
 
-    fn ask(&self, prompt: Prompt, browser: &Browser) {
+    pub(crate) fn ask(&self, prompt: Prompt, browser: &Browser) {
         self.timeline
             .noted(&format!("asked: {}", prompt.question()));
         let is_last = prompt.is_about_leaving() && self.closes.take();

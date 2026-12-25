@@ -27,6 +27,7 @@
 - 2026-12-25 T-027: navigator.storage is switched on through the engine's feature list; its file system API stays off, as it fails in WebKitGTK 2.54 and sites fall back to IndexedDB
 - 2026-12-25 T-029: WebRTC is off by default and per site: WebKitGTK gives pages every host address (LAN, VPN, IPv6) without mDNS. Engine support is read from the feature list (PeerConnection).
 - 2026-12-25 T-030: Links of other programs go over D-Bus (org.freedesktop.Application on browai.profile-NAME); a window with an AI connected refuses them, so the AI never sees what the person opens.
+- 2026-12-25 T-031: Passwords and passkeys live in the keyring of the system, bound to the exact origin; the AI signs in only where the person allowed it and never sees the password
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -71,6 +72,7 @@
 - 2026-12-25 T-027: The load that fails can belong to the page before, which was reloading itself -> Page::awaited holds the address the engine set out for, compared without sign-in
 - 2026-12-25 T-029: A synthetic touch event must not set emulating_pointer: the engine takes swipes for mouse drags, does not scroll, and WebKitGTK 2.54.6 drops the first tap's click.
 - 2026-12-25 T-030: Enchant finds no dictionaries without the hunspell package, and WebKit wants names with a country (fr_FR): dictionaries() in preferring.rs completes short ones.
+- 2026-12-25 T-031: Page tests with sound, video or fast clicks fail on main as well when every core is busy (a virtual machine is enough); repeat them on a calm computer before looking for a cause
 
 ## Commands
 - Build: `cargo build --release`

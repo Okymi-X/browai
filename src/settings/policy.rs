@@ -80,6 +80,26 @@ pub fn without_sign_in(address: &str) -> String {
     }
 }
 
+/// The origin of a page that may be given a secret: encrypted, or on this computer.
+pub fn safe_origin(address: &str) -> Option<String> {
+    let host = host(address)?;
+    let parts = gtk::glib::Uri::parse(address, gtk::glib::UriFlags::NONE).ok()?;
+    let scheme = parts.scheme();
+    if scheme != "https" && !is_this_computer(address) {
+        return None;
+    }
+    let host = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host
+    };
+    let usual = if scheme == "https" { 443 } else { 80 };
+    Some(match parts.port() {
+        port if port > 0 && port != usual => format!("{scheme}://{host}:{port}"),
+        _ => format!("{scheme}://{host}"),
+    })
+}
+
 /// Whether a page is served by this computer.
 pub fn is_this_computer(address: &str) -> bool {
     host(address).is_some_and(|host| {

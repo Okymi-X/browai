@@ -401,6 +401,14 @@ pub struct Handoff {
     pub check: bool,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SignIn {
+    /// Which account, when several are saved for the site.
+    pub account: Option<String>,
+    #[serde(default)]
+    pub show: Show,
+}
+
 /// One action. In a batch, "action" names the tool and the other fields are its arguments.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -426,5 +434,6 @@ pub enum Action {
     Inspect(Inspect),
     Save(Save),
     Settings(Settings),
+    SignIn(SignIn),
     Handoff(Handoff),
 }

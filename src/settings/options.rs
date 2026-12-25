@@ -81,6 +81,14 @@ pub struct PageOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
     pub calls: Option<bool>,
+    /// Whether to offer to keep what the person signs in with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub keep_sign_ins: Option<bool>,
+    /// Whether the AI may sign in with what is kept. Only the person can say so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub ai_signs_in: Option<bool>,
 }
 
 impl PageOptions {
@@ -96,7 +104,14 @@ impl PageOptions {
             block: self.block.or_else(|| base.block.clone()),
             refuse: self.refuse.or_else(|| base.refuse.clone()),
             calls: self.calls.or(base.calls),
+            keep_sign_ins: self.keep_sign_ins.or(base.keep_sign_ins),
+            ai_signs_in: self.ai_signs_in.or(base.ai_signs_in),
         }
+    }
+
+    /// Whether it changes what only the person decides.
+    pub fn is_for_the_person(&self) -> bool {
+        self.calls.is_some() || self.keep_sign_ins.is_some() || self.ai_signs_in.is_some()
     }
 
     pub fn check(&self) -> Result<()> {
