@@ -5,6 +5,11 @@ edition = "2024"
 rust-version = "1.92"
 description = "A separate web browser built for AI: it sees, reads and acts like a person, over MCP"
 publish = false
+default-run = "browai"
+
+[features]
+# Builds what a terminal of Windows runs beside the window, see packaging/windows/build.sh.
+terminal = []
 
 [dependencies]
 anyhow = "1.0"
@@ -74,6 +79,15 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+[[bin]]
+name = "browai"
+path = "src/main.rs"
+
+[[bin]]
+name = "browai-terminal"
+path = "src/bin/terminal.rs"
+required-features = ["terminal"]
 
 [[test]]
 name = "pages"
