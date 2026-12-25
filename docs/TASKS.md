@@ -215,7 +215,7 @@
 ## T-026 The page check always includes the device in use
 - Status: done
 - Type: fix
-- Branch: pending
+- Branch: fix/T-026-device-width
 - Depends: T-025
 - Acceptance: with the Galaxy Z Fold7 unfolded (750 px) in a window with 826 px for the page, the check runs at 360, 750 and 826 px
-- Verification: unit test of the chosen widths; cargo test, clippy with -D warnings; the finished program driven as the AI with the unfolded Fold7 checks at 360, 750 and 826 px
+- Verification: the code went to main before its branch was opened, the record through the gate; unit test of the chosen widths; cargo test, clippy with -D warnings; the finished program driven as the AI with the unfolded Fold7 checks at 360, 750 and 826 px
