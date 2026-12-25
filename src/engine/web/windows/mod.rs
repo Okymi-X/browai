@@ -57,7 +57,9 @@ pub use settings::{
     Settings, UserContentInjectedFrames, UserStyleLevel, UserStyleSheet, new_settings,
 };
 pub use start::{can_call, prepare, web_context};
-pub use traffic::{NetworkError, PluginError, PolicyError, URIRequest, URIResponse, WebResource};
+pub use traffic::{
+    NetworkError, PluginError, PolicyError, URIRequest, URIResponse, WebResource, lag,
+};
 pub use view::{
     LoadEvent, MediaCaptureState, SnapshotOptions, SnapshotRegion, WebView, WebViewExt,
 };

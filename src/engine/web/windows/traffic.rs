@@ -8,9 +8,10 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::calls::Hooks;
 
@@ -85,6 +86,8 @@ impl Headers {
     }
 }
 
+const LONGEST_LAG: Duration = Duration::from_secs(5);
+
 /// One thing a page loads.
 #[derive(Clone)]
 pub struct WebResource(Rc<Resource>);
@@ -98,6 +101,10 @@ struct Resource {
     /// The process that has it. A frame of another site starts in that of the page.
     session: RefCell<Session>,
     protocol: Protocol,
+    /// What the clock of the engine has to be moved by to be that of the computer.
+    clock: f64,
+    /// How long ago that happened which the engine told last.
+    lag: Cell<Duration>,
     response: RefCell<Option<URIResponse>>,
     failed: Hooks<dyn Fn(&WebResource, &glib::Error)>,
     finished: Hooks<dyn Fn(&WebResource)>,
@@ -114,6 +121,16 @@ impl WebResource {
 
     pub fn connect_finished(&self, hook: impl Fn(&Self) + 'static) {
         self.0.finished.add(Rc::new(hook));
+    }
+
+    /// Notes how late this event is. The engine tells everything through several processes.
+    fn told(&self, event: &Value) {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let now = now.map(|now| now.as_secs_f64()).unwrap_or_default();
+        let lag = Duration::try_from_secs_f64(now - moment(event) - self.0.clock);
+        // The clock of the computer may have been set in between.
+        let lag = lag.unwrap_or_default().min(LONGEST_LAG);
+        self.0.lag.set(lag);
     }
 
     fn finish(&self) {
@@ -151,6 +168,15 @@ impl WebResource {
     }
 }
 
+fn moment(event: &Value) -> f64 {
+    event["timestamp"].as_f64().unwrap_or_default()
+}
+
+/// How long ago that happened to a resource which the engine tells of now.
+pub fn lag(resource: &WebResource) -> Duration {
+    resource.0.lag.get()
+}
+
 /// What is being loaded, by the number the engine gives it.
 type Open = Rc<RefCell<HashMap<String, WebResource>>>;
 
@@ -175,6 +201,7 @@ pub fn watch(view: &WebView, protocol: &Protocol) -> windows::core::Result<()> {
         let resource = resources.borrow_mut().remove(number(event));
         if let Some(resource) = resource {
             resource.0.session.replace(session.clone());
+            resource.told(event);
             resource.finish();
         }
     })?;
@@ -183,6 +210,7 @@ pub fn watch(view: &WebView, protocol: &Protocol) -> windows::core::Result<()> {
         let resource = resources.borrow_mut().remove(number(event));
         if let Some(resource) = resource {
             let error = failure(event);
+            resource.told(event);
             for told in resource.0.failed.all() {
                 told(&resource, &error);
             }
@@ -241,6 +269,8 @@ fn sent(view: &WebView, protocol: &Protocol, open: &Open, session: &Session, eve
         is_document: event["type"] == "Document",
         session: RefCell::new(session.clone()),
         protocol: protocol.clone(),
+        clock: event["wallTime"].as_f64().unwrap_or_default() - moment(event),
+        lag: Cell::default(),
         response: RefCell::default(),
         failed: Hooks::default(),
         finished: Hooks::default(),
@@ -256,6 +286,7 @@ fn sent(view: &WebView, protocol: &Protocol, open: &Open, session: &Session, eve
     if is_page {
         view.imp().main.replace(Some(resource.clone()));
     }
+    resource.told(event);
     open.borrow_mut()
         .insert(number.to_owned(), resource.clone());
     let request = URIRequest {

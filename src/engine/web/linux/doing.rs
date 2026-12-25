@@ -8,7 +8,8 @@ use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
 use std::path::Path;
 use std::rc::Rc;
-use webkit2gtk::{PrintOperation, PrintOperationExt, SaveMode, WebView, WebViewExt};
+use std::time::Duration;
+use webkit2gtk::{PrintOperation, PrintOperationExt, SaveMode, WebResource, WebView, WebViewExt};
 
 /// Runs a script in the page, in a function that may wait. The answer is JSON, or nothing
 /// when that has no word for it.
@@ -93,4 +94,9 @@ pub fn is_public_suffix(host: &str) -> bool {
 /// How far one step of the wheel moves a page of this height.
 pub fn notch_length(height: f64) -> f64 {
     height.powf(2.0 / 3.0)
+}
+
+/// How long ago that happened to a resource which the engine tells of now.
+pub fn lag(_: &WebResource) -> Duration {
+    Duration::ZERO
 }

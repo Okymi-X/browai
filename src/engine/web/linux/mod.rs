@@ -9,7 +9,7 @@ mod start;
 pub use asking::{sign_in, wish};
 pub use channel::{Reply, open_channel};
 pub use doing::{
-    float_over_pages, is_public_suffix, let_person_in, lie_over_pages, notch_length, on_focus,
+    float_over_pages, is_public_suffix, lag, let_person_in, lie_over_pages, notch_length, on_focus,
     on_shortcut, print_to, redraw, run_script, save_page,
 };
 pub use filter::{Filter, set_filter};
