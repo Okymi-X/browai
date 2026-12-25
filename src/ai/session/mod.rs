@@ -332,15 +332,7 @@ impl Session {
         match action {
             Action::Answer(answer) => {
                 let show = answer.show;
-                let is_theirs = page
-                    .prompt()
-                    .is_some_and(|prompt| prompt.is_for_the_person());
-                if answer.accept && is_theirs {
-                    bail!(
-                        "only the person can allow a site to see or hear them; hand off, or answer accept=false"
-                    );
-                }
-                self.browser.answer(page, &self.checked(answer)?)?;
+                self.browser.answer(page, &self.checked(page, answer)?)?;
                 Ok(Done::Acted("answered".into(), show))
             }
             Action::Tabs(tabs) => self.tabs(tabs),
@@ -442,7 +434,15 @@ impl Session {
     }
 
     /// Checks the files of an answer before anything reaches the site.
-    fn checked(&self, answer: a::Answer) -> Result<Answer> {
+    fn checked(&self, page: &Page, answer: a::Answer) -> Result<Answer> {
+        let is_theirs = page
+            .prompt()
+            .is_some_and(|prompt| prompt.is_for_the_person());
+        if answer.accept && is_theirs {
+            bail!(
+                "only the person can allow a site to see or hear them; hand off, or answer accept=false"
+            );
+        }
         let roots = &self.browser.config.upload_roots;
         let files = answer
             .files

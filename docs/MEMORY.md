@@ -37,7 +37,6 @@
 - 2026-12-24 T-004: Console messages missing -> the engine prints them to stderr, and never for ephemeral sessions -> capture fd 2; private sessions have no console
 - 2026-12-24 T-004: Hidden page does not shrink -> an offscreen window keeps its default size as minimum -> set the default size as well as resizing
 - 2026-12-24 T-006: An empty tab cannot be captured -> the engine has nothing to draw before the first load -> observe says the tab is empty
-- 2026-12-24 T-007: Swipes do not scroll -> the engine gets the touch events but its own touch scrolling does not start from synthesized ones -> scroll uses the wheel in every format
 - 2026-12-24 T-009: A page process aborted once inside WebKit during dark mode, split view and format changes; five repeats did not -> cause unknown -> crashed pages are loaded again once and reported
 - 2026-12-24 T-009: Window opens wider than the screen after a hidden handoff -> the offscreen size request was still set -> fit the pages before showing the window
 - 2026-12-24 T-010: Video and sound never start in a hidden browser -> the engine treats pages in GtkOffscreenWindow as not in a window -> src/shell/window/offstage.rs is a normal GtkWindow with an offscreen surface; two GDK monitor warnings per page are harmless
