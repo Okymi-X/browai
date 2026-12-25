@@ -3,7 +3,10 @@
 use gtk::cairo::{Context, Format, ImageSurface, Surface};
 use gtk::gdk::{self, RGBA};
 use gtk::glib::Propagation;
+use gtk::pango::{AttrFloat, AttrList, EllipsizeMode, WrapMode};
 use gtk::prelude::*;
+
+const LINE_HEIGHT: f64 = 1.3;
 
 pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::from_icon_name(Some(icon), gtk::IconSize::Button);
@@ -88,9 +91,47 @@ pub fn row(space: i32, class: &str) -> gtk::Box {
 
 pub fn short_label(text: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
-    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    label.set_ellipsize(EllipsizeMode::End);
     label.set_xalign(0.0);
     label
+}
+
+/// Text to read and not a status line, with at most so many characters per line.
+pub fn paragraph(class: &str, measure: i32) -> gtk::Label {
+    let label = short_label("");
+    label.style_context().add_class(class);
+    label.set_ellipsize(EllipsizeMode::None);
+    label.set_line_wrap(true);
+    label.set_line_wrap_mode(WrapMode::WordChar);
+    label.set_max_width_chars(measure);
+    label.set_halign(gtk::Align::Start);
+    // An address or a code to copy is often part of it.
+    label.set_selectable(true);
+    label.set_can_focus(false);
+    let spacing = AttrList::new();
+    spacing.insert(AttrFloat::new_line_height(LINE_HEIGHT));
+    label.set_attributes(Some(&spacing));
+    label
+}
+
+/// Tab goes around inside a part that lies over others.
+pub fn keep_keyboard(layer: &impl IsA<gtk::Widget>, part: &gtk::EventBox) {
+    let part = part.downgrade();
+    layer.connect_key_press_event(move |_, event| {
+        let direction = match event.keyval().name().as_deref() {
+            Some("Tab") => gtk::DirectionType::TabForward,
+            Some("ISO_Left_Tab") => gtk::DirectionType::TabBackward,
+            _ => return Propagation::Proceed,
+        };
+        let Some(part) = part.upgrade() else {
+            return Propagation::Proceed;
+        };
+        if !part.child_focus(direction) {
+            part.set_focus_child(None::<&gtk::Widget>);
+            part.child_focus(direction);
+        }
+        Propagation::Stop
+    });
 }
 
 /// A field that says what it is for while it is empty. GTK's own placeholder is only there

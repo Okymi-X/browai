@@ -30,7 +30,8 @@
 - `src/shell/developer.rs` (the bar), `src/shell/grip.rs` (handles that change a size), `src/shell/spot.rs` (the frame around a fault).
 - `src/shell/inspector.rs`: where the engine's web inspector appears. `src/shell/inspector.css` changes its look: at the start the engine's own style sheet, our colours and this file are written to the session's runtime folder, and GLib hands that file to the inspector instead of the built-in one (`G_RESOURCE_OVERLAYS`). An inspector of another engine version still works; at worst it looks partly like the engine's.
 - `src/shell/settings.rs`: the settings of the person, made of the controls in `src/shell/fields.rs`.
-- `src/shell/drawer.rs`: the sidebar beside the page, or sliding over it. `src/shell/focus.rs`: the keyboard's way through the window.
+- `src/shell/question.rs`: what a page asks the person, as a card over that page. `src/prompt.rs` holds the questions in their order, and `src/browser/trusting.rs` the certificates that were refused, because the engine names each only once.
+- `src/shell/drawer.rs`: the sidebar beside the page, or sliding over it. `src/shell/naming.rs`: the name of the space in it. `src/shell/focus.rs`: the keyboard's way through the window.
 - `src/shell/frame.rs`: the frame and controls of the window; `src/shell/desktop.rs` hides it, on Hyprland with a command on that desktop's own socket.
 - `src/shell.rs`, `src/shell.css`: the window for the person, its layout and colours, and the offscreen place of a hidden browser. `src/shell/`: its parts, `offstage.rs` (the window of a hidden browser), `sidebar.rs`, `palette.rs`, `findbar.rs`, `shortcuts.rs`, and `widgets.rs` with what they share. The parts only call `Browser`; they hold no browser state.
 - `src/actions.rs`, `src/session.rs`, `src/observe.rs`: what the AI can ask for, the single path that checks and runs it, and what it gets back.

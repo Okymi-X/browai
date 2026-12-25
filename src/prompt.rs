@@ -1,19 +1,27 @@
 //! Everything a page or the engine can ask the user, in one place.
 
+use crate::options::Permission;
 use crate::raw;
 use anyhow::{Result, bail};
-use gtk::gio::TlsCertificate;
+use gtk::gio::{TlsCertificate, TlsCertificateFlags};
+use gtk::glib::prelude::*;
 use std::path::PathBuf;
 use webkit2gtk::{
     AuthenticationRequest, AuthenticationRequestExt, Credential, CredentialPersistence,
-    FileChooserRequest, FileChooserRequestExt, OptionMenu, OptionMenuExt, PermissionRequest,
-    PermissionRequestExt, ScriptDialog, ScriptDialogType,
+    DeviceInfoPermissionRequest, FileChooserRequest, FileChooserRequestExt,
+    GeolocationPermissionRequest, MediaKeySystemPermissionRequest, NotificationPermissionRequest,
+    OptionMenu, OptionMenuExt, PermissionRequest, PermissionRequestExt, ScriptDialog,
+    ScriptDialogType, UserMediaPermissionRequest, UserMediaPermissionRequestExt,
+    WebsiteDataAccessPermissionRequest, WebsiteDataAccessPermissionRequestExt,
 };
 
 pub enum Prompt {
     Dialog(ScriptDialog),
     Files(FileChooserRequest),
     Permission {
+        /// What the settings call it.
+        kinds: Vec<Permission>,
+        /// The words after "wants".
         wants: String,
         request: PermissionRequest,
     },
@@ -39,6 +47,35 @@ pub struct Answer {
 }
 
 impl Prompt {
+    pub fn permission(request: &PermissionRequest) -> Self {
+        let (kinds, wants) = wish(request);
+        Self::Permission {
+            kinds,
+            wants,
+            request: request.clone(),
+        }
+    }
+
+    pub fn certificate(
+        address: &str,
+        certificate: &TlsCertificate,
+        flaws: TlsCertificateFlags,
+    ) -> Self {
+        let host = address.split('/').nth(2).unwrap_or_default();
+        Self::Certificate {
+            address: address.to_owned(),
+            host: host.split(':').next().unwrap_or_default().to_owned(),
+            certificate: certificate.clone(),
+            problem: problem(flaws),
+        }
+    }
+
+    /// Whether it is about giving up what was entered on the page.
+    pub fn is_about_leaving(&self) -> bool {
+        matches!(self, Self::Dialog(dialog)
+            if dialog.dialog_type() == ScriptDialogType::BeforeUnloadConfirm)
+    }
+
     /// Script dialogs stop the page, so nothing can be read until they are answered.
     pub fn freezes_page(&self) -> bool {
         matches!(self, Self::Dialog(_))
@@ -69,7 +106,7 @@ impl Prompt {
                 request.realm().unwrap_or_default()
             ),
             Self::Certificate { host, problem, .. } => {
-                format!("the certificate of {host} is not trusted ({problem})")
+                format!("the certificate of {host} is not trusted: {problem}")
             }
             Self::Options(menu) => {
                 let labels: Vec<_> = option_labels(menu)
@@ -98,14 +135,6 @@ impl Prompt {
         }
     }
 
-    /// Whether a plain yes settles it, without a file, a password or a choice.
-    pub fn takes_plain_yes(&self) -> bool {
-        matches!(
-            self,
-            Self::Dialog(_) | Self::Permission { .. } | Self::Certificate { .. }
-        )
-    }
-
     pub fn resolve(&self, answer: &Answer) -> Result<()> {
         match self {
             Self::Dialog(dialog) => {
@@ -125,6 +154,71 @@ impl Prompt {
             Self::Certificate { .. } => Ok(()),
             Self::Options(menu) => pick_option(menu, answer),
         }
+    }
+}
+
+/// What a site asks for: the settings' names for it, and the words after "wants".
+fn wish(request: &PermissionRequest) -> (Vec<Permission>, String) {
+    use Permission::{Camera, Location, Microphone, Notifications};
+    if let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() {
+        let (kinds, wants) = match (media.is_for_video_device(), media.is_for_audio_device()) {
+            (true, true) => (
+                vec![Camera, Microphone],
+                "to use the camera and the microphone",
+            ),
+            (true, false) => (vec![Camera], "to use the camera"),
+            (false, true) => (vec![Microphone], "to use the microphone"),
+            (false, false) => (vec![], "to see your screen"),
+        };
+        return (kinds, wants.into());
+    }
+    if let Some(data) = request.downcast_ref::<WebsiteDataAccessPermissionRequest>() {
+        let other = data.requesting_domain().unwrap_or_default();
+        let wants = format!("to let {other} recognise you here by its cookies");
+        return (vec![], wants);
+    }
+    let (kinds, wants) = if request.is::<GeolocationPermissionRequest>() {
+        (vec![Location], "to know your location")
+    } else if request.is::<NotificationPermissionRequest>() {
+        (vec![Notifications], "to show notifications")
+    } else if request.is::<DeviceInfoPermissionRequest>() {
+        let wants = "to know which cameras and microphones there are";
+        (vec![Camera, Microphone], wants)
+    } else if request.is::<MediaKeySystemPermissionRequest>() {
+        (vec![], "to play protected media")
+    } else {
+        // Newer than the bindings.
+        match request.type_().name() {
+            "WebKitClipboardPermissionRequest" => (vec![], "to read what you have copied"),
+            "WebKitXRPermissionRequest" => (vec![], "to use devices for virtual reality"),
+            name => return (vec![], format!("a permission ({name})")),
+        }
+    };
+    (kinds, wants.into())
+}
+
+/// What is wrong with a certificate, in words that suit the person as well.
+fn problem(flaws: TlsCertificateFlags) -> String {
+    let known = [
+        (
+            TlsCertificateFlags::UNKNOWN_CA,
+            "nobody this computer trusts has confirmed it",
+        ),
+        (
+            TlsCertificateFlags::BAD_IDENTITY,
+            "it belongs to another site",
+        ),
+        (TlsCertificateFlags::NOT_ACTIVATED, "it is not valid yet"),
+        (TlsCertificateFlags::EXPIRED, "it has expired"),
+        (TlsCertificateFlags::REVOKED, "it was withdrawn"),
+        (TlsCertificateFlags::INSECURE, "its encryption is too weak"),
+    ];
+    let found = known.into_iter().filter(|(flaw, _)| flaws.contains(*flaw));
+    let found: Vec<_> = found.map(|(_, words)| words).collect();
+    if found.is_empty() {
+        "it is damaged".into()
+    } else {
+        found.join(", and ")
     }
 }
 
@@ -184,7 +278,8 @@ fn sign_in(request: &AuthenticationRequest, answer: &Answer) -> Result<()> {
     Ok(())
 }
 
-fn option_labels(menu: &OptionMenu) -> Vec<(u32, String)> {
+/// What can be picked from a list, with its place there.
+pub(crate) fn option_labels(menu: &OptionMenu) -> Vec<(u32, String)> {
     (0..menu.n_items())
         .filter_map(|index| {
             let mut item = menu.item(index)?;

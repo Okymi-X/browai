@@ -9,7 +9,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use std::rc::Rc;
 use std::time::Instant;
-use webkit2gtk::{BackForwardListExt, WebView, WebViewExt};
+use webkit2gtk::{BackForwardListExt, MediaCaptureState, WebView, WebViewExt};
 
 const REOPENABLE: usize = 20;
 const MAX_NAME: usize = 40;
@@ -213,8 +213,23 @@ impl Browser {
 
     pub(crate) fn close_view(&self, view: &WebView) {
         if let Some(id) = self.tab_of(view) {
-            self.remove_tab(id);
+            self.tell(self.close_tab(id));
         }
+    }
+
+    /// Brings a page to the front that the person has to answer.
+    pub(crate) fn show_page(&self, page: &Page) {
+        let id = self.tab_of(&page.view);
+        if let Some(id) = id.filter(|id| *id != self.active.get()) {
+            self.show_tab(id);
+        }
+    }
+
+    /// The page a view belongs to.
+    pub(crate) fn page_in(&self, view: &gtk::Widget) -> Option<Rc<Page>> {
+        let tabs = self.tabs.borrow();
+        let mut pages = tabs.iter().filter_map(Tab::page);
+        pages.find(|page| page.view.upcast_ref::<gtk::Widget>() == view)
     }
 
     fn tab_of(&self, view: &WebView) -> Option<u32> {
@@ -354,14 +369,30 @@ impl Browser {
         self.tell(self.select_tab(id));
     }
 
+    /// Closes a tab for the person. A page can ask first whether to leave it.
     pub(crate) fn remove_tab(&self, id: u32) {
-        self.tell(self.close_tab(id));
+        match self.awake_page(id) {
+            // `close_view` follows.
+            Some(page) => page.close(),
+            None => self.tell(self.close_tab(id)),
+        }
     }
 
     /// Shows the person why something they asked for did not work.
     pub(crate) fn tell<T>(&self, result: Result<T>) {
         if let Err(error) = result {
             self.set_status(&error.to_string());
+        }
+    }
+
+    /// Ends the use of camera, microphone and screen, which the page then has to ask for again.
+    pub(crate) fn stop_recording(&self, id: u32) {
+        if let Some(page) = self.awake_page(id) {
+            let off = MediaCaptureState::None;
+            page.view.set_camera_capture_state(off);
+            page.view.set_microphone_capture_state(off);
+            page.view.set_display_capture_state(off);
+            self.refresh();
         }
     }
 

@@ -1,7 +1,7 @@
 # Memory
 
 ## Current state
-- T-021 (design pass) done. Next: T-022, questions of pages to the person in the window's own look, including permissions, which are refused silently today; then rebuild the package and clean up storage. Nothing pushed.
+- T-023 (questions of pages) done. Next: T-024 real devices for phone and tablet format, T-025 order src/ into folders; then rebuild the package and clean up storage. Nothing pushed.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
@@ -21,6 +21,7 @@
 - 2026-12-24 T-020: The inspector opens between the page and the developer bar, because a window of its own covers the bar or halves the page on a tiling desktop; the person can move it out
 - 2026-12-24 T-020: The inspector is styled through GLib's resource overlay with the engine's own style sheet plus ours, not by a copy of the inspector
 - 2026-12-25 T-021: Below 680 px the sidebar slides away by itself, with a visible handle; everything fits from 420 x 360 px on; an empty tab follows light and dark because it belongs to the window
+- 2026-12-25 T-023: What a page asks is a card of the window over that page, not a dialog of the engine, so the browser names the site itself and it works the same by keyboard, narrow and dark
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -53,6 +54,11 @@
 - 2026-12-25 T-021: Keyboard focus can enter a gtk::Revealer only after child-revealed; set_focus_visible draws nothing by itself, the focused widget has to be redrawn
 - 2026-12-25 T-022: WebKit's uri() of a view is the next address as soon as a redirect names it, while the old page still runs: use Page::address (from the history) for every rule and name, Page::place for lists
 - 2026-12-25 T-022: For a link to another site the engine names the new address only when the page is shown, too late for its settings: they go on at the response decision of the main frame
+- 2026-12-25 T-023: An untrusted certificate is reported only once per host -> later loads fail as 'Operation was cancelled' -> browser/trusting.rs keeps it and asks again
+- 2026-12-25 T-023: After 'Stay' the engine says for ever that the page is loading -> use Page::is_loading, never view.is_loading
+- 2026-12-25 T-023: A wrapped label in a ScrolledWindow is measured at its narrowest width and leaves a tall empty space -> measure with preferred_height_for_width at the real width (Question::fit)
+- 2026-12-25 T-023: Grey rim at round corners of outlined parts -> the background shorthand resets background-clip -> keep the padding-box rule last in shell.css
+- 2026-12-25 T-023: GTK lists printed files among the desktop's recent files -> a private window removes its own entries; never set gtk-recent-files-enabled to false, that empties the person's whole list
 
 ## Commands
 - Build: `cargo build --release`

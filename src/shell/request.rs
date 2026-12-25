@@ -1,13 +1,11 @@
 //! What the AI asks the person to do, set as a message to read and not as a status line:
 //! first what to do, then the rest, in lines of a comfortable length.
 
-use super::widgets::short_label;
-use gtk::pango::{AttrFloat, AttrList, EllipsizeMode, WrapMode};
+use super::widgets::paragraph;
 use gtk::prelude::*;
 
 /// Characters per line. Longer lines are hard to follow, also when there is room.
 const MEASURE: i32 = 68;
-const LINE_HEIGHT: f64 = 1.3;
 /// A first sentence longer than this is no headline.
 const LEAD: usize = 160;
 
@@ -21,8 +19,8 @@ impl Request {
     pub fn new() -> Self {
         let request = Self {
             widget: gtk::Box::new(gtk::Orientation::Vertical, 6),
-            lead: paragraph("lead"),
-            rest: paragraph("rest"),
+            lead: paragraph("lead", MEASURE),
+            rest: paragraph("rest", MEASURE),
         };
         request.widget.style_context().add_class("request");
         request.widget.set_no_show_all(true);
@@ -39,23 +37,6 @@ impl Request {
         self.rest.set_visible(!rest.is_empty());
         self.widget.set_visible(!lead.is_empty());
     }
-}
-
-fn paragraph(class: &str) -> gtk::Label {
-    let label = short_label("");
-    label.style_context().add_class(class);
-    label.set_ellipsize(EllipsizeMode::None);
-    label.set_line_wrap(true);
-    label.set_line_wrap_mode(WrapMode::WordChar);
-    label.set_max_width_chars(MEASURE);
-    label.set_halign(gtk::Align::Start);
-    // An address or a code to copy is often part of a request.
-    label.set_selectable(true);
-    label.set_can_focus(false);
-    let spacing = AttrList::new();
-    spacing.insert(AttrFloat::new_line_height(LINE_HEIGHT));
-    label.set_attributes(Some(&spacing));
-    label
 }
 
 /// The first sentence or line, which says what to do, and everything after it.

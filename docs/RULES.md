@@ -12,12 +12,14 @@
 - Never open a network port for control.
 - Only web addresses open; `file:` and other local schemes are refused, including from page navigation.
 - Names and permissions follow `Page::address`, the page that is shown. The engine's own `uri()` may already be the next address, so a site could borrow the name of another by sending the page there slowly.
+- A question of a page is titled by Browai with the site that is shown. Text of the page never stands in the title, a click that was already on its way never allows anything, and a certificate is allowed for its own host only.
 - Uploads only from allowed folders after resolving symlinks, never from hidden paths.
 - Password values, cookies and authorization headers are never returned by observation tools.
 - What the person does in the console of a page, and what the page logs meanwhile, is not recorded: the AI only gets the console of the time it drives.
 - What the person visited while driving is marked and never shown to the AI. Their open tabs from earlier runs are kept for them; the AI only gets pinned tabs.
 - Do not add automation hiding, fingerprint spoofing or CAPTCHA solving. Human checks are recognised (`src/human.rs`), given time to pass by themselves, and refused as a place for AI input; the person passes the rest. A person's permission does not change that, because the check belongs to the site. The one exception is `--own-checks` for pages of this computer, to test one's own site.
 - Only the person can allow that checks are brought to them at once (their settings or `--checks auto`). The AI can see this setting but not change it.
+- A private window leaves nothing behind, also not in the desktop's list of recent files.
 - Desktop notifications name the site only, never text of a page or of the AI.
 
 ## Testing

@@ -5,7 +5,7 @@ use super::fields::{
     below, careful, chips, choice, close_button, explanation, field, fill, fit, fold, group,
     in_order, stepper, switch,
 };
-use super::widgets::{host, row};
+use super::widgets::{host, keep_keyboard, row};
 use crate::browser::Browser;
 use crate::options::{ADS, Autoplay, DeveloperBar, PageOptions, Permission, Scope};
 use gtk::gdk::EventMask;
@@ -158,22 +158,7 @@ impl Settings {
             }
             Propagation::Stop
         });
-        let owner = Rc::downgrade(self);
-        self.widget.connect_key_press_event(move |_, event| {
-            let Some(settings) = owner.upgrade() else {
-                return Propagation::Proceed;
-            };
-            let direction = match event.keyval().name().as_deref() {
-                Some("Tab") => gtk::DirectionType::TabForward,
-                Some("ISO_Left_Tab") => gtk::DirectionType::TabBackward,
-                _ => return Propagation::Proceed,
-            };
-            if !settings.sheet.child_focus(direction) {
-                settings.sheet.set_focus_child(None::<&gtk::Widget>);
-                settings.sheet.child_focus(direction);
-            }
-            Propagation::Stop
-        });
+        keep_keyboard(&self.widget, &self.sheet);
     }
 
     pub fn connect(&self, browser: &Weak<Browser>) {
@@ -221,8 +206,8 @@ impl Settings {
     pub fn close(&self) {
         if self.is_open() {
             self.widget.hide();
-            if let Some(page) = self.browser.borrow().upgrade().and_then(|b| b.current()) {
-                page.view.grab_focus();
+            if let Some(browser) = self.browser.borrow().upgrade() {
+                browser.shell.focus_page(&browser);
             }
         }
     }

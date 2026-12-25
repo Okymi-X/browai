@@ -34,6 +34,8 @@ pub struct Drawer {
     full: Cell<bool>,
     /// The keyboard goes to the sidebar once it is out.
     wants_keys: Rc<Cell<bool>>,
+    /// A menu or a field of the sidebar is open, which would go away with it.
+    is_held: Rc<Cell<bool>>,
 }
 
 impl Drawer {
@@ -67,6 +69,7 @@ impl Drawer {
             narrow: Cell::default(),
             full: Cell::default(),
             wants_keys: Rc::default(),
+            is_held: Rc::default(),
         };
         drawer.dock.add(sidebar);
         drawer.edge.show_all();
@@ -93,11 +96,11 @@ impl Drawer {
                 address.grab_focus();
             }
         });
-        let slide = self.slide.clone();
+        let (slide, is_held) = (self.slide.clone(), self.is_held.clone());
         self.sidebar.connect_leave_notify_event(move |_, event| {
             let left = event.detail() != gdk::NotifyType::Inferior
                 && event.mode() == gdk::CrossingMode::Normal;
-            if left {
+            if left && !is_held.get() {
                 slide.set_reveal_child(false);
             }
             Propagation::Proceed
@@ -136,6 +139,40 @@ impl Drawer {
             self.wants_keys.set(true);
             self.slide.set_reveal_child(true);
         }
+    }
+
+    /// Keeps the sidebar out, wherever the pointer goes.
+    pub fn hold(&self) {
+        self.is_held.set(true);
+        self.slide.set_reveal_child(true);
+    }
+
+    /// Ends that. Without pointer and keyboard on it the sidebar slides back.
+    pub fn release(&self) {
+        self.is_held.set(false);
+        if !self.has_pointer() && !self.has_keyboard() {
+            self.slide_back();
+        }
+    }
+
+    fn has_pointer(&self) -> bool {
+        let seat = self.sidebar.display().default_seat();
+        let pointer = seat.and_then(|seat| seat.pointer());
+        let Some((window, pointer)) = self.sidebar.window().zip(pointer) else {
+            return false;
+        };
+        let (_, x, y, _) = window.device_position(&pointer);
+        (0..window.width()).contains(&x) && (0..window.height()).contains(&y)
+    }
+
+    /// Whether someone goes through the sidebar with the keyboard.
+    fn has_keyboard(&self) -> bool {
+        let window = self.sidebar.toplevel().and_downcast::<gtk::Window>();
+        window.is_some_and(|window| {
+            let focused = window.focused_widget();
+            window.gets_focus_visible()
+                && focused.is_some_and(|widget| widget.is_ancestor(&self.sidebar))
+        })
     }
 
     /// Slides the sidebar back if it is out.

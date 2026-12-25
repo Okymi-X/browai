@@ -18,13 +18,16 @@ use browai::shell::{Shell, inspector, style_sheet};
 use gtk::glib;
 use gtk::prelude::*;
 use serde_json::{Value, json};
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
+use support::Scratch;
 use webkit2gtk::{WebInspectorExt, WebViewExt};
 
 struct Fixture {
     browser: Rc<Browser>,
     site: String,
+    scratch: Scratch,
 }
 
 impl Fixture {
@@ -80,7 +83,8 @@ fn main() {
     let hidden = std::env::var_os("BROWAI_TEST_WINDOW").is_none();
     browai::engine::prepare(hidden);
     gtk::init().expect("a display is needed");
-    let uploads = std::env::temp_dir().join(format!("browai-uploads-{}", std::process::id()));
+    let scratch = Scratch::new("pages");
+    let uploads = scratch.join("uploads");
     std::fs::create_dir_all(&uploads).unwrap();
     std::fs::write(uploads.join("note.txt"), "hello upload").unwrap();
     let config = Config {
@@ -88,7 +92,7 @@ fn main() {
         hidden,
         size: if hidden { (1280, 800) } else { (1400, 940) },
         upload_roots: vec![uploads.clone()],
-        downloads: std::env::temp_dir().join(format!("browai-test-{}", std::process::id())),
+        downloads: scratch.join("downloads"),
         device: Device::Desktop,
         live_tabs: Some(2),
         proxy: None,
@@ -108,6 +112,7 @@ fn main() {
     let fixture = Fixture {
         browser,
         site: format!("http://127.0.0.1:{port}"),
+        scratch,
     };
     glib::MainContext::default().block_on(async {
         the_window_has_its_look();
@@ -142,6 +147,7 @@ fn main() {
         faults_are_found_at_every_width(&fixture).await;
         errors_of_the_person_stay_theirs(&fixture).await;
         the_inspector_stays_in_the_window(&fixture).await;
+        questions_go_to_the_person(&fixture).await;
     });
     println!("all page tests passed");
 }
@@ -356,7 +362,7 @@ async fn tabs_are_kept_and_grouped(fixture: &Fixture) {
 
 /// A second browser with a profile on disk, closed and started again.
 async fn a_profile_comes_back(fixture: &Fixture) {
-    let profile = std::env::temp_dir().join(format!("browai-data-{}", std::process::id()));
+    let profile = fixture.scratch.join("profile");
     let start = |ai: bool| {
         let config = Config {
             profile_dir: Some(profile.clone()),
@@ -405,7 +411,6 @@ async fn a_profile_comes_back(fixture: &Fixture) {
     assert!(page.address().starts_with(&fixture.site));
     again.close_all();
     drop((again, page));
-    std::fs::remove_dir_all(&profile).unwrap();
     println!("ok a_profile_comes_back");
 }
 
@@ -693,12 +698,18 @@ async fn a_page_cannot_borrow_a_name(fixture: &Fixture) {
     let page = browser.page();
     let first = format!("{site}/second.html");
     hop(&page);
-    comes_true(|| page.coming_address().contains("localhost")).await;
+    comes_true("the redirect is on its way", || {
+        page.coming_address().contains("localhost")
+    })
+    .await;
     assert_eq!(
         (page.address(), page.place()),
         (first.clone(), first.clone())
     );
-    comes_true(|| page.address().ends_with("/late")).await;
+    comes_true("the late page is shown", || {
+        page.address().ends_with("/late")
+    })
+    .await;
 
     browser.navigate(&page, &first).unwrap();
     assert_eq!(page.place(), first, "what the person typed shows at once");
@@ -706,11 +717,17 @@ async fn a_page_cannot_borrow_a_name(fixture: &Fixture) {
     page.settle().await;
     let part = format!("{first}#part");
     browser.navigate(&page, &part).unwrap();
-    comes_true(|| page.address() == part).await;
+    comes_true("the address follows", || page.address() == part).await;
     run("history.pushState(0, '', '/pushed')").await;
-    comes_true(|| page.place() == format!("{site}/pushed")).await;
+    comes_true("the pushed address is shown", || {
+        page.place() == format!("{site}/pushed")
+    })
+    .await;
     run("history.replaceState(0, '', '/replaced')").await;
-    comes_true(|| page.place() == format!("{site}/replaced")).await;
+    comes_true("the replaced address is shown", || {
+        page.place() == format!("{site}/replaced")
+    })
+    .await;
     browser.navigate(&page, "http://127.0.0.1:9/").unwrap();
     page.settle().await;
     assert_eq!(page.place(), "http://127.0.0.1:9/", "nothing answers there");
@@ -733,7 +750,10 @@ async fn a_site_is_prepared_before_it_arrives(fixture: &Fixture) {
         fixture.open("/second.html").await;
         let page = fixture.browser.page();
         hop(&page);
-        comes_true(|| page.address().ends_with("/late")).await;
+        comes_true("the late page is shown", || {
+            page.address().ends_with("/late")
+        })
+        .await;
         page.settle().await;
         assert_eq!(page.title(), title);
         let change = json!({"action": "settings", "for": "site", "javascript": !scripts});
@@ -822,10 +842,12 @@ async fn sessions_report_and_debug(fixture: &Fixture) {
         let saved = act(&session, json!({"action": "save", "format": format}))
             .await
             .unwrap();
-        let size = std::fs::metadata(saved.trim_start_matches("saved "))
-            .unwrap()
-            .len();
+        let file = saved.trim_start_matches("saved ");
+        let size = std::fs::metadata(file).unwrap().len();
         assert!(size > 1000, "{format} has {size} bytes");
+        if format == "pdf" {
+            stays_off_the_recent_files(file).await;
+        }
     }
     act(&session, json!({"action": "settings", "size": "390x844"}))
         .await
@@ -842,6 +864,19 @@ async fn sessions_report_and_debug(fixture: &Fixture) {
     .await
     .unwrap();
     println!("ok sessions_report_and_debug");
+}
+
+/// The desktop lists every printed file as recent, except those of a private window.
+async fn stays_off_the_recent_files(file: &str) {
+    let address = glib::filename_to_uri(file, None).unwrap();
+    let recent = gtk::RecentManager::default().unwrap();
+    let changes = Rc::new(Cell::new(0));
+    let counter = changes.clone();
+    let watch = recent.connect_changed(move |_| counter.set(counter.get() + 1));
+    glib::timeout_future(Duration::from_millis(900)).await;
+    recent.disconnect(watch);
+    assert!(changes.get() > 0, "GTK did not list the file at all");
+    assert!(!recent.has_item(&address), "{address} is still listed");
 }
 
 async fn formats_change_size_and_input(fixture: &Fixture) {
@@ -1045,7 +1080,7 @@ async fn settings_change_pages(fixture: &Fixture) {
 
 /// Also after a restart, and only on that site. The second start goes through a proxy.
 async fn a_site_keeps_its_settings(fixture: &Fixture) {
-    let profile = std::env::temp_dir().join(format!("browai-site-{}", std::process::id()));
+    let profile = fixture.scratch.join("profile-of-sites");
     let start = |proxy: Option<String>| {
         let config = Config {
             profile_dir: Some(profile.clone()),
@@ -1090,7 +1125,6 @@ async fn a_site_keeps_its_settings(fixture: &Fixture) {
     assert!(text.contains("through the proxy"), "{text}");
     far.close_all();
     drop((far, page));
-    std::fs::remove_dir_all(&profile).unwrap();
     println!("ok a_site_keeps_its_settings");
 }
 
@@ -1452,14 +1486,109 @@ fn the_window_has_its_look() {
     println!("ok the_window_has_its_look");
 }
 
-async fn comes_true(is_so: impl Fn() -> bool) {
+async fn comes_true(what: &str, is_so: impl Fn() -> bool) {
     for _ in 0..100 {
         if is_so() {
             return;
         }
         glib::timeout_future(Duration::from_millis(50)).await;
     }
-    panic!("it did not come true within 5 seconds");
+    panic!("{what}: did not come true within 5 seconds");
+}
+
+/// Everything of one kind that the window shows now.
+fn on_screen<W: IsA<gtk::Widget>>(browser: &Browser) -> Vec<W> {
+    let mut open = vec![browser.page().view.toplevel().unwrap()];
+    let mut found = Vec::new();
+    while let Some(widget) = open.pop().filter(|widget| widget.is_mapped()) {
+        if let Some(holder) = widget.downcast_ref::<gtk::Container>() {
+            open.extend(
+                holder
+                    .children()
+                    .into_iter()
+                    .filter(|child| child.is_mapped()),
+            );
+        }
+        found.extend(widget.downcast::<W>().ok());
+    }
+    found
+}
+
+fn button(browser: &Browser, name: &str) -> Option<gtk::Button> {
+    let mut buttons = on_screen::<gtk::Button>(browser).into_iter();
+    buttons.find(|button| {
+        let names = [button.label(), button.tooltip_text()];
+        names.iter().flatten().any(|text| text == name)
+    })
+}
+
+/// The person presses a button as soon as it is there and can be pressed.
+async fn press(browser: &Browser, name: &str) {
+    let ready = || button(browser, name).filter(|button| button.is_sensitive());
+    comes_true(name, || ready().is_some()).await;
+    ready().unwrap().clicked();
+}
+
+/// The card with the question is part of the visible window. The AI has left the questions
+/// open here, because pages want a real click before they may ask.
+async fn questions_go_to_the_person(fixture: &Fixture) {
+    let browser = &fixture.browser;
+    if browser.shell.hidden {
+        return;
+    }
+    let session = Session::new(browser.clone());
+    let leave_open = async |button: &str| {
+        browser.hand_over(false, "");
+        fixture.click(button).await;
+        browser.hand_over(true, "");
+    };
+    fixture.open("/").await;
+    leave_open("Ask").await;
+    press(browser, "OK").await;
+    fixture.logged("confirm true").await;
+
+    leave_open("Ask age").await;
+    let field = || {
+        let mut fields = on_screen::<gtk::Entry>(browser).into_iter();
+        fields.find(|field| field.text() == "30")
+    };
+    comes_true("a field with the suggested answer", || field().is_some()).await;
+    let field = field().unwrap();
+    field.set_text("41");
+    field.emit_activate();
+    fixture.logged("prompt 41").await;
+
+    leave_open("Where am I").await;
+    comes_true("a question", || button(browser, "Allow").is_some()).await;
+    let allow = button(browser, "Allow").unwrap();
+    assert!(!allow.is_sensitive(), "not in the first moment");
+    press(browser, "Never on this site").await;
+    fixture.logged("geo 1").await;
+    browser.hand_over(false, "");
+    let page = fixture.click("Where am I").await;
+    assert!(page.prompt().is_none(), "it has been answered for good");
+    let look = act(&session, json!({"action": "look"})).await.unwrap();
+    assert!(!look.contains("Delete it?"), "{look}");
+
+    leave_open("Guard").await;
+    let (page, tab) = (browser.page(), browser.active_tab());
+    let elsewhere = format!("{}/second.html", fixture.site);
+    browser.navigate(&page, &elsewhere).unwrap();
+    press(browser, "Stay").await;
+    assert_eq!(page.address(), format!("{}/", fixture.site));
+    assert!(!page.is_loading(), "nothing is on its way any more");
+    let close = format!("Close {}", page.title());
+    press(browser, &close).await;
+    press(browser, "Stay").await;
+    assert_eq!(browser.active_tab(), tab);
+    press(browser, &close).await;
+    press(browser, "Leave").await;
+    comes_true("the tab is closed", || {
+        browser.tabs().iter().all(|other| other.id != tab)
+    })
+    .await;
+    browser.hand_over(false, "");
+    println!("ok questions_go_to_the_person");
 }
 
 /// A window of its own would lie over the page and the bar below it.
@@ -1479,7 +1608,8 @@ async fn the_inspector_stays_in_the_window(fixture: &Fixture) {
     inspector.show();
     // Its view is asked for only once it is in place: before that nobody else holds it, and
     // the bindings would take it over and destroy it again.
-    comes_true(|| page.view.allocated_height() < height).await;
+    let is_smaller = || page.view.allocated_height() < height;
+    comes_true("the page makes room", is_smaller).await;
     let tools = inspector.web_view().unwrap();
     assert_eq!(tools.toplevel(), page.view.toplevel());
     let (_, bottom) = page
@@ -1491,7 +1621,8 @@ async fn the_inspector_stays_in_the_window(fixture: &Fixture) {
         "the page ends above it, not {bottom} px inside"
     );
     inspector.close();
-    comes_true(|| page.view.allocated_height() == height).await;
+    let is_back = || page.view.allocated_height() == height;
+    comes_true("the page has its room back", is_back).await;
     assert!(tools.parent().is_none());
     println!("ok the_inspector_stays_in_the_window");
 }

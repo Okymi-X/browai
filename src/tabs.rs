@@ -5,7 +5,7 @@ use crate::page::Page;
 use gtk::cairo::Surface;
 use std::rc::Rc;
 use std::time::Instant;
-use webkit2gtk::{WebViewExt, WebViewSessionState};
+use webkit2gtk::{MediaCaptureState, WebView, WebViewExt, WebViewSessionState};
 
 pub struct Tab {
     pub id: u32,
@@ -57,8 +57,33 @@ pub struct TabInfo {
     pub pinned: bool,
     pub playing: bool,
     pub muted: bool,
+    /// Uses the camera, the microphone or the screen.
+    pub records: bool,
+    /// Waits for an answer.
+    pub asks: bool,
     pub space: u32,
     pub icon: Option<Surface>,
+}
+
+impl TabInfo {
+    /// What else is to know about the tab, in words, for the person and for the AI.
+    pub fn states(&self) -> String {
+        let states = [
+            (self.asleep, " (asleep)"),
+            (
+                self.records,
+                " (uses the camera, the microphone or the screen)",
+            ),
+            (self.asks, " (waits for an answer)"),
+        ];
+        let true_ones = states.into_iter().filter(|(is_so, _)| *is_so);
+        true_ones.map(|(_, words)| words).collect()
+    }
+
+    /// The page asks while another one is in front.
+    pub fn asks_unseen(&self) -> bool {
+        self.asks && !self.active && !self.beside
+    }
 }
 
 impl From<&Page> for Sleeper {
@@ -81,6 +106,15 @@ impl From<&SavedTab> for Sleeper {
             state: None,
         }
     }
+}
+
+fn records(view: &WebView) -> bool {
+    let states = [
+        view.camera_capture_state(),
+        view.microphone_capture_state(),
+        view.display_capture_state(),
+    ];
+    states.contains(&MediaCaptureState::Active)
 }
 
 impl Tab {
@@ -123,6 +157,8 @@ impl Tab {
             pinned: self.pinned,
             playing: view.is_some_and(|view| view.is_playing_audio()),
             muted: view.is_some_and(|view| view.is_muted()),
+            records: view.is_some_and(records),
+            asks: page.as_ref().is_some_and(|page| page.prompt().is_some()),
             space: self.space,
         }
     }

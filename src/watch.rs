@@ -58,7 +58,7 @@ pub async fn watch(browser: &Browser, page: &Page, ask: &Watch) -> Result<Reply>
     let strip = reel.finish(page, &mut text, start).await?;
     tell(page, &mut text, start);
     let show = ask.show.unwrap_or(Show::Text);
-    let now = observe::page(browser, page, show, !page.view.is_loading()).await?;
+    let now = observe::page(browser, page, show, !page.is_loading()).await?;
     let _ = write!(text, "\nNow:\n{}", now.text);
     let mut images = strip.into_iter().collect::<Vec<_>>();
     images.extend(now.images);
@@ -83,7 +83,7 @@ async fn look_on(
             .await
             .is_empty();
         let is_news = reel.add(page, area, start).await? || is_told;
-        if is_news || page.view.is_loading() {
+        if is_news || page.is_loading() {
             changed = now();
         }
         if ask.until == Until::Change && is_news {

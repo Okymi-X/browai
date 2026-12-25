@@ -4,7 +4,7 @@ use crate::browser::Browser;
 use crate::frames::Frames;
 use crate::input::{self, Button};
 use crate::network::Network;
-use crate::options::{Autoplay, PageOptions, Permission};
+use crate::options::{Autoplay, PageOptions};
 use crate::policy;
 use crate::prompt::Prompt;
 use crate::raw::{self, Filter};
@@ -13,22 +13,22 @@ use crate::shell::cursor::Cursor;
 use crate::timeline::Timeline;
 use crate::vision::View;
 use gtk::cairo::ImageSurface;
+use gtk::gio;
 use gtk::glib::{self, prelude::*};
 use gtk::prelude::*;
 use serde_json::json;
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webkit2gtk::{
-    AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, DeviceInfoPermissionRequest,
-    GeolocationPermissionRequest, LoadEvent, NavigationAction, NavigationPolicyDecision,
-    NavigationPolicyDecisionExt, NavigationType, NotificationPermissionRequest, PermissionRequest,
-    PermissionRequestExt, PolicyDecision, PolicyDecisionExt, PolicyDecisionType,
-    ResponsePolicyDecision, ResponsePolicyDecisionExt, Settings, SettingsExt, SnapshotOptions,
-    SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
-    UserContentManagerExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt,
-    UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt, WebView, WebViewExt,
-    WebsitePolicies,
+    AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, LoadEvent, NavigationAction,
+    NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, PermissionRequest,
+    PermissionRequestExt, PointerLockPermissionRequest, PolicyDecision, PolicyDecisionExt,
+    PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, Settings, SettingsExt,
+    SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
+    UserContentManagerExt, UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt, WebView,
+    WebViewExt, WebsitePolicies,
 };
 
 const FIRST_LOOK: Duration = Duration::from_millis(80);
@@ -57,10 +57,15 @@ pub struct Page {
     options: RefCell<PageOptions>,
     /// The AI may operate human checks on pages of this computer.
     pub owns_checks: bool,
-    prompt: RefCell<Option<Rc<Prompt>>>,
+    /// What is asked, the first in front.
+    prompts: RefCell<VecDeque<Rc<Prompt>>>,
     notes: RefCell<Vec<String>>,
     /// Where the browser has sent this page, until something arrives.
     goal: RefCell<String>,
+    /// The page did not want to be left, and whoever drives stayed.
+    stays: Cell<bool>,
+    /// The person has asked to close the tab.
+    closes: Cell<bool>,
 }
 
 /// What a new page is created from.
@@ -106,9 +111,11 @@ impl Page {
             crashed: Cell::default(),
             options: RefCell::default(),
             owns_checks,
-            prompt: RefCell::default(),
+            prompts: RefCell::default(),
             notes: RefCell::default(),
             goal: RefCell::default(),
+            stays: Cell::default(),
+            closes: Cell::default(),
         });
         page.connect_loading(browser);
         page.connect_policy(browser);
@@ -187,25 +194,47 @@ impl Page {
         self.notes.take()
     }
 
+    /// The question to answer first.
     pub fn prompt(&self) -> Option<Rc<Prompt>> {
-        self.prompt.borrow().clone()
+        self.prompts.borrow().front().cloned()
     }
 
-    pub fn clear_prompt(&self) {
-        self.prompt.replace(None);
+    /// The first question has its answer; the next one is up.
+    pub fn next_prompt(&self) {
+        self.prompts.borrow_mut().pop_front();
+    }
+
+    /// The page that asked is gone. The engine takes that as a no.
+    fn clear_prompts(&self) {
+        self.prompts.take();
     }
 
     pub fn is_frozen(&self) -> bool {
-        self.prompt
-            .borrow()
-            .as_ref()
-            .is_some_and(|prompt| prompt.freezes_page())
+        self.prompt().is_some_and(|prompt| prompt.freezes_page())
     }
 
     /// Loads an address the person or the AI has given.
     pub fn visit(&self, address: &str) {
         self.goal.replace(address.to_owned());
         self.view.load_uri(address);
+    }
+
+    /// Nothing comes after all, as the page was not to be left.
+    pub fn stay(&self) {
+        self.goal.take();
+        self.stays.set(true);
+    }
+
+    /// Whether something is on its way. The engine goes on saying so when it was told to stay.
+    pub fn is_loading(&self) -> bool {
+        self.view.is_loading() && !self.stays.get()
+    }
+
+    /// Closes the page unless it asks whether to leave it and the person stays. The engine
+    /// does not wait for a page that hangs.
+    pub fn close(&self) {
+        self.closes.set(true);
+        self.view.try_close();
     }
 
     /// The address of the page that is shown.
@@ -250,7 +279,7 @@ impl Page {
             if self.is_frozen() {
                 return true;
             }
-            let loading = self.view.is_loading();
+            let loading = self.is_loading();
             if loading {
                 idle_since = Instant::now();
             } else if self.network.is_quiet(QUIET) || idle_since.elapsed() > BUSY_LIMIT {
@@ -280,9 +309,13 @@ impl Page {
             match event {
                 LoadEvent::Started => {
                     page.network.page_started();
-                    page.clear_prompt();
+                    page.stays.set(false);
+                    page.clear_prompts();
+                    refresh(&owner);
                 }
                 LoadEvent::Committed => {
+                    // The page before it could still ask while this one was coming.
+                    page.clear_prompts();
                     let address = page.coming_address();
                     page.goal.take();
                     page.timeline.opened(&address);
@@ -303,12 +336,22 @@ impl Page {
         self.view.connect_is_loading_notify(move |view| {
             if let Some(page) = page.upgrade().filter(|_| !view.is_loading()) {
                 page.goal.take();
+                page.stays.set(false);
             }
         });
         let page = Rc::downgrade(self);
+        let owner = browser.clone();
         self.view.connect_load_failed(move |_, _, address, error| {
-            if let Some(page) = page.upgrade()
-                                && !error.matches(webkit2gtk::NetworkError::Cancelled)
+            let Some((page, browser)) = page.upgrade().zip(owner.upgrade()) else {
+                return false;
+            };
+            if error.matches(gio::IOErrorEnum::Cancelled)
+                && let Some(prompt) = browser.doubted(address)
+            {
+                page.ask(prompt, &browser);
+                return true;
+            }
+            if !error.matches(webkit2gtk::NetworkError::Cancelled)
                 // A video or sound opened directly loads in the engine's own player.
                 && !error.matches(webkit2gtk::PluginError::WillHandleLoad)
                 && !error.matches(webkit2gtk::PolicyError::FrameLoadInterruptedByPolicyChange)
@@ -317,21 +360,6 @@ impl Page {
             }
             false
         });
-        let page = Rc::downgrade(self);
-        self.view
-            .connect_load_failed_with_tls_errors(move |_, address, certificate, problem| {
-                let Some(page) = page.upgrade() else {
-                    return false;
-                };
-                let host = address.split('/').nth(2).unwrap_or_default();
-                page.ask(Prompt::Certificate {
-                    address: address.to_owned(),
-                    host: host.split(':').next().unwrap_or_default().to_owned(),
-                    certificate: certificate.clone(),
-                    problem: format!("{problem:?}"),
-                });
-                true
-            });
         let (network, owner) = (self.network.clone(), browser.clone());
         self.view
             .connect_resource_load_started(move |_, resource, request| {
@@ -357,7 +385,7 @@ impl Page {
             self.view.reload();
             "The page crashed and was loaded again; anything typed there is gone."
         };
-        self.clear_prompt();
+        self.clear_prompts();
         self.note(text);
         if let Some(browser) = browser.upgrade() {
             browser.set_status(text);
@@ -382,7 +410,7 @@ impl Page {
 
     /// Playing, loading or asking something.
     pub fn is_busy(&self) -> bool {
-        self.view.is_playing_audio() || self.view.is_loading() || self.prompt().is_some()
+        self.view.is_playing_audio() || self.is_loading() || self.prompt().is_some()
     }
 
     /// Whether something was typed or chosen here that sleeping would lose. A page that
@@ -402,21 +430,20 @@ impl Page {
 
     /// Keeps the window's address bar, tab names and buttons current.
     fn connect_display(&self, browser: &Weak<Browser>) {
-        let refresh = {
-            let browser = browser.clone();
-            move || {
-                if let Some(browser) = browser.upgrade() {
-                    browser.refresh();
-                }
-            }
-        };
-        let changed = refresh.clone();
-        self.view.connect_title_notify(move |_| changed());
-        let changed = refresh.clone();
-        self.view.connect_favicon_notify(move |_| changed());
-        let changed = refresh.clone();
-        self.view
-            .connect_is_playing_audio_notify(move |_| changed());
+        for property in [
+            "title",
+            "favicon",
+            "uri",
+            "is-loading",
+            "is-playing-audio",
+            "camera-capture-state",
+            "microphone-capture-state",
+            "display-capture-state",
+        ] {
+            let owner = browser.clone();
+            self.view
+                .connect_notify_local(Some(property), move |_, _| refresh(&owner));
+        }
         let owner = browser.clone();
         self.view.connect_focus_in_event(move |view, _| {
             if let Some(browser) = owner.upgrade() {
@@ -442,9 +469,6 @@ impl Page {
                 }) as Box<dyn Fn(&WebView) -> bool>,
             );
         }
-        let changed = refresh.clone();
-        self.view.connect_uri_notify(move |_| changed());
-        self.view.connect_is_loading_notify(move |_| refresh());
     }
 
     /// While the AI drives, the person's mouse and keys do not reach the page.
@@ -544,27 +568,39 @@ impl Page {
         !allowed
     }
 
-    fn ask(&self, prompt: Prompt) {
+    fn ask(&self, prompt: Prompt, browser: &Browser) {
         self.timeline
             .noted(&format!("asked: {}", prompt.question()));
-        self.prompt.replace(Some(Rc::new(prompt)));
+        let is_last = prompt.is_about_leaving() && self.closes.take();
+        let mut prompts = self.prompts.borrow_mut();
+        if prompt.freezes_page() {
+            // Nothing else can go on before this is answered.
+            prompts.push_front(Rc::new(prompt));
+        } else {
+            prompts.push_back(Rc::new(prompt));
+        }
+        drop(prompts);
+        if is_last {
+            browser.show_page(self);
+        }
+        browser.refresh();
     }
 
-    /// Prompts go to the AI while it has control and to the normal dialogs otherwise.
+    /// Questions go to whoever drives: to the AI as data, to the person as a card over the
+    /// page. Only for files and lists of options the person has the usual ones.
     fn connect_prompts(self: &Rc<Self>, browser: &Weak<Browser>) {
         let handler = {
             let (page, browser) = (Rc::downgrade(self), browser.clone());
             move |prompt: Prompt| {
-                let person = browser
-                    .upgrade()
-                    .is_none_or(|browser| browser.person_in_control());
-                match page.upgrade() {
-                    Some(page) if !person => {
-                        page.ask(prompt);
-                        true
-                    }
-                    _ => false,
+                let Some((page, browser)) = page.upgrade().zip(browser.upgrade()) else {
+                    return false;
+                };
+                let is_usual = matches!(prompt, Prompt::Files(_) | Prompt::Options(_));
+                if is_usual && browser.person_in_control() {
+                    return false;
                 }
+                page.ask(prompt, &browser);
+                true
             }
         };
         let ask = handler.clone();
@@ -579,27 +615,48 @@ impl Page {
         let ask = handler.clone();
         self.view
             .connect_show_option_menu(move |_, menu, _, _| ask(Prompt::Options(menu.clone())));
-        let page = Rc::downgrade(self);
-        self.view.connect_permission_request(move |_, request| {
-            let (kinds, wants) = permission(request);
-            let refused = page.upgrade().is_some_and(|page| {
-                let refuse = page.options.borrow().refuse.clone().unwrap_or_default();
-                let is_refused = kinds.iter().any(|kind| refuse.contains(kind));
-                if is_refused {
-                    page.note(format!("the site wanted {wants}; refused, as set"));
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
+        self.view
+            .connect_load_failed_with_tls_errors(move |_, address, certificate, flaws| {
+                let both = page.upgrade().zip(owner.upgrade());
+                if let Some((page, browser)) = &both {
+                    page.ask(browser.doubt(address, certificate, flaws), browser);
                 }
-                is_refused
+                both.is_some()
             });
-            if refused
-                || !handler(Prompt::Permission {
-                    wants,
-                    request: request.clone(),
-                })
-            {
-                request.deny();
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
+        self.view.connect_permission_request(move |_, request| {
+            let Some((page, browser)) = page.upgrade().zip(owner.upgrade()) else {
+                return false;
+            };
+            match page.decide(request, &browser) {
+                Some(true) => request.allow(),
+                Some(false) => request.deny(),
+                None => return handler(Prompt::permission(request)),
             }
             true
         });
+    }
+
+    /// Whether to allow what a site asks for, if that needs no question.
+    fn decide(&self, request: &PermissionRequest, browser: &Browser) -> Option<bool> {
+        let is_person = browser.person_in_control();
+        if request.is::<PointerLockPermissionRequest>() {
+            // Games hold the pointer. It is the person's, so the AI cannot give it away.
+            if is_person {
+                browser.set_status("Escape gives you the mouse pointer back");
+            }
+            return Some(is_person);
+        }
+        let Prompt::Permission { kinds, wants, .. } = Prompt::permission(request) else {
+            return None;
+        };
+        let refuse = self.options.borrow().refuse.clone().unwrap_or_default();
+        let is_refused = kinds.iter().any(|kind| refuse.contains(kind));
+        is_refused.then(|| {
+            self.note(format!("the site wanted {wants}; refused, as set"));
+            false
+        })
     }
 
     fn connect_windows(self: &Rc<Self>, browser: &Weak<Browser>) {
@@ -646,6 +703,12 @@ fn arrival(decision: &PolicyDecision) -> Option<glib::GString> {
     response.request().filter(|_| is_page)?.uri()
 }
 
+fn refresh(browser: &Weak<Browser>) {
+    if let Some(browser) = browser.upgrade() {
+        browser.refresh();
+    }
+}
+
 /// Puts on what is set for the site a page belongs to.
 fn dress(browser: &Weak<Browser>, page: &Rc<Page>, address: &str) {
     if let Some(browser) = browser.upgrade() {
@@ -681,30 +744,6 @@ fn load_with_policies(decision: &PolicyDecision, browser: &Weak<Browser>) -> boo
 
 fn destination(decision: &PolicyDecision) -> Option<glib::GString> {
     navigation(decision)?.request()?.uri()
-}
-
-/// What a site asks for, and how to say it.
-fn permission(request: &PermissionRequest) -> (Vec<Permission>, String) {
-    use Permission::{Camera, Location, Microphone, Notifications};
-    let (kinds, wants) = if request.is::<GeolocationPermissionRequest>() {
-        (vec![Location], "to know your location")
-    } else if request.is::<NotificationPermissionRequest>() {
-        (vec![Notifications], "to show notifications")
-    } else if request.is::<DeviceInfoPermissionRequest>() {
-        (vec![Camera, Microphone], "to list cameras and microphones")
-    } else if let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() {
-        if media.is_for_video_device() {
-            (vec![Camera], "to use the camera")
-        } else {
-            (vec![Microphone], "to use the microphone")
-        }
-    } else {
-        return (
-            Vec::new(),
-            format!("a permission ({})", request.type_().name()),
-        );
-    };
-    (kinds, wants.into())
 }
 
 fn settings() -> Settings {

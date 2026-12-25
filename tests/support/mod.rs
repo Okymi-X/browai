@@ -1,8 +1,32 @@
-//! A small web server for the pages in `tests/site`.
+//! A small web server for the pages in `tests/site`, and folders for what a test writes.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::time::Duration;
+
+/// A folder that goes away when its test has passed.
+pub struct Scratch(PathBuf);
+
+impl Scratch {
+    pub fn new(name: &str) -> Self {
+        let folder = format!("browai-{name}-{}", std::process::id());
+        let folder = std::env::temp_dir().join(folder);
+        std::fs::create_dir_all(&folder).expect("create the folder of the test");
+        Self(folder)
+    }
+
+    pub fn join(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        // The next test has a folder of its own, whatever happens to this one.
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 /// Serves the fixture site on both 127.0.0.1 and localhost and returns its port.
 pub fn serve() -> u16 {

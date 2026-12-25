@@ -185,9 +185,9 @@
 - Verification: page tests a_page_cannot_borrow_a_name and a_site_is_prepared_before_it_arrives fail without the change and pass with it; cargo test: 43 unit, 3 end-to-end and all page tests pass, hidden and with BROWAI_TEST_WINDOW=1; the same attack looked at in the window
 
 ## T-023 Questions of pages in the look of the window
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-023-questions
 - Depends: T-022
 - Acceptance: dialogs, sign-in, untrusted certificates, permissions and a file the page waits for are asked over the page that asks, named by the browser, in the look of the window; the person can allow a permission, refuse it once or for the site; a space is named in the sidebar; everything works with the keyboard alone, narrow and wide, light and dark; the person's answers are never told to the AI
-- Verification: pending
+- Verification: cargo test, clippy with -D warnings, all page tests also in the visible window (cards pressed there: OK, a typed line, never on this site, stay, leave, not in the first half second), and by eye with real mouse and keyboard: every kind of question wide and narrow, light and dark, in a background, pinned and split tab, with the AI driving and after taking over, behind the palette and the settings; certificates against a local TLS server; space names in the docked and the slid-out sidebar

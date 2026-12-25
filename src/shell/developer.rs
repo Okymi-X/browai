@@ -14,7 +14,6 @@ use std::cell::{Cell, RefCell};
 use std::fmt::Write as _;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
-use webkit2gtk::WebViewExt;
 
 /// How often the numbers follow while the bar can be seen.
 const TICK: Duration = Duration::from_millis(400);
@@ -244,10 +243,7 @@ impl Developer {
             .borrow()
             .upgrade()
             .is_none_or(|p| !Rc::ptr_eq(&p, &page));
-        if self.open.get().is_some()
-            && (is_other || page.view.is_loading())
-            && !self.is_checking.get()
-        {
+        if self.open.get().is_some() && (is_other || page.is_loading()) && !self.is_checking.get() {
             self.close();
         }
         let (width, height) = page.size();
