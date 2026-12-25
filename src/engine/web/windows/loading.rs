@@ -324,6 +324,11 @@ fn connect_look(view: &WebView, core: &Core) -> Result<()> {
     com!(marked.add_FaviconChanged(&icons, &mut token))
 }
 
+/// Whatever was loading does not count any more.
+pub fn abandon(view: &WebView) {
+    view.imp().loading.going.set(None);
+}
+
 fn tell(view: &WebView, event: LoadEvent) {
     for told in view.told().load_changed.all() {
         told(view, event);

@@ -1,8 +1,11 @@
 //! What is shown instead of a page that did not load or that broke.
 
 use super::calls::value;
+use super::loading;
 use super::view::{Core, WebView};
+use gtk::glib;
 use gtk::prelude::*;
+use gtk::subclass::prelude::*;
 use serde_json::json;
 use std::time::Duration;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -30,11 +33,42 @@ pub fn connect(view: &WebView, core: &Core) -> Result<()> {
             for told in told.all() {
                 told(&view, ());
             }
+            if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                go_on(&view);
+            }
         }
         Ok(())
     }));
     let mut token = 0;
     com!(core.view.add_ProcessFailed(&broke, &mut token))
+}
+
+/// So long the process of a page may take to end.
+const ENDING: Duration = Duration::from_secs(3);
+
+/// Ends the process of a page, also when a script keeps it busy. A load that begins before it
+/// is gone would end with it, so whatever is asked of the page waits until then.
+pub fn end_process(view: &WebView, core: &Core) {
+    core.protocol.tell("Page.crash", &json!({}));
+    view.imp().is_ending.set(true);
+    loading::abandon(view);
+    view.set_loading(true);
+    let page = view.downgrade();
+    glib::timeout_add_local_once(ENDING, move || {
+        if let Some(view) = page.upgrade() {
+            go_on(&view);
+        }
+    });
+}
+
+/// The old process is gone, and there is a new one for whatever was asked in the meantime.
+fn go_on(view: &WebView) {
+    if !view.imp().is_ending.take() {
+        return;
+    }
+    if !view.core().is_some_and(|core| view.catch_up(core)) {
+        view.set_loading(false);
+    }
 }
 
 /// So long the engine waits for a page before it says so.

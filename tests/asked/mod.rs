@@ -266,7 +266,13 @@ async fn a_site_gets_another_camera(fixture: &Fixture) {
     assert_eq!(moving["size"], json!([320, 240]));
     assert!(is_near(&moving["left"], BLUE), "{moving}");
 
-    let refused = act(&session, choose("/etc/hostname")).await.unwrap_err();
+    // Every computer has it.
+    let elsewhere = if cfg!(windows) {
+        r"C:\Windows\win.ini"
+    } else {
+        "/etc/hostname"
+    };
+    let refused = act(&session, choose(elsewhere)).await.unwrap_err();
     assert!(refused.to_string().contains("outside"), "{refused}");
     act(&session, choose("")).await.unwrap();
     fixture.open("/camera.html").await;

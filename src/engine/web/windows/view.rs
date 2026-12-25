@@ -15,7 +15,7 @@ use super::policy::{PolicyDecision, PolicyDecisionType};
 use super::protocol::Protocol;
 use super::settings::Settings;
 use super::traffic::{URIRequest, WebResource};
-use super::{input, keys, loading, over, start};
+use super::{failing, input, keys, loading, over, start};
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD as BASE64;
 use gtk::cairo::{ImageSurface, Surface};
@@ -103,6 +103,8 @@ mod imp {
     pub struct WebView {
         pub core: OnceCell<Core>,
         pub waiting: Waiting,
+        /// The process of the page is on its way out, and what is asked of the page waits.
+        pub is_ending: Cell<bool>,
         pub context: OnceCell<WebContext>,
         pub manager: OnceCell<UserContentManager>,
         pub settings: OnceCell<Settings>,
@@ -399,9 +401,9 @@ impl WebView {
     /// Does something with the engine, now or as soon as it is there.
     pub(super) fn with_core(&self, run: impl FnOnce(&Self, &Core) + 'static) {
         match self.core() {
-            Some(core) => run(self, core),
+            Some(core) if !self.imp().is_ending.get() => run(self, core),
             None if self.imp().is_over.get() => {}
-            None => self.imp().waiting.borrow_mut().push(Box::new(run)),
+            _ => self.imp().waiting.borrow_mut().push(Box::new(run)),
         }
     }
 
@@ -423,9 +425,17 @@ impl WebView {
         let core = self.imp().core.get_or_init(|| core);
         self.place();
         self.show_core(self.is_mapped());
-        for run in self.imp().waiting.take() {
+        self.catch_up(core);
+    }
+
+    /// Does what had to wait. Returns whether there was something.
+    pub(super) fn catch_up(&self, core: &Core) -> bool {
+        let waiting = self.imp().waiting.take();
+        let is_some = !waiting.is_empty();
+        for run in waiting {
             run(self, core);
         }
+        is_some
     }
 
     /// The window of this widget, when it has one of its own that the desktop knows.
@@ -528,6 +538,8 @@ impl WebView {
         self.set_uri(&uri);
         self.set_loading(true);
         self.with_core(move |view, core| {
+            // How the one before it ends says nothing about this one.
+            loading::abandon(view);
             if let Err(error) = com!(core.view.Navigate(&HSTRING::from(uri.as_str()))) {
                 loading::refused(view, &uri, &error);
             }
@@ -616,9 +628,9 @@ impl WebView {
         self.imp().trail.restore(state);
     }
 
-    /// Breaks the page, to see what follows from that.
+    /// Ends the process of the page.
     pub fn terminate_web_process(&self) {
-        self.with_core(|_, core| core.protocol.tell("Page.crash", &json!({})));
+        self.with_core(failing::end_process);
     }
 
     pub fn go_to_back_forward_list_item(&self, item: &BackForwardListItem) {
