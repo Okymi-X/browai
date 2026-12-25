@@ -1,6 +1,7 @@
 //! Command line options and their defaults.
 
-use crate::format::Device;
+use crate::devices::Device;
+use crate::format::Format;
 use anyhow::{Context, Result, bail};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -16,7 +17,8 @@ With an address, such as localhost:47318, that page opens at once.
   --private            Keep nothing on disk; everything is forgotten on exit
   --hidden             No window, except while the AI needs the person to do something
   --size <WxH>         Window or page size (default: 1440x900, hidden: 1280x800)
-  --device <kind>      Show pages as on a desktop, tablet or phone (default: desktop)
+    --device <name>      Show pages as on a phone, foldable or tablet, or on one by name,
+                       such as 'iPhone 17 Pro' (default: desktop)
   --files <dir>        Folder the AI may upload from; repeatable (default: current folder)
   --downloads <dir>    Where downloads go (default: ~/Downloads/browai)
   --live-tabs <n>      Tabs kept in memory; older idle ones sleep (default: 2)
@@ -36,7 +38,7 @@ pub struct Config {
     pub profile_dir: Option<PathBuf>,
     pub hidden: bool,
     pub size: (i32, i32),
-    pub device: Device,
+    pub device: Option<Device>,
     pub upload_roots: Vec<PathBuf>,
     pub downloads: PathBuf,
     /// How many tabs stay awake, if the command line says so.
@@ -87,7 +89,7 @@ struct Options {
     private: bool,
     hidden: bool,
     size: Option<(i32, i32)>,
-    device: Device,
+    device: Option<Device>,
     files: Vec<PathBuf>,
     downloads: Option<PathBuf>,
     live_tabs: Option<usize>,
@@ -139,8 +141,7 @@ impl Options {
             "profile" => self.profile = Some(profile_name(&text(parser)?)?),
             "size" => self.size = Some(parse_size(&text(parser)?)?),
             "device" => {
-                self.device = Device::parse(&text(parser)?)
-                    .context("a device is desktop, tablet or phone")?;
+                self.device = Format::parse(&text(parser)?)?;
             }
             "files" => self.files.push(parser.value()?.into()),
             "downloads" => self.downloads = Some(parser.value()?.into()),

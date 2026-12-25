@@ -8,7 +8,6 @@ use browai::config::Config;
 use browai::control::{self, At, Click, Typing};
 use browai::devtools;
 use browai::downloads::State;
-use browai::format::Device;
 use browai::page::Page;
 use browai::perceive::{self, Survey};
 use browai::policy;
@@ -93,7 +92,7 @@ fn main() {
         size: if hidden { (1280, 800) } else { (1400, 940) },
         upload_roots: vec![uploads.clone()],
         downloads: scratch.join("downloads"),
-        device: Device::Desktop,
+        device: None,
         live_tabs: Some(2),
         proxy: None,
         bring_checks: false,
@@ -132,6 +131,7 @@ fn main() {
         a_site_is_prepared_before_it_arrives(&fixture).await;
         sessions_report_and_debug(&fixture).await;
         formats_change_size_and_input(&fixture).await;
+        devices_have_their_true_size(&fixture).await;
         clicks_land_at_every_zoom(&fixture).await;
         settings_change_pages(&fixture).await;
         a_site_keeps_its_settings(&fixture).await;
@@ -887,7 +887,10 @@ async fn formats_change_size_and_input(fixture: &Fixture) {
     fixture.logged("click mouse only").await;
     let phone = json!({"action": "settings", "device": "phone"});
     let shown = act(&session, phone).await.unwrap();
-    assert!(shown.contains("Shown as on a phone"), "{shown}");
+    assert!(
+        shown.contains("Shown as on this device: iPhone 17e."),
+        "{shown}"
+    );
     assert_eq!(
         act(&session, run("return innerWidth")).await.unwrap(),
         "390"
@@ -924,6 +927,62 @@ async fn formats_change_size_and_input(fixture: &Fixture) {
     fixture.click("Tap me").await;
     fixture.logged("click mouse only").await;
     println!("ok formats_change_size_and_input");
+}
+
+/// Every device has its true size, also where the window has no room for it.
+async fn devices_have_their_true_size(fixture: &Fixture) {
+    let session = Session::new(fixture.browser.clone());
+    let ask = "return [innerWidth, innerHeight, matchMedia(`(width: ${innerWidth}px)`).matches, \
+               navigator.userAgent.includes('Android')].join()";
+    fixture.open("/touch.html").await;
+    for (device, sideways, unfolded, expected) in [
+        ("iPhone 16 Pro Max", false, false, "440,956,true,false"),
+        ("iPhone Duo", false, false, "382,618,true,false"),
+        ("iPhone Duo", false, true, "951,620,true,false"),
+        ("iPhone Duo", true, true, "669,902,true,false"),
+        ("Galaxy Z Fold7", false, true, "750,832,true,true"),
+        ("iPad Pro 13", false, false, "1032,1376,true,false"),
+        ("iPad Pro 13", true, false, "1376,1032,true,false"),
+    ] {
+        let set = json!({"action": "settings", "device": device, "sideways": sideways,
+            "unfolded": unfolded});
+        act(&session, set).await.unwrap();
+        let ask = json!({"action": "evaluate", "script": ask});
+        let mut seen = String::new();
+        for _ in 0..40 {
+            glib::timeout_future(Duration::from_millis(50)).await;
+            seen = act(&session, ask.clone()).await.unwrap();
+            // The height may miss a pixel where the page is shown smaller.
+            if close(&seen, expected) {
+                break;
+            }
+        }
+        assert!(close(&seen, expected), "{device}: {seen}, not {expected}");
+        fixture.click("Tap me").await;
+        fixture.logged("click after touch").await;
+    }
+    let wrong = json!({"action": "settings", "device": "Nokia 3310"});
+    let error = act(&session, wrong).await.unwrap_err();
+    assert!(error.contains("Galaxy Z Fold7"), "{error}");
+    let back = json!({"action": "settings", "device": "desktop", "sideways": false,
+        "unfolded": false});
+    act(&session, back).await.unwrap();
+    println!("ok devices_have_their_true_size");
+}
+
+fn close(seen: &str, expected: &str) -> bool {
+    let apart = |text: &str| {
+        text.trim_matches('"')
+            .split(',')
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let (seen, expected) = (apart(seen), apart(expected));
+    let height = |parts: &[String]| parts[1].parse::<i32>().unwrap_or(0);
+    seen.len() == expected.len()
+        && seen[0] == expected[0]
+        && seen[2..] == expected[2..]
+        && (height(&seen) - height(&expected)).abs() <= 2
 }
 
 async fn clicks_land_at_every_zoom(fixture: &Fixture) {
@@ -1427,13 +1486,13 @@ async fn faults_are_found_at_every_width(fixture: &Fixture) {
     let ask = json!({"action": "inspect", "what": "audit"});
     let audit = act(&session, ask).await.unwrap();
     for expected in [
-        "Checked at 390, 820 and ",
+        "Checked at 360, 820 and ",
         "Script errors (",
         "notThere",
         "Unhandled promise: no answer",
         "Failed requests (1):\n  answered 404; ",
         "Wider than the page (1):",
-        "it is 700 px wide; at 390 px; div.wide",
+        "it is 700 px wide; at 360 px; div.wide",
         "Broken pictures (1):",
         "gone.png; img#gone",
         "Missing names (3):",

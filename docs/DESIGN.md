@@ -30,10 +30,22 @@ Twenty-three tools: `navigate look read find click hover drag mouse scroll type 
 - The proxy is on the command line only (`--proxy`): where traffic goes is the person's decision.
 
 ## Formats
-- `settings` switches between desktop, tablet (820x1180) and phone (390x844), upright or sideways. Size, identification and input change together, and the page reloads when the device changes.
+- Pages are shown as on the desktop, which follows the window, or on a real phone, foldable or tablet. A device brings its size, its identification and touch. It can be turned, and a foldable opened. The page reloads only when its identification changes.
+- `settings` takes a device by name, or `phone` (iPhone 17e, 390x844), `foldable` (iPhone Duo) and `tablet` (iPad, 820x1180). A wrong name is answered with all names.
+- A page always has the true width and height of its device. Where the window has no room it is shown smaller, and the reply and the developer bar say at how many percent. The person can have it in full size and cut off below instead.
 - On a tablet or phone a click is a tap and a drag is a swipe. Swipes reach the page but do not scroll it by themselves, so scrolling stays with `scroll`.
-- In a window lower than the device, the page is as high as the window allows.
-- Page zoom changes the size of the content only; positions in the image stay click positions.
+- Not imitated: how many real pixels a device has per page pixel, the bars of its browser, and its engine. Android phones run Chrome, so their pages have to be checked there as well.
+- A size is taken over only when it is measured in real browsers or comes from the maker, or, for the Galaxy Tabs, when published references agree. Devices whose sources disagree are left out, such as the Galaxy Z Flip and the Galaxy Tab S9. Devices with the same page size are one entry.
+
+| Sizes of | Source |
+|---|---|
+| iPhone Duo | webkit.org/blog/18486 (WebKit, page sizes in Safari) |
+| Other iPhones and iPads | Apple's specifications, checked by viewport.al/guides |
+| Galaxy S, A and Z Fold7, Pixel 8, 9 and 9 Pro Fold, Redmi, Moto | deviceatlas.com/blog/viewport-resolution-diagonal-screen-size-and-dpi-most-popular-smartphones (measured) |
+| Pixel 10 and Pro | device list of Chrome DevTools, device profiles of Playwright |
+| Galaxy Tab | gs.statcounter.com for 800x1280; viewport.al and 1440px.com for the large ones |
+
+- Page zoom changes the size of the content only, and enlarges a device as a whole; positions in the image stay click positions.
 
 ## States
 - Prompt open (dialog, file chooser, permission, sign-in box, certificate, option menu): described in the result and resolved with the single `answer` tool. A script dialog freezes the page, so only its text is returned.
@@ -113,10 +125,15 @@ Dialogs, sign-in, untrusted certificates, permissions, files and lists: what a p
 - A tab with entered text asks before it closes, also in the background. A page that asks without end can still be closed.
 - While the AI drives, the card has no buttons and says that the AI answers. What the person is asked and answers is not told to the AI.
 
+### The card of widths and devices
+- It opens from the name of the device in the sidebar, which stands above the format buttons while a device is used, and from the size in the developer bar. The button of a format brings back the phone or tablet the person used last; clicked again it opens the card.
+- Four groups: widths without a device, phones, foldables, tablets. What is sold now comes first. Each device has its outline in scale, so sizes can be compared; a foldable is drawn closed and open.
+- The groups are at the lower edge, because the card grows upwards and they must stay under the pointer. Left and right change the group, up and down the device, Tab reaches the switch.
+
 ### For people who build websites
 A bar of one line below the page, 40 px high: the size of the page, how long it took to load with how many requests, the problems, `Check page`, `Inspect`, and reload without stored files. It is there on pages of this computer, because that is where websites are made; the settings and Ctrl+Shift+D show it always or never.
-- The size is a button with a list of common widths. The handle at the side of the page does the same by pulling, and pulled to the edge the page follows the window again.
-- `3 problems` is filled with ink while there are any, and opens the list of script errors and failed requests. `Check page` looks for these and for sideways overflow, broken images, missing names, contrast below 4.5:1 (large text 3:1) and targets below 24 px, at the widths of a phone, a tablet and the window, without loading the page again. A click on an entry scrolls to the element and frames it.
+- The size, in the pixels of the page, is a button that opens the card of widths and devices. The handle at the side of the page does the same by pulling, and pulled to the edge the page follows the window again.
+- `3 problems` is filled with ink while there are any, and opens the list of script errors and failed requests. `Check page` looks for these and for sideways overflow, broken images, missing names, contrast below 4.5:1 (large text 3:1) and targets below 24 px, at 360 px, which most phones have, at 820 px, at the width of the device in use and at that of the window, without loading the page again. A click on an entry scrolls to the element and frames it.
 - Errors are the page's own words. The list says what is wrong and where, never how to fix it, and can be copied.
 - In a narrow window the words about loading give way first, then the height of the page; the buttons never do.
 - The web inspector of the engine opens between the page and the bar, so it covers neither and the page keeps its width. The handle above it changes its height; at least 200 px stay for it. One button moves it into a window of its own and back, and the choice is remembered. The list and the inspector take turns in the same place. Each tab keeps its own inspector.

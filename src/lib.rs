@@ -6,6 +6,7 @@ pub mod browser;
 pub mod config;
 pub mod console;
 pub mod control;
+pub mod devices;
 pub mod devtools;
 pub mod downloads;
 pub mod engine;

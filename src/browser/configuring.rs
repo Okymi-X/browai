@@ -2,7 +2,8 @@
 
 use super::Browser;
 use crate::actions::{Pace, Settings};
-use crate::format::Format;
+use crate::devices::{Device, Kind};
+use crate::format::{Format, PageSize};
 use crate::options::{PageOptions, Scope, ZOOM};
 use crate::page::Page;
 use crate::tabs::Tab;
@@ -47,7 +48,14 @@ impl Browser {
         if let Some(agent) = &change.user_agent {
             self.agent.replace(agent.clone());
         }
-        let new_device = self.change_view(&change, exact);
+        let device = change.device.as_deref().map(Format::parse).transpose()?;
+        let format = self.format.get();
+        let new_device = self.set_format(Format {
+            device: device.unwrap_or(format.device),
+            sideways: change.sideways.unwrap_or(format.sideways),
+            unfolded: change.unfolded.unwrap_or(format.unfolded),
+        });
+        self.change_view(&change, exact);
         self.change_engine(&change)?;
         self.dress_all();
         if new_device {
@@ -59,15 +67,11 @@ impl Browser {
         Ok(())
     }
 
-    /// Returns whether pages are shown on another kind of device now.
-    fn change_view(&self, change: &Settings, exact: Option<(i32, i32)>) -> bool {
-        let mut format = self.format.get();
-        format.device = change.device.unwrap_or(format.device);
-        format.sideways = change.sideways.unwrap_or(format.sideways);
-        let new_device = self.set_format(format);
+    fn change_view(&self, change: &Settings, exact: Option<(i32, i32)>) {
         if change.size.is_some() {
             self.width.set(None);
-            self.shell.set_page_size(exact.or(format.size()));
+            let exact = exact.map(PageSize::exact);
+            self.shell.set_page_size(exact.or(self.format.get().size()));
         }
         if let (Some(dark), Some(desktop)) = (change.dark, gtk::Settings::default()) {
             desktop.set_gtk_application_prefer_dark_theme(dark);
@@ -75,7 +79,6 @@ impl Browser {
         if let Some(pace) = change.cursor {
             self.shell.cursor.set_fast(pace == Pace::Fast);
         }
-        new_device
     }
 
     fn change_engine(&self, change: &Settings) -> Result<()> {
@@ -112,8 +115,8 @@ impl Browser {
     /// Everything that can be set, as it is now.
     pub fn describe_settings(&self) -> String {
         let format = self.format.get();
-        let size = match self.current().map(|page| page.size()) {
-            Some((width, height)) if width > 1.0 => format!("{width:.0}x{height:.0}"),
+        let size = match self.current().map(|page| page.own_size()) {
+            Some((width, height)) if width > 1 => format!("{width}x{height}"),
             // Before a page is open.
             _ => "auto".into(),
         };
@@ -122,10 +125,11 @@ impl Browser {
         let is_protected = self.is_protected();
         let languages = self.options.languages();
         let mut text = format!(
-            "device={}, sideways={}, page size {size}, dark={is_dark}, awake_tabs={}, \
+            "device={}, sideways={}, unfolded={}, page size {size}, dark={is_dark}, awake_tabs={}, \
              tracking_protection={is_protected}, languages={}, cursor={}\n",
-            format.device.name(),
+            format.device.map_or("desktop", |device| device.name),
             format.sideways,
+            format.unfolded,
             self.awake_tabs.get(),
             if languages.is_empty() {
                 "those of the desktop".into()
@@ -159,7 +163,44 @@ impl Browser {
         }
     }
 
-    /// Returns whether the kind of device changed, which sites only notice on a reload.
+    /// Shows pages on a device the person picked, and remembers it for its button.
+    pub(crate) fn pick_device(&self, device: Device) {
+        let is_tablet = device.model.kind == Kind::Tablet;
+        self.options.prefer(|chosen| {
+            let last = if is_tablet {
+                &mut chosen.tablet
+            } else {
+                &mut chosen.phone
+            };
+            *last = Some(device.name.to_owned());
+        });
+        self.show_as(self.format().on(Some(device)));
+    }
+
+    /// The device the person used last, of those that are tablets or are not.
+    pub(crate) fn last_device(&self, is_tablet: bool) -> Device {
+        let chosen = self.options.preferences();
+        let (last, kind) = if is_tablet {
+            (chosen.tablet, Kind::Tablet)
+        } else {
+            (chosen.phone, Kind::Phone)
+        };
+        last.and_then(|name| Device::find(&name))
+            .unwrap_or_else(|| kind.standard())
+    }
+
+    pub(crate) fn cuts_devices(&self) -> bool {
+        self.options.preferences().cut_devices
+    }
+
+    /// Whether devices higher than the window are cut off instead of shown smaller.
+    pub(crate) fn cut_devices(&self, cuts: bool) {
+        self.options.prefer(|chosen| chosen.cut_devices = cuts);
+        self.shell.cut_pages(cuts);
+        self.refresh();
+    }
+
+    /// Returns whether sites are told of another device, which they only notice on a reload.
     fn set_format(&self, format: Format) -> bool {
         let before = self.format.replace(format);
         if before == format {
@@ -171,9 +212,12 @@ impl Browser {
         if let Some(page) = self.current() {
             page.seen.set(None);
         }
-        self.agent.replace(format.device.user_agent().to_owned());
+        let is_told = before.user_agent() != format.user_agent();
+        if is_told {
+            self.agent.replace(format.user_agent().to_owned());
+        }
         self.refresh();
-        before.device != format.device
+        is_told
     }
 
     fn reload_current(&self) {
@@ -191,13 +235,14 @@ impl Browser {
 
     /// Gives a page what is set for its site, before the site's content arrives.
     pub(crate) fn dress(&self, page: &Rc<Page>, address: &str) {
-        page.touch.set(self.format.get().device.is_touch());
+        page.touch.set(self.format.get().is_touch());
         page.identify(&self.agent.borrow());
         let options = self.options.at(address);
         let hosts = options.block.clone().unwrap_or_default();
         if !page.wear(options) {
             return;
         }
+        self.shell.fit();
         if hosts.is_empty() {
             page.block(None);
         } else if let Some(filter) = self.blocker.ready(&hosts) {

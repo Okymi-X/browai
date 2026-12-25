@@ -193,12 +193,12 @@
 - Verification: cargo test, clippy with -D warnings, all page tests also in the visible window (cards pressed there: OK, a typed line, never on this site, stay, leave, not in the first half second), and by eye with real mouse and keyboard: every kind of question wide and narrow, light and dark, in a background, pinned and split tab, with the AI driving and after taking over, behind the palette and the settings; certificates against a local TLS server; space names in the docked and the slid-out sidebar
 
 ## T-024 Real devices for the phone and tablet formats
-- Status: todo
+- Status: done
 - Type: feat
-- Branch: -
+- Branch: feat/T-024-devices
 - Depends: T-023
 - Acceptance: pages can be shown on phones, foldables and tablets that developers test with, by name, with sizes from measured or official sources only; foldables close and open, all devices turn; a page always has the true width and height of its device, shown smaller where the window has no room; the person chooses in a card of the window from the sidebar and the developer bar, by mouse and keyboard; the AI names a device; the desktop format stays as it is
-- Verification: pending
+- Verification: cargo test, clippy with -D warnings; page tests also in the visible window: seven devices report their true innerWidth and innerHeight, media queries match, Android and iPhone identification, clicks land on devices shown smaller; by eye with real mouse and keyboard: card from the sidebar and the bar, wide and narrow, light and dark, turning, unfolding, 1440 px in an 826 px window, the handle
 
 ## T-025 Source files in folders by topic
 - Status: todo

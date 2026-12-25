@@ -1,6 +1,5 @@
 //! What the AI can ask for. The comments here are the documentation the model reads.
 
-use crate::format::Device;
 use crate::options::{PageOptions, Scope};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -365,10 +364,14 @@ pub struct Settings {
     /// First forget what was set for those pages.
     #[serde(default)]
     pub reset: bool,
-    /// Show pages as on this device: size, identification sent to sites, and touch instead of mouse. Reloads the page.
-    pub device: Option<Device>,
-    /// Turn a tablet or phone on its side.
+    /// Show pages as on this device: size, identification sent to sites, and touch instead of mouse.
+    /// desktop, phone, foldable, tablet, or by name, such as iPhone 17 Pro, iPhone Duo, Galaxy S25,
+    /// Galaxy Z Fold7, Pixel 10 or iPad mini. A wrong name is answered with all of them.
+    pub device: Option<String>,
+    /// Turn a device on its side.
     pub sideways: Option<bool>,
+    /// Open a foldable phone, or close it.
+    pub unfolded: Option<bool>,
     /// Exact page size as WxH, such as 1920x1080. "auto" goes back to the size of the device or window.
     pub size: Option<String>,
     /// Ask pages for their dark or light appearance.

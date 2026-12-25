@@ -1,7 +1,7 @@
 # Memory
 
 ## Current state
-- T-023 (questions of pages) done. Next: T-024 real devices for phone and tablet format, T-025 order src/ into folders; then rebuild the package and clean up storage. Nothing pushed.
+- T-024 (real devices) done. Next: T-025 order src/ into folders; then rebuild the package and clean up storage. Nothing pushed.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
@@ -22,6 +22,7 @@
 - 2026-12-24 T-020: The inspector is styled through GLib's resource overlay with the engine's own style sheet plus ours, not by a copy of the inspector
 - 2026-12-25 T-021: Below 680 px the sidebar slides away by itself, with a visible handle; everything fits from 420 x 360 px on; an empty tab follows light and dark because it belongs to the window
 - 2026-12-25 T-023: What a page asks is a card of the window over that page, not a dialog of the engine, so the browser names the site itself and it works the same by keyboard, narrow and dark
+- 2026-12-25 T-024: A device larger than the window is shown smaller through the page zoom (width / true width), so innerWidth and media queries are always those of the device and all position code, which already divides by the zoom, stays right
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -59,6 +60,9 @@
 - 2026-12-25 T-023: A wrapped label in a ScrolledWindow is measured at its narrowest width and leaves a tall empty space -> measure with preferred_height_for_width at the real width (Question::fit)
 - 2026-12-25 T-023: Grey rim at round corners of outlined parts -> the background shorthand resets background-clip -> keep the padding-box rule last in shell.css
 - 2026-12-25 T-023: GTK lists printed files among the desktop's recent files -> a private window removes its own entries; never set gtk-recent-files-enabled to false, that empties the person's whole list
+- 2026-12-25 T-024: innerWidth cuts off fractions -> a zoom of exactly shown/width can give 1 px less -> PageSize::placed divides by width + 0.01, but keeps a whole zoom such as 1 untouched, or thin borders get thinner
+- 2026-12-25 T-024: RecentInfo::application_info on another program's entry prints the file's name as a warning -> ask has_application first
+- 2026-12-25 T-024: Help label of a clicked sidebar button lies over the next one, and entering it counts as leaving the slid-out sidebar -> no_help_after_click
 
 ## Commands
 - Build: `cargo build --release`

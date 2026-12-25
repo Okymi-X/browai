@@ -1,6 +1,6 @@
 //! The bar below the page for people who build it: size, loading, problems and a check.
 
-use super::grip::NARROWEST;
+use super::chooser;
 use super::widgets::{
     call, clear, filling_label, icon_button, no_help_after_click, row, set_class, short_label,
 };
@@ -21,18 +21,7 @@ const TICK: Duration = Duration::from_millis(400);
 const LIST_PART: f64 = 0.3;
 const LISTED: usize = 60;
 /// In a window narrower than this the bar leaves out the height of the page.
-const NARROW: i32 = 480;
-/// Widths worth looking at, and what they stand for.
-const WIDTHS: [(i32, &str); 7] = [
-    (360, "small phone"),
-    (390, "phone"),
-    (768, "small tablet"),
-    (820, "tablet"),
-    (1024, "tablet on its side"),
-    (1280, "laptop"),
-    (1440, "desktop"),
-];
-
+const NARROW: i32 = 600;
 /// What the list above the bar shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum List {
@@ -92,7 +81,8 @@ impl Developer {
 
     fn lay_out(self: &Rc<Self>) {
         self.widget.style_context().add_class("developer");
-        self.size.set_tooltip_text(Some("Width of the page"));
+        self.size
+            .set_tooltip_text(Some("What the page is shown on"));
         self.check.set_tooltip_text(Some(
             "Look for faults at the width of a phone, a tablet and this window",
         ));
@@ -155,7 +145,7 @@ impl Developer {
     pub fn connect(self: &Rc<Self>, browser: &Weak<Browser>) {
         self.browser.replace(browser.clone());
         self.on(&self.size, browser, |_, browser, button| {
-            offer_widths(browser, button);
+            browser.shell.choose_format(browser, button, false);
         });
         self.on(&self.problems, browser, |developer, browser, _| {
             developer.toggle_problems(browser);
@@ -246,15 +236,18 @@ impl Developer {
         if self.open.get().is_some() && (is_other || page.is_loading()) && !self.is_checking.get() {
             self.close();
         }
-        let (width, height) = page.size();
+        let (width, height) = page.own_size();
         let window = self.widget.toplevel().and_downcast::<gtk::Window>();
         let is_narrow = window.is_some_and(|window| window.size().0 < NARROW);
-        let size = if is_narrow {
-            format!("{width:.0} px")
+        let mut size = if is_narrow {
+            format!("{width} px")
         } else {
-            format!("{width:.0} x {height:.0}")
+            chooser::size((width, height))
         };
-        write(&self.size, &size);
+        if let Some(percent) = browser.shrunk(&page) {
+            let _ = write!(size, " at {percent} %");
+        }
+        put(&self.size, &size);
         let tally = page.network.tally();
         let requests = tally.requests.get();
         let state = match tally.loaded_in.get() {
@@ -273,7 +266,7 @@ impl Developer {
             1 => "1 problem".to_owned(),
             count => format!("{count} problems"),
         };
-        write(&self.problems, &words);
+        put(&self.problems, &words);
         self.problems.set_sensitive(problems > 0);
         set_class(&self.problems, "has", problems > 0);
     }
@@ -307,7 +300,7 @@ impl Developer {
         if self.is_checking.replace(true) {
             return;
         }
-        write(&self.check, "Checking...");
+        put(&self.check, "Checking...");
         self.check.set_sensitive(false);
         let (developer, page) = (Rc::downgrade(self), browser.page());
         browser.audit(move |browser, audit| {
@@ -315,7 +308,7 @@ impl Developer {
                 return;
             };
             developer.is_checking.set(false);
-            write(&developer.check, "Check page");
+            put(&developer.check, "Check page");
             match audit {
                 Ok(audit) => developer.show(List::Audit, browser, &page, &audit),
                 Err(error) => browser.set_status(&error.to_string()),
@@ -488,45 +481,8 @@ fn wrapped(text: &str) -> gtk::Label {
 }
 
 /// Changes a button only when needed, because each change is drawn.
-fn write(button: &gtk::Button, words: &str) {
+fn put(button: &gtk::Button, words: &str) {
     if button.label().is_none_or(|label| label != words) {
         button.set_label(words);
     }
-}
-
-fn offer_widths(browser: &Browser, at: &gtk::Button) {
-    let menu = gtk::Menu::new();
-    let room = browser.shell.room().0;
-    let natural = browser.natural_width();
-    let chosen = browser.chosen_width();
-    let add = |name: &str, width: Option<i32>, fits: bool| {
-        let item = gtk::CheckMenuItem::with_label(name);
-        item.set_draw_as_radio(true);
-        item.set_active(chosen == width);
-        item.set_sensitive(fits);
-        let owner = browser.weak();
-        item.connect_activate(move |_| {
-            if let Some(browser) = owner.upgrade() {
-                browser.set_width(width);
-            }
-        });
-        menu.append(&item);
-    };
-    add(&format!("{natural}  as usual"), None, true);
-    menu.append(&gtk::SeparatorMenuItem::new());
-    for (width, name) in WIDTHS {
-        add(
-            &format!("{width}  {name}"),
-            Some(width),
-            (NARROWEST..=room).contains(&width),
-        );
-    }
-    menu.set_attach_widget(Some(at));
-    menu.show_all();
-    menu.popup_at_widget(
-        at,
-        gtk::gdk::Gravity::NorthWest,
-        gtk::gdk::Gravity::SouthWest,
-        None,
-    );
 }

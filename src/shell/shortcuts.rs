@@ -2,7 +2,7 @@
 
 use super::Shell;
 use crate::browser::Browser;
-use crate::format::{Device, Format};
+
 use crate::input;
 use gtk::gdk::ModifierType;
 use gtk::glib::Propagation;
@@ -129,12 +129,8 @@ fn with_shift(browser: &Browser, key: &str) -> bool {
         "d" => browser.toggle_developer_bar(),
         "m" => {
             let format = browser.format();
-            let device = if format.device == Device::Phone {
-                Device::Desktop
-            } else {
-                Device::Phone
-            };
-            browser.show_as(Format { device, ..format });
+            let phone = (!format.is_touch()).then(|| browser.last_device(false));
+            browser.show_as(format.on(phone));
         }
         _ => return false,
     }

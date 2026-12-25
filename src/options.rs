@@ -152,6 +152,11 @@ pub struct Preferences {
     pub developer_bar: DeveloperBar,
     /// The web inspector opens in a window of its own.
     pub inspector_apart: bool,
+    /// The devices used last, by name.
+    pub phone: Option<String>,
+    pub tablet: Option<String>,
+    /// Devices higher than the window are cut off and not shown smaller.
+    pub cut_devices: bool,
 }
 
 /// On which pages the person wants the tools for building websites.

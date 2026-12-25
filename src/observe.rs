@@ -150,17 +150,14 @@ fn headline(browser: &Browser, page: &Page, loaded: bool) -> String {
         let _ = writeln!(text, "The site answered with error {status}.");
     }
     let format = browser.format();
-    if format.device.is_touch() {
-        let turned = if format.sideways { ", on its side" } else { "" };
-        let _ = writeln!(text, "Shown as on a {}{turned}.", format.device.name());
+    if format.is_touch() {
+        let _ = writeln!(text, "Shown as on this device: {}.", format.describe());
     }
-    let width = page.size().0;
-    if let Some((wanted, _)) = browser.shell.page_size()
-        && width < f64::from(wanted)
-    {
+    if let Some(percent) = browser.shrunk(page) {
+        let (width, height) = page.own_size();
         let _ = writeln!(
             text,
-            "The page is {width:.0} px wide instead of {wanted}: the window has no more room."
+            "This page of {width}x{height} is shown at {percent} % of its size, as the window has no more room."
         );
     }
     if !loaded {

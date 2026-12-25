@@ -28,7 +28,7 @@ AI agents that browse through page dumps or headless scrapers miss what a person
 - R9 Own application: a person can use the window as a normal browser, sees who has control, and can take over at any time.
 
 - R10 Tabs that last: pinned tabs, named spaces, split view, reopening, history and bookmarks, for the AI and the person.
-- R11 Formats: pages can be used as on a desktop, tablet or phone, upright or sideways, with touch.
+- R11 Formats: pages can be used as on a desktop or on a real phone, foldable or tablet by name, turned and unfolded, with touch and their true size.
 - R12 Human checks: they are recognised, automatic ones are waited for, and the others go to the person with control returning by itself.
 - R13 Live vision: the AI learns what changed on a page, where, when and why, and can watch it over time.
 - R14 Settings: the AI can see and change how pages are shown and loaded, for every site or one, and they are remembered. The person has a panel of their own with these and with what only they decide: appearance, privacy, and what the AI may do.

@@ -1,13 +1,16 @@
 //! The sidebar: navigation, address, pinned tabs, the tabs of one space, and formats.
 
 use super::brand;
+use super::chooser;
 use super::frame::Controls;
 use super::naming::{Goal, SpaceName};
 use super::widgets::{
-    call, clear, filling_label, host, icon, icon_button, point_together, row, set_class, site_icon,
+    call, clear, filling_label, host, icon, icon_button, no_help_after_click, point_together, row,
+    set_class, short_label, site_icon,
 };
 use crate::browser::Browser;
-use crate::format::{Device, Format};
+use crate::devices::Kind;
+use crate::format::Format;
 use crate::policy::is_this_computer;
 use crate::tabs::{Space, TabInfo};
 use gtk::gdk;
@@ -39,8 +42,14 @@ pub struct Sidebar {
     pub space: Rc<SpaceName>,
     tabs: gtk::Box,
     new_tab: gtk::Button,
-    devices: Vec<(Device, gtk::Button)>,
+    /// The name and the size of the device pages are shown on.
+    device: gtk::Button,
+    device_name: gtk::Label,
+    device_size: gtk::Label,
+    /// The desktop has no kind; foldables are with the phones.
+    formats: Vec<(Option<Kind>, gtk::Button)>,
     turn: gtk::Button,
+    fold: gtk::Button,
     settings: gtk::Button,
     spaces: gtk::Box,
     /// What the lists were built from, so they are only rebuilt when that changes.
@@ -60,11 +69,19 @@ impl Sidebar {
         line.pack_start(&plus, false, false, 0);
         line.pack_start(&filling_label("New tab"), true, true, 0);
         new_tab.add(&line);
-        let device = |(device, icon, name)| (device, icon_button(icon, name));
-        let devices = [
-            (Device::Desktop, "computer-symbolic", "Desktop format"),
-            (Device::Tablet, "tablet-symbolic", "Tablet format"),
-            (Device::Phone, "phone-symbolic", "Phone format"),
+        let (device, device_line) = (gtk::Button::new(), row(8, "device"));
+        let (device_name, device_size) = (filling_label(""), short_label(""));
+        device_size.style_context().add_class("quiet");
+        device_line.pack_start(&device_name, true, true, 0);
+        device_line.pack_end(&device_size, false, false, 0);
+        device.add(&device_line);
+        call(&device, "Choose another device");
+        no_help_after_click(&device);
+        let format = |(kind, icon, name)| (kind, icon_button(icon, name));
+        let formats = [
+            (None, "computer-symbolic", "Desktop format"),
+            (Some(Kind::Tablet), "tablet-symbolic", "Tablet format"),
+            (Some(Kind::Phone), "phone-symbolic", "Phone format"),
         ];
         let sidebar = Self {
             widget: gtk::EventBox::new(),
@@ -80,8 +97,12 @@ impl Sidebar {
             space: SpaceName::new(),
             tabs: gtk::Box::new(gtk::Orientation::Vertical, 2),
             new_tab,
-            devices: devices.into_iter().map(device).collect(),
+            device,
+            device_name,
+            device_size,
+            formats: formats.into_iter().map(format).collect(),
             turn: icon_button("object-rotate-right-symbolic", "Turn on its side"),
+            fold: icon_button("view-dual-symbolic", "Unfold"),
             settings: icon_button("emblem-system-symbolic", "Settings (Ctrl+comma)"),
             spaces: gtk::Box::new(gtk::Orientation::Horizontal, 2),
             drawn: RefCell::default(),
@@ -114,12 +135,23 @@ impl Sidebar {
         scroller.add(&list);
 
         let bottom = row(2, "tools");
-        for (_, button) in &self.devices {
+        for (_, button) in &self.formats {
             bottom.pack_start(button, false, false, 0);
         }
         bottom.pack_start(&self.turn, false, false, 0);
+        bottom.pack_start(&self.fold, false, false, 0);
         bottom.pack_end(&self.settings, false, false, 0);
-        self.turn.set_no_show_all(true);
+        let format_buttons = self.formats.iter().map(|(_, button)| button);
+        for button in format_buttons.chain([&self.turn, &self.fold]) {
+            // It would lie over the name of the device.
+            no_help_after_click(button);
+        }
+        self.device.style_context().add_class("shown-on");
+        self.device.show_all();
+        for only_of_devices in [&self.device, &self.turn, &self.fold] {
+            only_of_devices.hide();
+            only_of_devices.set_no_show_all(true);
+        }
         self.spaces.style_context().add_class("spaces");
 
         for part in [
@@ -132,6 +164,7 @@ impl Sidebar {
         column.pack_start(&self.space.widget, false, false, 0);
         column.pack_start(&scroller, true, true, 0);
         column.pack_start(&self.spaces, false, false, 0);
+        column.pack_start(&self.device, false, false, 0);
         column.pack_start(&bottom, false, false, 0);
         self.widget.add(&column);
         self.widget.show_all();
@@ -170,15 +203,32 @@ impl Sidebar {
                 ..format
             });
         });
-        for (device, button) in &self.devices {
-            let (device, owner) = (*device, browser.clone());
+        on(&self.fold, |browser| {
+            let format = browser.format();
+            browser.show_as(Format {
+                unfolded: !format.unfolded,
+                ..format
+            });
+        });
+        let owner = browser.clone();
+        self.device.connect_clicked(move |button| {
+            if let Some(browser) = owner.upgrade() {
+                browser.shell.choose_format(&browser, button, true);
+            }
+        });
+        for (kind, button) in &self.formats {
+            let (kind, owner, device) = (*kind, browser.clone(), self.device.clone());
             button.connect_clicked(move |_| {
-                if let Some(browser) = owner.upgrade() {
-                    browser.show_as(Format {
-                        device,
-                        ..browser.format()
-                    });
+                let Some(browser) = owner.upgrade() else {
+                    return;
+                };
+                if kind.is_some() && button_of(browser.format()) == kind {
+                    // It is the format already, so another device is wanted.
+                    browser.shell.choose_format(&browser, &device, true);
+                    return;
                 }
+                let device = kind.map(|kind| browser.last_device(kind == Kind::Tablet));
+                browser.show_as(browser.format().on(device));
             });
         }
         self.space.connect(browser);
@@ -202,7 +252,7 @@ impl Sidebar {
         self.reload.set_sensitive(can(|_| true));
         self.show_loading(page.as_ref().is_some_and(|page| page.is_loading()));
         self.show_address(browser, person);
-        self.show_format(browser.format(), person);
+        self.show_format(browser, person);
         self.space.button.set_sensitive(person);
         if !person {
             self.space.end(browser, false);
@@ -272,13 +322,25 @@ impl Sidebar {
         self.star.set_sensitive(person && is_page);
     }
 
-    fn show_format(&self, format: Format, person: bool) {
-        for (device, button) in &self.devices {
-            set_class(button, "chosen", *device == format.device);
+    fn show_format(&self, browser: &Browser, person: bool) {
+        let format = browser.format();
+        for (kind, button) in &self.formats {
+            set_class(button, "chosen", *kind == button_of(format));
             button.set_sensitive(person);
         }
-        self.turn.set_visible(format.device.is_touch());
-        self.turn.set_sensitive(person);
+        for button in [&self.device, &self.turn, &self.fold] {
+            button.set_visible(format.is_touch());
+            button.set_sensitive(person);
+        }
+        self.fold.set_visible(format.folds());
+        set_class(&self.turn, "chosen", format.sideways);
+        set_class(&self.fold, "chosen", format.unfolded);
+        call(&self.fold, if format.unfolded { "Fold" } else { "Unfold" });
+        if let Some((device, size)) = format.device.zip(browser.shell.page_size()) {
+            self.device_name.set_text(device.name);
+            let size = chooser::size((size.width, size.height.unwrap_or_default()));
+            self.device_size.set_text(&size);
+        }
     }
 
     fn show_pins(&self, browser: &Browser, pinned: &[TabInfo], person: bool) {
@@ -467,6 +529,16 @@ fn add_item(menu: &gtk::Menu, browser: &Browser, name: &str, act: impl Fn(&Brows
 
 /// Opens the menu at the pointer after a click with the right button, otherwise under the
 /// part it belongs to.
+/// The button that stands for a format.
+fn button_of(format: Format) -> Option<Kind> {
+    let kind = format.kind()?;
+    Some(if kind == Kind::Tablet {
+        Kind::Tablet
+    } else {
+        Kind::Phone
+    })
+}
+
 fn show_menu(menu: &gtk::Menu, browser: &Browser, at: &impl IsA<gtk::Widget>) {
     let owner = browser.weak();
     menu.connect_hide(move |_| {

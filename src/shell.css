@@ -60,6 +60,9 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai .asleep label { color: @quiet; font-style: italic; }
 .browai .asleep image { opacity: 0.6; }
 .browai .letter { background: alpha(@ink, 0.12); border-radius: 4px; font-size: 10px; font-weight: bold; font-style: normal; }
+.browai .shown-on { background: alpha(@ink, 0.07); padding: 0 10px; min-height: 34px; }
+.browai .shown-on:hover { background: alpha(@ink, 0.12); }
+.browai .shown-on .quiet, .browai .option .quiet { font-size: 13px; font-feature-settings: "tnum"; }
 .browai .spaces button { font-weight: bold; font-size: 11px; }
 
 .browai .ring { border-radius: 12px; background-color: transparent; transition: background-color 180ms ease-out; }
@@ -90,11 +93,20 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai .rail .key { font-size: 10px; font-weight: normal; padding: 1px 5px; border-radius: 4px;
   background: alpha(@surface, 0.2); }
 
-.browai popover.steps { background: @raised; color: @ink; border: 2px solid @ink; border-radius: 12px; box-shadow: none; padding: 6px; }
+.browai popover.steps, .browai popover.chooser { background: @raised; color: @ink; border: 2px solid @ink; border-radius: 12px; box-shadow: none; padding: 6px; }
 .browai .step { padding: 7px 10px; }
 .browai .step + .step { border-top: 1px solid @line; }
 .browai .step .time { color: @quiet; font-feature-settings: "tnum"; }
 
+/* What pages can be shown on. */
+.browai .chooser list, .browai .chooser scrolledwindow, .browai .chooser viewport { background: none; border: none; }
+.browai .chooser row { border-radius: 8px; padding: 0 10px; color: @ink; }
+.browai .chooser row:hover { background: alpha(@ink, 0.06); }
+.browai .chooser row:selected { background: alpha(@ink, 0.12); color: @ink; }
+.browai .chooser row:focus { outline: 2px solid @ink; outline-offset: -2px; -gtk-outline-radius: 7px; }
+.browai .option { min-height: 44px; }
+.browai .chooser .choice button { padding: 0 6px; }
+.browai .chooser .field { padding: 8px 10px 4px; border-top: 1px solid @line; }
 .browai .palette, .browai .findbar { background: @raised; color: @ink; border: 2px solid @ink; border-radius: 12px; }
 .browai .palette entry { font-size: 17px; min-height: 52px; padding: 0 18px; }
 /* What an empty field is for; it begins where the typed text does. */
@@ -165,8 +177,8 @@ tooltip box { padding: 0; }
 .browai .question { background: @raised; color: @ink; border: 2px solid @ink; border-radius: 14px; padding: 16px; }
 .browai .question .lead { font-size: 15px; font-weight: bold; }
 .browai .question scrolledwindow, .browai .question viewport { background: none; border: none; }
-.browai .question undershoot.bottom, .browai .sheet undershoot.bottom { background: linear-gradient(to top, @raised, alpha(@raised, 0)) bottom / 100% 28px no-repeat; }
-.browai .question undershoot.top, .browai .sheet undershoot.top { background: linear-gradient(to bottom, @raised, alpha(@raised, 0)) top / 100% 28px no-repeat; }
+.browai .question undershoot.bottom, .browai .chooser undershoot.bottom, .browai .sheet undershoot.bottom { background: linear-gradient(to top, @raised, alpha(@raised, 0)) bottom / 100% 28px no-repeat; }
+.browai .question undershoot.top, .browai .chooser undershoot.top, .browai .sheet undershoot.top { background: linear-gradient(to bottom, @raised, alpha(@raised, 0)) top / 100% 28px no-repeat; }
 .browai .question entry { background: alpha(@ink, 0.08); border-radius: 8px; min-height: 36px; padding: 0 10px; }
 .browai .question entry:focus { box-shadow: inset 0 0 0 2px @ink; }
 .browai .question .empty { padding: 0 10px; color: @quiet; }
@@ -208,4 +220,4 @@ tooltip box { padding: 0; }
 
 /* Keeps the ground from showing outside the round corners of a light outline. Stands last,
    as every `background` above sets this back. */
-.browai .drawer .sidebar, .browai popover.steps, .browai .palette, .browai .findbar, .browai menu, .browai .sheet, .browai .question { background-clip: padding-box; }
+.browai .drawer .sidebar, .browai popover.steps, .browai popover.chooser, .browai .palette, .browai .findbar, .browai menu, .browai .sheet, .browai .question { background-clip: padding-box; }

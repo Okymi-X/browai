@@ -149,7 +149,7 @@ impl Page {
         if *self.options.borrow() == options {
             return false;
         }
-        self.view.set_zoom_level(options.zoom.unwrap_or(1.0));
+
         if let Some(settings) = WebViewExt::settings(&self.view) {
             settings.set_minimum_font_size(options.minimum_font.unwrap_or(0));
             settings.set_auto_load_images(options.images.unwrap_or(true));
@@ -262,11 +262,23 @@ impl Page {
         self.view.title().unwrap_or_default().into()
     }
 
+    /// The zoom that is set for this page. The window decides how much of it there is room for.
+    pub fn zoom(&self) -> f64 {
+        self.options.borrow().zoom.unwrap_or(1.0)
+    }
+
+    /// The size on the screen.
     pub fn size(&self) -> (f64, f64) {
         (
             f64::from(self.view.allocated_width()),
             f64::from(self.view.allocated_height()),
         )
+    }
+
+    /// The size in the pixels the page itself counts in.
+    pub fn own_size(&self) -> (i32, i32) {
+        let ((width, height), zoom) = (self.size(), self.view.zoom_level());
+        ((width / zoom) as i32, (height / zoom) as i32)
     }
 
     /// Waits until the page has loaded and stopped requesting things. Returns false when

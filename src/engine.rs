@@ -124,7 +124,9 @@ pub fn forget_recent_files() {
         return;
     };
     files.connect_changed(move |files| {
-        for file in files.items() {
+        // Asked about an entry of another program, GTK would complain and name the file.
+        let items = files.items().into_iter();
+        for file in items.filter(|file| file.has_application(PRIVATE_NAME)) {
             let entry = file.application_info(PRIVATE_NAME);
             let is_ours = entry.is_some_and(|(_, _, time)| time >= start);
             if let Some(address) = file.uri().filter(|_| is_ours) {
