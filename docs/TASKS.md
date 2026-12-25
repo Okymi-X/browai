@@ -201,9 +201,9 @@
 - Verification: cargo test, clippy with -D warnings; page tests also in the visible window: seven devices report their true innerWidth and innerHeight, media queries match, Android and iPhone identification, clicks land on devices shown smaller; by eye with real mouse and keyboard: card from the sidebar and the bar, wide and narrow, light and dark, turning, unfolding, 1440 px in an 826 px window, the handle
 
 ## T-025 Source files in folders by topic
-- Status: todo
+- Status: doing
 - Type: refactor
-- Branch: -
+- Branch: refactor/T-025-source-folders
 - Depends: T-024
 - Acceptance: src/ holds folders by topic with a few files each instead of nearly every file; only moves, module paths and links change, no behaviour; docs/ARCHITECTURE.md maps the folders; all checks pass as before
 - Verification: pending
