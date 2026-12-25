@@ -40,12 +40,7 @@ pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> R
     if !page.is_frozen() {
         text.push_str(&timeline::playing(page).await);
     }
-    let check = if page.is_frozen() {
-        None
-    } else {
-        // A page that cannot be asked has no known check.
-        human::look(page).await.ok().flatten()
-    };
+    let check = known_check(page).await;
     if let Some(check) = &check {
         let _ = writeln!(text, "{}", check.describe());
     }
@@ -86,12 +81,25 @@ pub async fn page(browser: &Browser, page: &Page, show: Show, loaded: bool) -> R
         }
     }
     describe(&mut text, &survey);
-    let asks = |role: &str| role == "password input" || role == "email input";
-    let is_asked = survey.elements.iter().any(|e| asks(&e.about.role));
-    if is_asked && browser.ai_may_sign_in(page) && !browser.kept_names().is_empty() {
+    if can_sign_in(browser, page, &survey) {
         text.push_str("The person saved a sign-in for this site and lets you use it: sign_in\n");
     }
     Ok(Reply { text, images })
+}
+
+/// Whether the page asks for a sign-in that the person has saved and lets the AI use.
+fn can_sign_in(browser: &Browser, page: &Page, survey: &Survey) -> bool {
+    let asks = |role: &str| role == "password input" || role == "email input";
+    let is_asked = survey.elements.iter().any(|e| asks(&e.about.role));
+    is_asked && browser.ai_may_sign_in(page) && !browser.kept_names().is_empty()
+}
+
+/// The human check on the page. One that cannot be asked has none that is known.
+async fn known_check(page: &Page) -> Option<human::Check> {
+    if page.is_frozen() {
+        return None;
+    }
+    human::look(page).await.ok().flatten()
 }
 
 /// What can be used on the page. A new page without anything is often only just appearing, so

@@ -297,6 +297,23 @@ impl Question {
         self.scroller.set_visible(!words.says.is_empty());
 
         let person = asked.is_for_person;
+        self.show_fields(prompt, person, &words.title);
+        self.buttons.set_visible(person);
+        for (button, text) in [(&self.no, words.no), (&self.yes, words.yes)] {
+            button.set_label(text);
+            button.set_visible(!text.is_empty());
+        }
+        set_class(&self.no, "main", words.is_risky);
+        set_class(&self.yes, "main", !words.is_risky);
+        let can_refuse = !kinds(prompt).is_empty() || matches!(prompt, Prompt::Keep(_));
+        self.never
+            .set_visible(person && can_refuse && site != NOWHERE);
+        self.wait_for_eyes(words.is_risky || words.is_sudden);
+        self.lie(prompt);
+    }
+
+    /// What the person can write or choose for an answer.
+    fn show_fields(&self, prompt: &Prompt, person: bool, title: &str) {
         let default = default_line(prompt);
         self.line.holder.set_visible(person && default.is_some());
         self.line.entry.set_text(&default.unwrap_or_default());
@@ -315,40 +332,26 @@ impl Question {
         self.password.holder.set_visible(signs_in);
         if let Prompt::SignIn(request) = prompt
             && request.is_retry()
-            && let Some((_, name)) = self.tried.take().filter(|(who, _)| *who == words.title)
+            && let Some((_, name)) = self.tried.take().filter(|(who, _)| *who == title)
         {
             self.name.entry.set_text(&name);
         }
+    }
 
-        self.buttons.set_visible(person);
-        for (button, text) in [(&self.no, words.no), (&self.yes, words.yes)] {
-            button.set_label(text);
-            button.set_visible(!text.is_empty());
-        }
-        set_class(&self.no, "main", words.is_risky);
-        set_class(&self.yes, "main", !words.is_risky);
-        let can_refuse = !kinds(prompt).is_empty() || matches!(prompt, Prompt::Keep(_));
-        self.never
-            .set_visible(person && can_refuse && site != NOWHERE);
-        self.wait_for_eyes(words.is_risky || words.is_sudden);
-
-        // Behind a question that only wants to know something, the page goes on.
+    /// Behind a question that only wants to know something, the page goes on.
+    fn lie(&self, prompt: &Prompt) {
         let is_beside = matches!(
             prompt,
             Prompt::Permission { .. } | Prompt::Keep(_) | Prompt::Passkey(_)
         );
-        set_class(&self.widget, "behind", !is_beside);
-        let align = if is_beside {
-            gtk::Align::Start
+        let (across, down) = if is_beside {
+            (gtk::Align::Center, gtk::Align::Start)
         } else {
-            gtk::Align::Fill
+            (gtk::Align::Fill, gtk::Align::Fill)
         };
-        self.widget.set_valign(align);
-        self.widget.set_halign(if is_beside {
-            gtk::Align::Center
-        } else {
-            gtk::Align::Fill
-        });
+        set_class(&self.widget, "behind", !is_beside);
+        self.widget.set_halign(across);
+        self.widget.set_valign(down);
     }
 
     fn fields(&self) -> [&Field; 4] {

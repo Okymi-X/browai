@@ -345,19 +345,7 @@ impl Session {
                 let what = self.browser.sign_in_for_ai(page, ask.account.as_deref());
                 Ok(Done::Acted(what.await?, ask.show))
             }
-            Action::Evaluate(script) => {
-                if page.signing.holds_password.get() {
-                    bail!(
-                        "a saved password was entered in this page, so no script of yours runs here until it is loaded again"
-                    );
-                }
-                page.signing.scripted.set(true);
-                page.timeline.ran_script();
-                Ok(match devtools::evaluate(page, &script.script).await? {
-                    Some(value) => Done::Told(value.into()),
-                    None => Done::Acted("the script opened a dialog".into(), Show::Brief),
-                })
-            }
+            Action::Evaluate(script) => Self::evaluate(page, &script.script).await,
             Action::Inspect(inspect) => Ok(Done::Told(
                 devtools::inspect(&self.browser, page, &inspect)
                     .await?
@@ -380,6 +368,20 @@ impl Session {
             }
             _ => bail!("this action cannot run here"),
         }
+    }
+
+    async fn evaluate(page: &Page, script: &str) -> Result<Done> {
+        if page.signing.holds_password.get() {
+            bail!(
+                "a saved password was entered in this page, so no script of yours runs here until it is loaded again"
+            );
+        }
+        page.signing.scripted.set(true);
+        page.timeline.ran_script();
+        Ok(match devtools::evaluate(page, script).await? {
+            Some(value) => Done::Told(value.into()),
+            None => Done::Acted("the script opened a dialog".into(), Show::Brief),
+        })
     }
 
     async fn look(&self, page: &Page, look: a::Look) -> Result<Done> {

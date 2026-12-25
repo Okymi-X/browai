@@ -2,13 +2,18 @@
 // fills them in. Runs before agent.js in the same isolated world. Only pages themselves
 // take part, not the frames in them, so that no frame can pass for the site around it.
 const browaiSignIn = ({ walk, isShown, announce, notify }) => {
+  const fields = browaiSignInFields({ walk, isShown });
+  if (window === window.top) browaiSignInWatch({ fields, notify });
+  return browaiSignInFill({ fields, announce, isTop: window === window.top });
+};
+
+// Which field is for what.
+const browaiSignInFields = ({ walk, isShown }) => {
   const NAMES = new Set(["text", "email", "tel", ""]);
-  const isTop = window === window.top;
   const isUsable = (field) => isShown(field) && !field.disabled && !field.readOnly;
   const inputs = () => [...walk(document)].filter((element) => element.tagName === "INPUT");
   const passwords = () => inputs().filter((field) => field.type === "password" && isUsable(field));
   const hints = (field) => field.getAttribute("autocomplete") || "";
-  let typed = false;
 
   // The new password where one is changed, else the one there is.
   function passwordIn(all) {
@@ -32,20 +37,30 @@ const browaiSignIn = ({ walk, isShown, announce, notify }) => {
   const nameAlone = () => inputs().find((field) => /username|email/.test(hints(field)) && isUsable(field))
     || inputs().find((field) => field.type === "email" && isUsable(field));
 
+  return { inputs, passwords, passwordIn, nameFor, nameAlone, isUsable };
+};
+
+// Notices when the person sends a sign-in they have typed.
+const browaiSignInWatch = ({ fields, notify }) => {
+  const { passwords, passwordIn, nameFor } = fields;
+  let typed = false;
+
   function sent() {
     const password = typed && passwordIn(passwords().filter((field) => field.value));
     if (password) notify({ entered: { name: (nameFor(password)?.value || "").trim(), password: password.value } });
   }
 
-  if (isTop) {
-    addEventListener("input", ({ isTrusted, target }) => { typed ||= isTrusted && target?.type === "password"; }, true);
-    addEventListener("submit", sent, true);
-    addEventListener("pagehide", sent, true);
-    addEventListener("keydown", ({ key, target }) => { if (key === "Enter" && target?.tagName === "INPUT") sent(); }, true);
-    addEventListener("click", ({ target }) => {
-      if (target?.closest?.("button, input[type=submit], input[type=image], [role=button], a")) sent();
-    }, true);
-  }
+  addEventListener("input", ({ isTrusted, target }) => { typed ||= isTrusted && target?.type === "password"; }, true);
+  addEventListener("submit", sent, true);
+  addEventListener("pagehide", sent, true);
+  addEventListener("keydown", ({ key, target }) => { if (key === "Enter" && target?.tagName === "INPUT") sent(); }, true);
+  addEventListener("click", ({ target }) => {
+    if (target?.closest?.("button, input[type=submit], input[type=image], [role=button], a")) sent();
+  }, true);
+};
+
+const browaiSignInFill = ({ fields, announce, isTop }) => {
+  const { inputs, passwords, nameFor, nameAlone, isUsable } = fields;
 
   function put(field, value) {
     field.focus();
