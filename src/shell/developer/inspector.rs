@@ -3,7 +3,7 @@
 
 use crate::browser::Browser;
 use crate::engine::raw;
-use crate::engine::web::{WebInspector, WebInspectorExt, WebView, WebViewBase, WebViewExt};
+use crate::engine::web::{self, WebInspector, WebInspectorExt, WebView, WebViewBase, WebViewExt};
 use crate::page::shown_address;
 use crate::shell::widgets::brand;
 use crate::shell::widgets::{Icon, floating, icon_button, row, short_label, show_icon};
@@ -38,8 +38,9 @@ struct Open {
     page: glib::WeakRef<WebView>,
     inspector: glib::WeakRef<WebInspector>,
     tools: WebViewBase,
-    /// The tools and, over their upper right corner, the buttons for them.
-    body: gtk::Overlay,
+    /// The tools and the buttons for them.
+    body: gtk::Box,
+    name: gtk::Label,
     /// Moves it out of the window and back.
     place: gtk::Button,
     close: gtk::Button,
@@ -151,7 +152,8 @@ impl Inspectors {
             page: page.downgrade(),
             inspector: inspector.downgrade(),
             tools,
-            body: gtk::Overlay::new(),
+            body: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            name: short_label("Inspector"),
             place: icon_button(Icon::Apart, ""),
             close: icon_button(Icon::Close, "Close the inspector (F12)"),
             window: RefCell::default(),
@@ -194,7 +196,9 @@ impl Inspectors {
         for open in gone {
             open.leave();
             // The engine may not be done with the tools when what is around them goes.
-            open.body.remove(&open.tools);
+            if let Some(around) = open.tools.parent().and_downcast::<gtk::Container>() {
+                around.remove(&open.tools);
+            }
         }
     }
 
@@ -237,14 +241,25 @@ impl Open {
         let buttons = row(2, "corner");
         buttons.add(&self.place);
         buttons.add(&self.close);
-        let buttons = floating(&buttons);
-        buttons.set_halign(gtk::Align::End);
-        buttons.set_valign(gtk::Align::Start);
-        // In the middle of the row of sections, which leaves this corner free.
-        buttons.set_margin_top(4);
-        buttons.set_margin_end(4);
-        self.body.add(&self.tools);
-        self.body.add_overlay(&buttons);
+        if web::TOOLS_LEAVE_CORNER {
+            let buttons = floating(&buttons);
+            buttons.set_halign(gtk::Align::End);
+            buttons.set_valign(gtk::Align::Start);
+            // In the middle of the row of sections, which leaves this corner free.
+            buttons.set_margin_top(4);
+            buttons.set_margin_end(4);
+            let layers = gtk::Overlay::new();
+            layers.add(&self.tools);
+            layers.add_overlay(&buttons);
+            self.body.pack_start(&layers, true, true, 0);
+        } else {
+            let above = row(8, "tools");
+            self.name.style_context().add_class("space");
+            above.pack_start(&self.name, false, false, 0);
+            above.pack_end(&buttons, false, false, 0);
+            self.body.pack_start(&above, false, false, 0);
+            self.body.pack_start(&self.tools, true, true, 0);
+        }
         let owner = self.inspector.clone();
         self.close.connect_clicked(move |_| {
             if let Some(inspector) = owner.upgrade() {
@@ -263,6 +278,7 @@ impl Open {
         show_icon(&self.place, icon, name);
         // A window has its own way to be closed.
         self.close.set_visible(!is_apart);
+        self.name.set_visible(!is_apart);
     }
 
     /// Takes it out of where it is.

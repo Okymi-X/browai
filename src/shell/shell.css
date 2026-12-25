@@ -215,6 +215,9 @@ tooltip box { padding: 0; }
 /* The row above the web inspector; the rest of that window is in inspector.css. */
 .browai .inspector { padding: 6px 12px 0 10px; min-height: 32px; }
 .browai .inspector .space { padding: 0; }
+/* The row above the tools where the engine has no corner for our buttons. */
+.browai .tools { padding: 0 6px 4px 10px; }
+.browai .tools .space { padding: 0; }
 .browai .corner button:not(:disabled) { color: @quiet; }
 .browai .corner button:hover:not(:disabled) { color: @ink; }
 

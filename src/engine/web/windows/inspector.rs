@@ -10,11 +10,11 @@ use gtk::subclass::prelude::*;
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 use std::time::Duration;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GWL_STYLE, GetWindowTextW, GetWindowThreadProcessId, IsWindow, MoveWindow,
-    PostMessageW, SW_HIDE, SW_SHOW, SetParent, SetWindowLongPtrW, ShowWindow, WM_CLOSE, WS_CHILD,
-    WS_CLIPCHILDREN,
+    FindWindowExW, GWL_STYLE, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsWindow,
+    MoveWindow, PostMessageW, SW_HIDE, SW_SHOW, SetParent, SetWindowLongPtrW, ShowWindow, WM_CLOSE,
+    WS_CHILD, WS_CLIPCHILDREN,
 };
 use windows::core::w;
 
@@ -36,6 +36,8 @@ mod imp {
         /// The window of the engine, while it is open.
         pub window: Cell<Option<HWND>>,
         pub is_coming: Cell<bool>,
+        /// How much of that window is title and frame, on each side.
+        pub edge: Cell<RECT>,
         pub opened: Hooks<dyn Fn(&super::WebInspector) -> bool>,
         pub wanted: Hooks<dyn Fn(&super::WebInspector) -> bool>,
         pub closed: Hooks<dyn Fn(&super::WebInspector)>,
@@ -145,6 +147,9 @@ impl WebInspector {
         glib::timeout_add_local(WATCH, move || {
             // SAFETY: only asks.
             if unsafe { IsWindow(Some(window)) }.as_bool() {
+                if let (Some(inspector), Some(edge)) = (inspector.upgrade(), edge_of(window)) {
+                    inspector.hide_edge(edge);
+                }
                 return ControlFlow::Continue;
             }
             if let Some(inspector) = inspector.upgrade() {
@@ -160,6 +165,15 @@ impl WebInspector {
         });
     }
 
+    /// The title and the frame of the window stay outside of the place for the tools.
+    fn hide_edge(&self, edge: RECT) {
+        if self.imp().edge.replace(edge) != edge
+            && let Some(tools) = self.imp().tools.get()
+        {
+            self.settle(tools, true);
+        }
+    }
+
     /// Puts the tools into their place, or out of a place that goes.
     fn settle(&self, tools: &WebViewBase, stays: bool) {
         let Some(window) = self.imp().window.get() else {
@@ -168,13 +182,15 @@ impl WebInspector {
         let place = tools.window().filter(gdk::Window::has_native);
         let place = place.filter(|_| stays && tools.is_mapped());
         let (area, scale) = (tools.allocation(), tools.scale_factor());
+        let edge = self.imp().edge.get();
         // SAFETY: as in `take_in`; the place is there as long as the widget says so.
         unsafe {
             let parent = place.as_ref().map_or_else(aside, handle);
             tried(SetParent(window, Some(parent)).map(drop), "move its tools");
-            let (width, height) = (area.width() * scale, area.height() * scale);
+            let width = area.width() * scale + edge.left + edge.right;
+            let height = area.height() * scale + edge.top + edge.bottom;
             tried(
-                MoveWindow(window, 0, 0, width, height, true),
+                MoveWindow(window, -edge.left, -edge.top, width, height, true),
                 "fit its tools",
             );
             let is_seen = if place.is_some() { SW_SHOW } else { SW_HIDE };
@@ -205,6 +221,27 @@ fn place_for_tools(inspector: &WebInspector) -> WebViewBase {
     tools.connect_unmap(move |tools| settles(tools, false));
     tools.connect_unrealize(move |tools| settle(tools, false));
     tools
+}
+
+/// How far what a window shows is from its edges.
+fn edge_of(window: HWND) -> Option<RECT> {
+    let (mut whole, mut shown) = (RECT::default(), RECT::default());
+    let content = w!("Chrome_RenderWidgetHostHWND");
+    // SAFETY: only asks; what is written fits.
+    unsafe {
+        let content = FindWindowExW(Some(window), None, content, None).ok()?;
+        GetWindowRect(window, &mut whole).ok()?;
+        GetWindowRect(content, &mut shown).ok()?;
+    }
+    let edge = RECT {
+        left: shown.left - whole.left,
+        top: shown.top - whole.top,
+        right: whole.right - shown.right,
+        bottom: whole.bottom - shown.bottom,
+    };
+    let is_sound = |part: i32| (0..200).contains(&part);
+    let all = [edge.left, edge.top, edge.right, edge.bottom];
+    all.into_iter().all(is_sound).then_some(edge)
 }
 
 /// The windows with tools that the engine has open.
