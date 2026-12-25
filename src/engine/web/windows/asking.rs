@@ -74,6 +74,9 @@ impl Dialog {
         let Some(waits) = self.waits.take() else {
             return;
         };
+        if let Some(view) = self.view.upgrade() {
+            view.after_question();
+        }
         let answer = self.answer.take();
         let is_yes = self.is_confirmed.get() || answer.is_some();
         if self.kind == ScriptDialogType::BeforeUnloadConfirm
@@ -145,6 +148,7 @@ pub fn connect(view: &WebView, core: &Core) -> Result<()> {
 }
 
 fn open_dialog(view: &WebView, asked: ICoreWebView2ScriptDialogOpeningEventArgs) -> Result<()> {
+    view.before_question();
     let kind = match value(|kind| com!(asked.Kind(kind))) {
         COREWEBVIEW2_SCRIPT_DIALOG_KIND_ALERT => ScriptDialogType::Alert,
         COREWEBVIEW2_SCRIPT_DIALOG_KIND_CONFIRM => ScriptDialogType::Confirm,

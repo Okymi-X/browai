@@ -7,6 +7,7 @@ use gtk::cairo::{self, ImageSurface, RectangleInt, Region};
 use gtk::gdk;
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
+use gtk::subclass::prelude::*;
 use std::cell::{Cell, RefCell};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
@@ -95,9 +96,23 @@ impl Layers {
                     let _ = region.subtract(&shape);
                 }
             }
+            page.step_back(
+                left_of(&region) < STEPS_BACK * left_of(&Region::create_rectangle(&whole)),
+            );
             window.shape_combine_region(Some(&region), 0, 0);
         }
     }
+}
+
+/// A page of which less than this is left has something over all of it.
+const STEPS_BACK: f64 = 0.3;
+
+/// How much of a page can still be seen, in points.
+fn left_of(region: &Region) -> f64 {
+    let pieces = (0..region.num_rectangles()).map(|piece| region.rectangle(piece));
+    pieces
+        .map(|piece| f64::from(piece.width()) * f64::from(piece.height()))
+        .sum()
 }
 
 impl Card {
@@ -163,6 +178,11 @@ pub fn draw_ground(view: &WebView, context: &cairo::Context) {
     let (width, height) = (view.allocated_width(), view.allocated_height());
     let style = view.style_context();
     gtk::render_background(&style, context, 0.0, 0.0, width.into(), height.into());
+    if let Some(still) = &*view.imp().still.borrow() {
+        // Without it there is the plain ground, as there is where a page has nothing.
+        let _ = context.set_source_surface(still, 0.0, 0.0);
+        let _ = context.paint();
+    }
 }
 
 /// Says that a part of the window is only drawn over pages, and nobody uses it with the mouse.

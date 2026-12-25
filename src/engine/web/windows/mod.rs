@@ -26,6 +26,7 @@ mod loading;
 mod menu;
 mod over;
 mod permission;
+mod picture;
 mod policy;
 mod protocol;
 mod settings;

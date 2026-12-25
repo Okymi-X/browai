@@ -138,6 +138,7 @@ dependencies = [
  "glib-sys",
  "libc",
  "system-deps 9.0.1",
+ "windows-sys",
 ]
 
 [[package]]

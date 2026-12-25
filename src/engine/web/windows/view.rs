@@ -15,7 +15,7 @@ use super::policy::{PolicyDecision, PolicyDecisionType};
 use super::protocol::Protocol;
 use super::settings::Settings;
 use super::traffic::{URIRequest, WebResource};
-use super::{failing, input, keys, loading, over, start};
+use super::{failing, input, keys, loading, over, picture, start};
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD as BASE64;
 use gtk::cairo::{ImageSurface, Surface};
@@ -103,6 +103,9 @@ mod imp {
     pub struct WebView {
         pub core: OnceCell<Core>,
         pub waiting: Waiting,
+        /// Something covers all of it, and this is how it looked before that.
+        pub is_back: Cell<bool>,
+        pub still: RefCell<Option<Surface>>,
         /// The process of the page is on its way out, and what is asked of the page waits.
         pub is_ending: Cell<bool>,
         pub context: OnceCell<WebContext>,
@@ -442,6 +445,52 @@ impl WebView {
     pub(super) fn own_window(&self) -> Option<HWND> {
         let window = self.window().filter(gdk::Window::has_native)?;
         Some(handle(&window))
+    }
+
+    /// Leaves a still in its place while something lies over all of it. What is behind the
+    /// page shows through that; the page itself, in a window of its own, cannot.
+    pub(super) fn step_back(&self, is_back: bool) {
+        if self.imp().is_back.replace(is_back) == is_back {
+            return;
+        }
+        self.queue_draw();
+        if !is_back {
+            self.imp().still.take();
+        } else if self.imp().still.borrow().is_none() {
+            picture::take(self, |view, still| {
+                if view.imp().is_back.get() {
+                    view.keep(still);
+                    view.queue_draw();
+                }
+            });
+        }
+    }
+
+    /// Keeps how it looks for `step_back`, from which nobody can have it once a question has
+    /// stopped the page.
+    pub(super) fn before_question(&self) {
+        if self.imp().is_back.get() || start::is_hidden() {
+            return;
+        }
+        if let Some(window) = self.own_window() {
+            let scale = self.scale_factor();
+            let size = (self.allocated_width(), self.allocated_height());
+            let still = picture::print(window, (size.0 * scale, size.1 * scale));
+            still.into_iter().for_each(|still| self.keep(still));
+        }
+    }
+
+    /// The question is answered.
+    pub(super) fn after_question(&self) {
+        if !self.imp().is_back.get() {
+            self.imp().still.take();
+        }
+    }
+
+    fn keep(&self, still: Surface) {
+        let scale = f64::from(self.scale_factor());
+        still.set_device_scale(scale, scale);
+        self.imp().still.replace(Some(still));
     }
 
     /// Puts the page into the window of the widget.
