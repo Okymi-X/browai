@@ -3,13 +3,13 @@
 use super::{Browser, FIRST_SPACE, no_tab};
 use crate::browser::library::{SavedTab, SavedTabs};
 use crate::browser::tabs::{Body, Closed, Sleeper, Space, Tab, TabInfo};
+use crate::engine::web::{self, BackForwardListExt, MediaCaptureState, WebView, WebViewExt};
 use crate::page::{Origin, Page};
 use anyhow::{Result, anyhow, bail};
 use gtk::glib;
 use gtk::prelude::*;
 use std::rc::Rc;
 use std::time::Instant;
-use webkit2gtk::{BackForwardListExt, MediaCaptureState, WebView, WebViewExt};
 
 const REOPENABLE: usize = 20;
 const MAX_NAME: usize = 40;
@@ -53,6 +53,7 @@ impl Browser {
     fn build_page(&self, origin: &Origin<'_>) -> Rc<Page> {
         let page = Page::new(origin, self.shell.cursor.clone(), &self.this, &self.config);
         self.dress(&page, "");
+        web::let_person_in(&page.view, self.person_in_control());
         page.view.show();
         self.shell.add(&page.view);
         page
@@ -237,7 +238,7 @@ impl Browser {
             .find(|page| page.view == *view)
     }
 
-    fn tab_of(&self, view: &WebView) -> Option<u32> {
+    pub(super) fn tab_of(&self, view: &WebView) -> Option<u32> {
         let tabs = self.tabs.borrow();
         tabs.iter()
             .find_map(|tab| tab.page().filter(|page| page.view == *view).map(|_| tab.id))
@@ -376,6 +377,7 @@ impl Browser {
 
     /// Closes a tab for the person. A page can ask first whether to leave it.
     pub(crate) fn remove_tab(&self, id: u32) {
+        self.answered(id);
         match self.awake_page(id) {
             // `close_view` follows.
             Some(page) => page.close(),
@@ -438,6 +440,7 @@ impl Browser {
 
     /// Closes the tabs. Pinned ones stay in the list, asleep.
     pub fn close_all(&self) {
+        self.notice.withdraw();
         self.save_tabs();
         let mut tabs = self.tabs.take();
         for tab in &mut tabs {

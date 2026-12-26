@@ -1,5 +1,6 @@
 //! Combines what the frame scripts see into one view of the page.
 
+use crate::engine::web::WebViewExt;
 use crate::page::Page;
 use crate::page::frames::{Frame, Token};
 use crate::sight::refs::Refs;
@@ -10,10 +11,11 @@ use futures_util::future::join_all;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
-use webkit2gtk::WebViewExt;
 
 const MAX_MARKS: usize = 150;
 const MAX_FOUND: usize = 20;
+/// Of things with the same name, as many are told apart.
+const MAX_NAMED: usize = 8;
 const MAX_DEPTH: usize = 6;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -112,6 +114,17 @@ pub struct Found {
     pub on_screen: bool,
 }
 
+impl Found {
+    fn new(refs: &Refs, token: &Token, raw: RawFound) -> Self {
+        Self {
+            number: refs.number(token, raw.element.id),
+            about: raw.element,
+            text: raw.text,
+            on_screen: raw.on_screen,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct Placement {
     point: [f64; 2],
@@ -175,20 +188,13 @@ pub async fn survey(page: &Page, refs: &Refs) -> Result<Survey> {
     let top = seen.remove(&main.token).ok_or_else(|| {
         failure.unwrap_or_else(|| anyhow!("the page changed while it was being read"))
     })?;
-    let (width, height) = page.size();
-    let window = Rect {
-        x: 0.0,
-        y: 0.0,
-        width,
-        height,
-    };
     let mut survey = Survey {
         elements: Vec::new(),
         hidden: 0,
         focused: None,
         scroll: top.scroll.clone(),
     };
-    let mut waiting = vec![(main, top, (0.0, 0.0), window)];
+    let mut waiting = vec![(main, top, (0.0, 0.0), whole(page))];
     while let Some((frame, collected, origin, clip)) = waiting.pop() {
         for child in &collected.frames {
             let path = child_path(&frame, child.index);
@@ -312,13 +318,55 @@ pub async fn find(page: &Page, refs: &Refs, text: &str) -> Result<Vec<Found>> {
         .flat_map(|(token, list)| list.into_iter().map(move |item| (token.clone(), item)));
     Ok(found
         .take(MAX_FOUND)
-        .map(|(token, item)| Found {
-            number: refs.number(&token, item.element.id),
-            about: item.element,
-            text: item.text,
-            on_screen: item.on_screen,
-        })
+        .map(|(token, item)| Found::new(refs, &token, item))
         .collect())
+}
+
+/// What something that is named has to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seeking {
+    Anything,
+    /// It takes what is typed.
+    Field,
+    /// It has options to choose from.
+    List,
+}
+
+impl Seeking {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Anything => "any",
+            Self::Field => "field",
+            Self::List => "list",
+        }
+    }
+}
+
+/// What fits a name best, in all frames. Several only when they fit equally well.
+pub async fn named(page: &Page, refs: &Refs, name: &str, seeking: Seeking) -> Vec<Found> {
+    #[derive(Deserialize)]
+    struct Named {
+        rank: i32,
+        found: Vec<RawFound>,
+    }
+    let calls = page.frames.all().into_iter().map(|frame| async move {
+        let args = json!({ "text": name, "kind": seeking.word(), "limit": MAX_NAMED });
+        let named = page.frames.call::<Named>(&frame.token, "named", args).await;
+        // A subframe that went away has nothing of that name.
+        let mut named = named.ok().filter(|named| !named.found.is_empty())?;
+        let is_seen = matches!(placed(page, &frame.path).await, Some((_, Some(_))));
+        for one in &mut named.found {
+            one.on_screen &= is_seen;
+        }
+        Some((frame.token, named))
+    });
+    let all: Vec<_> = join_all(calls).await.into_iter().flatten().collect();
+    let best = all.iter().map(|(_, named)| named.rank).min();
+    all.into_iter()
+        .filter(|(_, named)| Some(named.rank) == best)
+        .flat_map(|(token, named)| named.found.into_iter().map(move |one| (token.clone(), one)))
+        .map(|(token, item)| Found::new(refs, &token, item))
+        .collect()
 }
 
 /// Scrolls an element into view and says where to click it.
@@ -410,20 +458,38 @@ pub async fn changes(page: &Page, refs: &Refs, since: u64) -> (Vec<Change>, usiz
     (all, more)
 }
 
-/// Where a frame begins in the view, or nothing when it cannot be seen.
+/// Where a frame begins in the view, or nothing when it is not shown.
 async fn origin(page: &Page, path: &[usize]) -> Option<(f64, f64)> {
-    let (mut x, mut y) = (0.0, 0.0);
+    Some(placed(page, path).await?.0)
+}
+
+/// Where a frame begins in the view, and what of it is in sight.
+async fn placed(page: &Page, path: &[usize]) -> Option<((f64, f64), Option<Rect>)> {
+    let zoom = page.view.zoom_level();
+    let mut start = (0.0, 0.0);
+    let mut in_sight = Some(whole(page));
     for depth in 0..path.len() {
         let parent = page.frames.at(&path[..depth])?;
         let index = json!({ "index": path[depth] });
         let found = page
             .frames
             .call::<Option<FrameBox>>(&parent.token, "frameBox", index);
-        let area = found.await.ok()??.area;
-        (x, y) = (x + area[0], y + area[1]);
+        let area = found.await.ok()??.area.map(|side| side * zoom);
+        let area = shifted(area, start);
+        start = (area.x, area.y);
+        in_sight = in_sight.and_then(|part| overlap(area, part));
     }
-    let zoom = page.view.zoom_level();
-    Some((x * zoom, y * zoom))
+    Some((start, in_sight))
+}
+
+fn whole(page: &Page) -> Rect {
+    let (width, height) = page.size();
+    Rect {
+        x: 0.0,
+        y: 0.0,
+        width,
+        height,
+    }
 }
 
 fn child_path(frame: &Frame, index: i64) -> Vec<usize> {

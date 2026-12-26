@@ -1,8 +1,7 @@
 //! The frame of the window: round corners, edges to resize it, places to move it, and the
 //! three controls at the top of the sidebar.
 
-use crate::shell::widgets;
-use crate::shell::widgets::{call, icon_button, point_together, row};
+use crate::shell::widgets::{Icon, call, point_together, row, sign};
 use crate::shell::window::desktop;
 use gtk::glib;
 use gtk::prelude::*;
@@ -24,13 +23,17 @@ impl Controls {
     pub fn new() -> Self {
         let controls = Self {
             widget: row(0, "controls"),
-            close: icon_button("window-close-symbolic", "Close"),
-            hide: icon_button("window-minimize-symbolic", desktop::hiding()),
-            enlarge: icon_button("window-maximize-symbolic", "Enlarge"),
+            close: gtk::Button::new(),
+            hide: gtk::Button::new(),
+            enlarge: gtk::Button::new(),
         };
         controls.widget.set_valign(gtk::Align::Center);
-        for button in [&controls.close, &controls.hide, &controls.enlarge] {
-            shrink_sign(button);
+        for (button, icon, name) in [
+            (&controls.close, Icon::Close, "Close"),
+            (&controls.hide, Icon::Less, desktop::hiding()),
+            (&controls.enlarge, Icon::Enlarge, "Enlarge"),
+        ] {
+            show_sign(button, icon, name);
             controls.widget.add(button);
         }
         // All three show their signs together, because they are read as one group.
@@ -62,26 +65,21 @@ impl Controls {
         let button = self.enlarge.clone();
         window.connect_is_maximized_notify(move |window| {
             let (icon, name) = if window.is_maximized() {
-                ("window-restore-symbolic", "Back to its size")
+                (Icon::Restore, "Back to its size")
             } else {
-                ("window-maximize-symbolic", "Enlarge")
+                (Icon::Enlarge, "Enlarge")
             };
-            button.set_image(Some(&widgets::icon(icon)));
-            shrink_sign(&button);
-            call(&button, name);
+            show_sign(&button, icon, name);
         });
     }
 }
 
-fn shrink_sign(button: &gtk::Button) {
-    if let Some(sign) = button
-        .image()
-        .and_then(|sign| sign.downcast::<gtk::Image>().ok())
-    {
-        sign.set_pixel_size(SIGN);
-        sign.set_halign(gtk::Align::Center);
-        sign.set_valign(gtk::Align::Center);
-    }
+fn show_sign(button: &gtk::Button, icon: Icon, name: &str) {
+    let sign = sign(icon, SIGN);
+    sign.set_halign(gtk::Align::Center);
+    sign.set_valign(gtk::Align::Center);
+    button.set_image(Some(&sign));
+    call(button, name);
 }
 
 fn enlarge_or_restore(window: &gtk::Window) {

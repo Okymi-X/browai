@@ -1,10 +1,10 @@
 //! Files saved by websites.
 
+use crate::engine::web::{Download, DownloadExt, WebContext, WebContextExt};
 use crate::settings::policy;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use webkit2gtk::{Download, DownloadExt, WebContext, WebContextExt};
 
 #[derive(Default)]
 pub struct Downloads {

@@ -3,10 +3,15 @@
 
 use crate::browser::Browser;
 use crate::browser::signing::{Guard, PasskeyAsk};
+use crate::engine::web::{
+    AuthenticationRequest, AuthenticationRequestExt, FileChooserRequest, FileChooserRequestExt,
+    ScriptDialog, ScriptDialogType,
+};
 use crate::page::Page;
 use crate::page::prompt::{Answer, Prompt, option_labels};
 use crate::settings::options::Permission;
 use crate::settings::policy::is_this_computer;
+use crate::shell::size::px;
 use crate::shell::widgets::{
     clear, hinted, host, keep_keyboard, paragraph, row, set_class, short_label,
 };
@@ -17,10 +22,6 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
-use webkit2gtk::{
-    AuthenticationRequest, AuthenticationRequestExt, FileChooserRequest, FileChooserRequestExt,
-    ScriptDialog, ScriptDialogType,
-};
 
 const WIDTH: i32 = 420;
 /// The least that stays free beside the card, and the most above it.
@@ -114,7 +115,7 @@ impl Question {
             name: Field::new("Name"),
             password: Field::new("Password"),
             pin: Field::new("PIN for passkeys"),
-            accounts: gtk::Box::new(gtk::Orientation::Vertical, 6),
+            accounts: gtk::Box::new(gtk::Orientation::Vertical, px(6)),
             buttons: row(8, "answers"),
             no: gtk::Button::new(),
             yes: gtk::Button::new(),
@@ -143,7 +144,7 @@ impl Question {
         for button in [&self.no, &self.yes] {
             self.buttons.pack_start(button, true, true, 0);
         }
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        let column = gtk::Box::new(gtk::Orientation::Vertical, px(10));
         column.style_context().add_class("question");
         for part in [
             self.title.upcast_ref::<gtk::Widget>(),
@@ -423,13 +424,14 @@ impl Question {
             return;
         };
         let (width, height) = (page.allocated_width(), page.allocated_height());
-        let width = WIDTH.min(width - 2 * MARGIN);
+        let width = px(WIDTH).min(width - 2 * px(MARGIN));
         self.card.set_size_request(width, -1);
-        self.card.set_margin_top((height / 8).clamp(MARGIN, TOP));
+        self.card
+            .set_margin_top((height / 8).clamp(px(MARGIN), px(TOP)));
         // As high as the text needs, up to a third of the page.
         let (_, needed) = self.says.preferred_height_for_width(width - self.inset());
         self.scroller
-            .set_size_request(-1, needed.min((height / 3).max(MARGIN)));
+            .set_size_request(-1, needed.min((height / 3).max(px(MARGIN))));
     }
 
     /// What the outline and the space inside it take from the width of the card.
@@ -598,6 +600,11 @@ fn words(prompt: &Prompt, site: &str) -> Words {
                 "Not now",
                 "Save",
             )
+        },
+        Prompt::Stuck => Words {
+            hint: "One of its scripts does not come to an end. Loading the page again loses what you entered there.".into(),
+            is_risky: true,
+            ..card(format!("{site} does not answer"), "Keep waiting", "Load again")
         },
         Prompt::Passkey(ask) => Words {
             is_sudden: true,

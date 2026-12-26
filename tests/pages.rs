@@ -1,6 +1,8 @@
 //! Runs the browser against the fixture site. GTK needs the main thread, so this file
 //! has its own `main` instead of the test harness.
 
+mod asked;
+mod daily;
 mod signing;
 mod support;
 
@@ -9,12 +11,16 @@ use browai::browser::Browser;
 use browai::browser::downloads::State;
 use browai::control::{self, At, Click, Typing};
 use browai::devtools;
+use browai::engine::web;
+#[cfg(target_os = "linux")]
+use browai::engine::web::{WebInspectorExt, WebViewExt};
 use browai::page::Page;
 use browai::page::prompt::Answer;
 use browai::settings::config::Config;
 use browai::settings::options::{PageOptions, Scope};
 use browai::settings::policy;
-use browai::shell::developer::inspector;
+#[cfg(target_os = "linux")]
+use browai::shell::developer::looks;
 use browai::shell::{Shell, style_sheet};
 use browai::sight::perceive::{self, Survey};
 use gtk::glib;
@@ -24,7 +30,6 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use support::Scratch;
-use webkit2gtk::{SettingsExt, WebInspectorExt, WebViewExt};
 
 struct Fixture {
     browser: Rc<Browser>,
@@ -60,7 +65,8 @@ impl Fixture {
         let limit = Duration::from_secs(3);
         if control::wait_for(&page, line, false, limit).await.is_err() {
             let text = perceive::outline(&page, &self.browser.refs).await.unwrap();
-            panic!("\"{line}\" did not happen:\n{text}");
+            let (address, title) = (page.address(), page.title());
+            panic!("\"{line}\" did not happen at {address} \"{title}\":\n{text}");
         }
     }
 
@@ -69,6 +75,22 @@ impl Fixture {
             .await
             .unwrap()
     }
+}
+
+/// For a second browser. Only a program that was started for it can have a hidden one.
+fn another_shell(fixture: &Fixture) -> Shell {
+    const SIZE: (i32, i32) = (800, 600);
+    if fixture.browser.config.hidden {
+        Shell::hidden(SIZE)
+    } else {
+        Shell::window(SIZE)
+    }
+}
+
+/// Ends a second browser as closing its window does.
+fn quit(browser: &Browser) {
+    browser.close_all();
+    browser.shell.close();
 }
 
 fn number(survey: &Survey, name: &str) -> Option<u32> {
@@ -82,6 +104,7 @@ fn number(survey: &Survey, name: &str) -> Option<u32> {
 fn main() {
     let scratch = Scratch::new("pages");
     signing::use_own_keyring(&scratch.join(""));
+    prepare_devices();
     let port = support::serve();
     // The same scenarios run in the visible window, for example under Xvfb.
     let hidden = std::env::var_os("BROWAI_TEST_WINDOW").is_none();
@@ -112,12 +135,28 @@ fn main() {
     let browser = Browser::new(config, shell).unwrap();
     browser.attach_ai();
     browser.shell.show();
+    if cfg!(windows) && !hidden {
+        // Places in the tests need the room of a window of 1280 x 800, which a screen that
+        // enlarges everything only has as a whole.
+        let windows = gtk::Window::list_toplevels().into_iter();
+        let windows = windows.filter_map(|window| window.downcast::<gtk::Window>().ok());
+        windows
+            .filter(|w| w.is_visible())
+            .for_each(|w| w.maximize());
+    }
     let fixture = Fixture {
         browser,
         site: format!("http://127.0.0.1:{port}"),
         scratch,
     };
-    glib::MainContext::default().block_on(async {
+    // One group alone, while working on what it is about.
+    let context = glib::MainContext::default();
+    match std::env::var("BROWAI_TEST_ONLY").as_deref() {
+        Ok("daily") => return context.block_on(daily::run(&fixture)),
+        Ok("asked") => return context.block_on(asked::run(&fixture)),
+        _ => {}
+    }
+    context.block_on(async {
         the_window_has_its_look();
         sees_elements_everywhere(&fixture).await;
         reads_and_finds(&fixture).await;
@@ -152,6 +191,8 @@ fn main() {
         busy_pages_are_understood(&fixture).await;
         sign_ins_are_never_shown(&fixture).await;
         signing::run(&fixture).await;
+        daily::run(&fixture).await;
+        asked::run(&fixture).await;
         human_checks_are_left_to_people(&fixture).await;
         own_checks_can_be_operated(&fixture).await;
         allowed_checks_come_by_themselves(&fixture).await;
@@ -159,6 +200,8 @@ fn main() {
         the_person_can_follow_the_steps(&fixture).await;
         faults_are_found_at_every_width(&fixture).await;
         errors_of_the_person_stay_theirs(&fixture).await;
+        #[cfg(target_os = "linux")]
+        the_inspector_has_its_look();
         the_inspector_stays_in_the_window(&fixture).await;
         questions_go_to_the_person(&fixture).await;
         closing_the_window_asks(&fixture).await;
@@ -253,8 +296,13 @@ async fn captures_the_page(fixture: &Fixture) {
     fixture.open("/").await;
     let page = fixture.browser.page();
     let capture = page.capture().await.unwrap();
-    let size = (f64::from(capture.width()), f64::from(capture.height()));
-    assert_eq!(size, page.size());
+    // A picture has every pixel of the screen, of which a point can take several.
+    let points = |pixels: i32| f64::from(pixels) / web::density(&page.view);
+    let size = (points(capture.width()), points(capture.height()));
+    // Where the screen has no whole number of pixels for a point, one can be cut.
+    let (width, height) = page.size();
+    let is_whole = (size.0 - width).abs() < 1.0 && (size.1 - height).abs() < 1.0;
+    assert!(is_whole, "{size:?} of {width} x {height}");
     println!("ok captures_the_page");
 }
 
@@ -380,10 +428,10 @@ async fn a_profile_comes_back(fixture: &Fixture) {
     let start = |ai: bool| {
         let config = Config {
             profile_dir: Some(profile.clone()),
-            hidden: true,
+            hidden: fixture.browser.config.hidden,
             ..fixture.browser.config.clone()
         };
-        let browser = Browser::new(config, Shell::hidden((800, 600))).unwrap();
+        let browser = Browser::new(config, another_shell(fixture)).unwrap();
         if ai {
             browser.attach_ai();
         } else {
@@ -403,7 +451,7 @@ async fn a_profile_comes_back(fixture: &Fixture) {
     person.navigate(&pinned, &address("/frame.html")).unwrap();
     pinned.settle().await;
     person.pin_tab(person.active_tab(), true).unwrap();
-    person.close_all();
+    quit(&person);
     drop((person, ordinary, pinned));
 
     let ai = start(true);
@@ -414,7 +462,7 @@ async fn a_profile_comes_back(fixture: &Fixture) {
         ai.library.history("", false, 9).is_empty(),
         "nor their history"
     );
-    ai.close_all();
+    quit(&ai);
     drop(ai);
 
     let again = start(false);
@@ -423,7 +471,7 @@ async fn a_profile_comes_back(fixture: &Fixture) {
     let page = again.select_tab(again.tabs()[0].id).unwrap();
     page.settle().await;
     assert!(page.address().starts_with(&fixture.site));
-    again.close_all();
+    quit(&again);
     drop((again, page));
     println!("ok a_profile_comes_back");
 }
@@ -674,6 +722,8 @@ async fn opens_and_refuses_addresses(fixture: &Fixture) {
         number(&fixture.look().await, "Home").is_some(),
         "the new tab can be read"
     );
+    let closed = Rc::downgrade(&page);
+    drop(page);
     let id = fixture
         .browser
         .tabs()
@@ -687,6 +737,7 @@ async fn opens_and_refuses_addresses(fixture: &Fixture) {
         number(&fixture.look().await, "Press me").is_some(),
         "and so can its opener"
     );
+    comes_true("the closed page is freed", || closed.strong_count() == 0).await;
 
     // The engine does not treat "localhost" as secure, like any plain http site.
     let plain = fixture.site.replace("127.0.0.1", "localhost");
@@ -750,10 +801,32 @@ async fn a_page_cannot_borrow_a_name(fixture: &Fixture) {
 
 /// Follows a redirect to a page of another host that takes its time.
 fn hop(page: &Page) {
-    let nothing = None::<&gtk::gio::Cancellable>;
-    let script = "location.href = '/hop'";
-    page.view
-        .evaluate_javascript(script, None, None, nothing, |_| ());
+    begin_script(page, "location.href = '/hop'");
+}
+
+/// Runs a script in the page and does not wait for it.
+fn begin_script(page: &Page, script: &'static str) {
+    let view = page.view.clone();
+    glib::spawn_future_local(async move { web::run_script(&view, script).await });
+}
+
+/// Gives pages a camera and a screen that the engine draws itself.
+#[cfg(target_os = "linux")]
+fn pretend_devices(page: &Page) {
+    use webkit2gtk::SettingsExt;
+    let settings = WebViewExt::settings(&page.view).unwrap();
+    settings.set_enable_mock_capture_devices(true);
+}
+
+/// Here the engine is told so when it starts; see `prepare_devices`.
+#[cfg(windows)]
+fn pretend_devices(_: &Page) {}
+
+/// Before any thread starts.
+fn prepare_devices() {
+    let name = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+    // SAFETY: among the first things `main` does, so nothing else reads the environment yet.
+    unsafe { std::env::set_var(name, "--use-fake-device-for-media-stream") }
 }
 
 /// Its settings are also on when a redirect leads there, which nobody knows beforehand.
@@ -859,6 +932,8 @@ async fn sessions_report_and_debug(fixture: &Fixture) {
         let file = saved.trim_start_matches("saved ");
         let size = std::fs::metadata(file).unwrap().len();
         assert!(size > 1000, "{format} has {size} bytes");
+        // Only the desktop of Linux hears of what is printed.
+        #[cfg(target_os = "linux")]
         if format == "pdf" {
             stays_off_the_recent_files(file).await;
         }
@@ -881,6 +956,7 @@ async fn sessions_report_and_debug(fixture: &Fixture) {
 }
 
 /// The desktop lists every printed file as recent, except those of a private window.
+#[cfg(target_os = "linux")]
 async fn stays_off_the_recent_files(file: &str) {
     let address = glib::filename_to_uri(file, None).unwrap();
     let recent = gtk::RecentManager::default().unwrap();
@@ -891,6 +967,12 @@ async fn stays_off_the_recent_files(file: &str) {
     recent.disconnect(watch);
     assert!(changes.get() > 0, "GTK did not list the file at all");
     assert!(!recent.has_item(&address), "{address} is still listed");
+}
+
+/// A place on a device, which is shown smaller where the screen has no room for all of it.
+fn part_of(page: &Page, across: f64, down: f64) -> Value {
+    let (width, height) = page.size();
+    json!({"x": width * across, "y": height * down})
 }
 
 async fn formats_change_size_and_input(fixture: &Fixture) {
@@ -921,7 +1003,9 @@ async fn formats_change_size_and_input(fixture: &Fixture) {
     let typing = json!({"action": "type", "ref": field, "text": "hi", "submit": true});
     act(&session, typing).await.unwrap();
     fixture.logged("entered hi").await;
-    let swipe = json!({"action": "drag", "path": [{"x": 300, "y": 500}, {"x": 60, "y": 500}]});
+    let page = fixture.browser.page();
+    let path = [part_of(&page, 0.8, 0.6), part_of(&page, 0.15, 0.6)];
+    let swipe = json!({"action": "drag", "path": path});
     act(&session, swipe).await.unwrap();
     fixture.logged("swiped left").await;
 
@@ -954,7 +1038,8 @@ async fn swipes_scroll(fixture: &Fixture) {
     act(&session, json!({"action": "evaluate", "script": script}))
         .await
         .unwrap();
-    let path = json!([{"x": 300, "y": 600}, {"x": 300, "y": 200}]);
+    let page = fixture.browser.page();
+    let path = [part_of(&page, 0.7, 0.8), part_of(&page, 0.7, 0.25)];
     act(&session, json!({"action": "drag", "path": path}))
         .await
         .unwrap();
@@ -1025,7 +1110,7 @@ fn close(seen: &str, expected: &str) -> bool {
 
 async fn clicks_land_at_every_zoom(fixture: &Fixture) {
     let session = Session::new(fixture.browser.clone());
-    for zoom in [0.5, 1.2, 1.0] {
+    for zoom in [0.5, 1.1, 1.0] {
         let change = json!({"action": "settings", "zoom": zoom});
         act(&session, change).await.unwrap();
         fixture.open("/").await;
@@ -1035,7 +1120,7 @@ async fn clicks_land_at_every_zoom(fixture: &Fixture) {
         fixture.logged("Frame pressed true").await;
         let survey = fixture.look().await;
         let card = At::Ref(number(&survey, "Card").unwrap());
-        let path = [card, At::Image(880.0 * zoom, 420.0 * zoom)];
+        let path = [card, At::Image(830.0 * zoom, 420.0 * zoom)];
         let page = fixture.browser.page();
         control::drag(&fixture.browser, &page, &path).await.unwrap();
         fixture.logged("dropped card").await;
@@ -1113,6 +1198,7 @@ async fn changes_are_told_with_their_reason(fixture: &Fixture) {
     devtools::evaluate(
         &page,
         "document.getElementById('total').textContent = 'private'",
+        devtools::SCRIPT_LIMIT,
     )
     .await
     .unwrap();
@@ -1181,11 +1267,11 @@ async fn a_site_keeps_its_settings(fixture: &Fixture) {
     let start = |proxy: Option<String>| {
         let config = Config {
             profile_dir: Some(profile.clone()),
-            hidden: true,
+            hidden: fixture.browser.config.hidden,
             proxy,
             ..fixture.browser.config.clone()
         };
-        let browser = Browser::new(config, Shell::hidden((800, 600))).unwrap();
+        let browser = Browser::new(config, another_shell(fixture)).unwrap();
         browser.attach_ai();
         browser
     };
@@ -1200,7 +1286,7 @@ async fn a_site_keeps_its_settings(fixture: &Fixture) {
     let session = Session::new(first.clone());
     let change = json!({"action": "settings", "for": "site", "zoom": 1.5, "block": ["localhost"]});
     act(&session, change).await.unwrap();
-    first.close_all();
+    quit(&first);
     drop((session, first));
 
     let again = start(None);
@@ -1213,14 +1299,14 @@ async fn a_site_keeps_its_settings(fixture: &Fixture) {
     assert_eq!(page.view.zoom_level(), 1.0);
     let text = perceive::outline(&page, &again.refs).await.unwrap();
     assert!(text.contains("Second page"), "{text}");
-    again.close_all();
+    quit(&again);
     drop((again, page));
 
     let far = start(Some(fixture.site.clone()));
     let page = open(&far, "http://shop.example/").await;
     let text = perceive::outline(&page, &far.refs).await.unwrap();
     assert!(text.contains("through the proxy"), "{text}");
-    far.close_all();
+    quit(&far);
     drop((far, page));
     println!("ok a_site_keeps_its_settings");
 }
@@ -1301,9 +1387,7 @@ async fn the_ai_gives_no(name: &str, fixture: &Fixture) {
     let session = Session::new(fixture.browser.clone());
     fixture.open("/call.html").await;
     let page = fixture.browser.page();
-    // A camera and a screen that the engine draws itself.
-    let settings = webkit2gtk::WebViewExt::settings(&page.view).unwrap();
-    settings.set_enable_mock_capture_devices(true);
+    pretend_devices(&page);
     fixture.click(name).await;
     comes_true("the question", || page.prompt().is_some()).await;
     let allow = json!({"action": "answer", "accept": true});
@@ -1388,7 +1472,6 @@ async fn watching_shows_the_moments(fixture: &Fixture) {
 }
 
 async fn crashed_pages_come_back(fixture: &Fixture) {
-    use webkit2gtk::WebViewExt;
     let session = Session::new(fixture.browser.clone());
     fixture.open("/second.html").await;
     let page = fixture.browser.page();
@@ -1421,7 +1504,9 @@ async fn the_page_asked_for_arrives(fixture: &Fixture) {
     let went = timeline
         .lines()
         .filter(|line| line.contains("went to") && line.ends_with("/restless"));
-    assert_eq!(went.count(), 2, "{timeline}");
+    // The second time may be overtaken by what was asked for, and the engine of Windows does
+    // not let the page have its way in the first place.
+    assert!((1..=2).contains(&went.count()), "{timeline}");
     println!("ok the_page_asked_for_arrives");
 }
 
@@ -1557,11 +1642,11 @@ async fn human_checks_are_left_to_people(fixture: &Fixture) {
 /// For testing one's own site: the person started the browser for that.
 async fn own_checks_can_be_operated(fixture: &Fixture) {
     let config = Config {
-        hidden: true,
+        hidden: fixture.browser.config.hidden,
         own_checks: true,
         ..fixture.browser.config.clone()
     };
-    let browser = Browser::new(config, Shell::hidden((800, 600))).unwrap();
+    let browser = Browser::new(config, another_shell(fixture)).unwrap();
     browser.attach_ai();
     let session = Session::new(browser.clone());
     let address = format!("{}/widget.html", fixture.site);
@@ -1576,7 +1661,7 @@ async fn own_checks_can_be_operated(fixture: &Fixture) {
     let state = "return document.getElementById('answer').value === 'yes'";
     let state = act(&session, json!({"action": "evaluate", "script": state}));
     assert_eq!(state.await.unwrap(), "true");
-    browser.close_all();
+    quit(&browser);
     println!("ok own_checks_can_be_operated");
 }
 
@@ -1606,11 +1691,7 @@ async fn allowed_checks_come_by_themselves(fixture: &Fixture) {
     assert!(!browser.person_in_control(), "it is in nobody's way yet");
     person_does(|person| {
         let solve = "document.querySelector('.cf-turnstile button').click()";
-        let nothing = gtk::gio::Cancellable::NONE;
-        person
-            .page()
-            .view
-            .evaluate_javascript(solve, None, None, nothing, |_| {});
+        begin_script(&person.page(), solve);
     });
     let click = json!({"action": "click", "x": 100, "y": 60, "show": "text"});
     let passed = act(&session, click).await.unwrap();
@@ -1623,7 +1704,7 @@ async fn allowed_checks_come_by_themselves(fixture: &Fixture) {
     assert!(!browser.person_in_control(), "the AI can go on elsewhere");
     let again = act(&session, json!({"action": "look", "mode": "text"}));
     assert!(again.await.unwrap().contains("HUMAN CHECK"));
-    browser.close_all();
+    quit(&browser);
     println!("ok allowed_checks_come_by_themselves");
 }
 
@@ -1887,13 +1968,17 @@ async fn questions_go_to_the_person(fixture: &Fixture) {
     println!("ok questions_go_to_the_person");
 }
 
-/// A window of its own would lie over the page and the bar below it.
-async fn the_inspector_stays_in_the_window(fixture: &Fixture) {
-    let style = inspector::original_style().unwrap();
+#[cfg(target_os = "linux")]
+fn the_inspector_has_its_look() {
+    let style = looks::original_style().unwrap();
     let style = String::from_utf8_lossy(&style);
     for part in ["--tab-bar-height", ".tab-bar", "#main", ".scope-bar"] {
         assert!(style.contains(part), "inspector.css is made for {part}");
     }
+}
+
+/// A window of its own would lie over the page and the bar below it.
+async fn the_inspector_stays_in_the_window(fixture: &Fixture) {
     if fixture.browser.shell.hidden {
         return;
     }

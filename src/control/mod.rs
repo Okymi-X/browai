@@ -6,6 +6,7 @@ pub mod input;
 
 use crate::ai::actions::MouseAct;
 use crate::browser::Browser;
+use crate::engine::web::{self, WebViewExt};
 use crate::page::Page;
 use crate::sight::perceive::{self, Target};
 use crate::sight::vision::{Rect, View};
@@ -16,8 +17,9 @@ use input::{Button, Key};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
-use webkit2gtk::WebViewExt;
 
+/// Where the cursor looks while it types.
+const AT_ITS_TIP: (f64, f64) = (-0.9, -0.7);
 /// Between two steps of the wheel.
 const NOTCH: Duration = Duration::from_millis(16);
 const PRESS: Duration = Duration::from_millis(35);
@@ -174,8 +176,10 @@ pub async fn drag(browser: &Browser, page: &Page, path: &[At]) -> Result<String>
     let none = ModifierType::empty();
     hand::glide(page, start, none).await?;
     hand::press(page, Button::Left, none)?;
-    for point in points {
-        hand::glide(page, point, none).await?;
+    if let [end] = points[..] {
+        hand::glide(page, end, none).await?;
+    } else {
+        hand::draw(page, &points).await?;
     }
     glib::timeout_future(PRESS).await;
     hand::let_go(page, none)?;
@@ -222,9 +226,11 @@ pub async fn scroll(
         _ => "scrolling sideways",
     });
     hand::glide(page, point, ModifierType::empty()).await?;
-    let notch = notch_length(height);
+    let notch = web::notch_length(height);
     let steps = (dx.abs().max(dy.abs()) / notch).ceil().clamp(1.0, 60.0);
+    let toward = |by: f64| if by == 0.0 { 0.0 } else { by.signum() };
     for _ in 0..steps as u32 {
+        page.cursor.work((toward(dx), toward(dy)));
         input::wheel(&page.view, point, (dx / notch / steps, dy / notch / steps))?;
         glib::timeout_future(NOTCH).await;
     }
@@ -244,11 +250,6 @@ fn way(dx: f64, dy: f64) -> String {
     } else {
         parts.join(" and ")
     }
-}
-
-/// WebKitGTK moves this far per wheel notch, depending on the page height.
-fn notch_length(height: f64) -> f64 {
-    height.powf(2.0 / 3.0)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -325,6 +326,7 @@ async fn has_focus(page: &Page) -> Result<bool> {
 
 async fn stroke(page: &Page, state: ModifierType, key: Key, hold: Duration) -> Result<()> {
     input::key(&page.view, key, true, state)?;
+    page.cursor.work(AT_ITS_TIP);
     glib::timeout_future(hold).await;
     input::key(&page.view, key, false, state)
 }

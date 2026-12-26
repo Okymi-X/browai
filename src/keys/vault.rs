@@ -2,15 +2,13 @@
 //! private window has none.
 
 use super::Pin;
+use super::keyring::{self, About};
 use super::passkey::Passkey;
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use gtk::glib;
-use libsecret::prelude::*;
-use libsecret::{COLLECTION_DEFAULT, Schema, SchemaAttributeType, SchemaFlags, SearchFlags};
 use std::collections::HashMap;
 use std::path::Path;
 
-const SCHEMA: &str = "app.browai.Browser";
 /// What an entry can be found by. The keyring does not treat these as secret.
 const PROFILE: &str = "profile";
 const KIND: &str = "kind";
@@ -21,6 +19,8 @@ const ACCOUNT: &str = "account";
 /// Whom a passkey belongs to, as the site knows them, and as the person does.
 const USER: &str = "user";
 const NAME: &str = "name";
+#[cfg(target_os = "linux")]
+pub(super) const NAMES: [&str; 6] = [PROFILE, KIND, PLACE, ACCOUNT, USER, NAME];
 
 const SIGN_IN: &str = "sign-in";
 const PASSKEY: &str = "passkey";
@@ -138,7 +138,7 @@ impl Vault {
         }
     }
 
-    fn about<'a>(&'a self, more: &[(&'a str, &'a str)]) -> Result<HashMap<&'a str, &'a str>> {
+    fn about<'a>(&'a self, more: &[(&'a str, &'a str)]) -> Result<About<'a>> {
         let profile = self.profile.as_deref();
         let profile = profile.context("a private window keeps no sign-ins")?;
         let mut about = HashMap::from([(PROFILE, profile)]);
@@ -147,34 +147,20 @@ impl Vault {
     }
 
     async fn search(&self, about: &[(&str, &str)]) -> Result<Vec<Kept>> {
-        let (schema, about) = (schema(), self.about(about)?);
-        let found = libsecret::password_search_future(Some(&schema), about, SearchFlags::ALL);
-        let found = found.await.map_err(explain)?;
-        Ok(found
-            .iter()
-            .filter_map(|one| Kept::read(one.attributes()))
-            .collect())
+        let found = keyring::search(self.about(about)?).await?;
+        Ok(found.into_iter().filter_map(Kept::read).collect())
     }
 
     async fn lookup(&self, about: &[(&str, &str)]) -> Result<Option<glib::GString>> {
-        let (schema, about) = (schema(), self.about(about)?);
-        let found = libsecret::password_lookup_future(Some(&schema), about);
-        found.await.map_err(explain)
+        keyring::lookup(self.about(about)?).await
     }
 
     async fn store(&self, about: &[(&str, &str)], label: &str, secret: &str) -> Result<()> {
-        let about = self.about(about)?;
-        let place = Some(COLLECTION_DEFAULT.as_str());
-        libsecret::password_store_future(Some(&schema()), about, place, label, secret)
-            .await
-            .map_err(explain)
+        keyring::store(self.about(about)?, label, secret).await
     }
 
     async fn clear(&self, about: &[(&str, &str)]) -> Result<()> {
-        let about = self.about(about)?;
-        libsecret::password_clear_future(Some(&schema()), about)
-            .await
-            .map_err(explain)
+        keyring::clear(self.about(about)?).await
     }
 }
 
@@ -208,22 +194,5 @@ impl Kept {
     fn order(&self) -> (String, String) {
         let (site, name) = self.title();
         (site.trim_start_matches("www.").to_owned(), name.to_owned())
-    }
-}
-
-fn schema() -> Schema {
-    let names = [PROFILE, KIND, PLACE, ACCOUNT, USER, NAME];
-    let attributes = names.map(|name| (name, SchemaAttributeType::String));
-    Schema::new(SCHEMA, SchemaFlags::NONE, HashMap::from(attributes))
-}
-
-/// Most failures mean that there is no keyring, or that the person did not unlock it.
-fn explain(error: glib::Error) -> anyhow::Error {
-    if error.matches(gtk::gio::DBusError::ServiceUnknown) {
-        anyhow!(
-            "this computer has no keyring to keep sign-ins in. Install one, such as gnome-keyring"
-        )
-    } else {
-        anyhow!("the keyring did not open: {}", error.message())
     }
 }

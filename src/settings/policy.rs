@@ -279,6 +279,8 @@ mod tests {
         for file in ["root/ok.txt", "root/.ssh/key", "outside.txt"] {
             fs::write(base.join(file), "x").unwrap();
         }
+        // On Windows only an administrator can make one.
+        #[cfg(unix)]
         std::os::unix::fs::symlink(base.join("outside.txt"), root.join("link.txt")).unwrap();
         let check = |path: &str| {
             upload(

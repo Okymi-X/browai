@@ -1,24 +1,26 @@
 //! The one way actions reach the browser: checks who is in control, runs the action,
 //! waits for the page to settle and reports what the page looks like afterwards.
 
+mod aiming;
 mod handing;
 mod telling;
+mod viewing;
 
-use crate::ai::actions::{self as a, Action, MouseButton, Place, Shelf, Show, TabAction};
+use crate::ai::actions::{self as a, Action, MouseButton, Shelf, Show, TabAction};
 use crate::ai::observe::{self, Reply};
 use crate::browser::Browser;
 use crate::control::human;
 use crate::control::input::{self, Button};
 use crate::control::{self, At, Click, Typing};
 use crate::page::Page;
-use crate::page::prompt::Answer;
+use crate::page::prompt::{Answer, Prompt};
 
 use crate::devtools;
 use crate::settings::policy;
-use crate::sight::perceive;
+use crate::sight::perceive::{self, Seeking};
 use crate::sight::timeline;
 use crate::sight::watch;
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, bail};
 use futures_channel::oneshot;
 use futures_util::future::{Either, select};
 use gtk::gdk::ModifierType;
@@ -165,20 +167,17 @@ impl Session {
 
     async fn run(&self, action: Action, quiet: bool) -> Result<Reply> {
         let page = self.browser.page();
-        if let Some(prompt) = page.prompt().filter(|prompt| prompt.freezes_page())
-            && !matches!(
-                action,
-                Action::Answer(_) | Action::Tabs(_) | Action::Inspect(_)
-            )
-        {
-            bail!("the page is waiting for an answer - {}", prompt.describe());
-        }
+        self.can_start(&page, &action).await?;
         let is_act = !matches!(action, Action::Wait(_));
+        let is_going = matches!(action, Action::Navigate(_));
         let before = (page.address(), page.title());
         timeline::begin(&page, &self.browser.refs).await;
         let started = timeline::now();
         let _step = self.browser.begin_step();
         page.cursor.does(&telling::doing(&action));
+        if telling::only_reads(&action) {
+            page.cursor.read();
+        }
         let told = telling::done(&action);
         let done = self.dispatch(&page, action).await;
         page.cursor.rest();
@@ -186,11 +185,17 @@ impl Session {
             Ok(Done::Told(_)) => self.browser.activity.did(&told),
             Ok(Done::Acted(what, _)) => self.browser.activity.did(&telling::plainly(what)),
             Err(error) => {
+                page.cursor.fail();
                 let why = devtools::shorten(&error.to_string(), PROBLEM);
                 self.browser.activity.failed(&why);
             }
         }
         self.browser.refresh();
+        if let Err(error) = &done
+            && !page.answers().await
+        {
+            bail!("{error:#}. {}", self.stuck());
+        }
         match done? {
             Done::Told(reply) => Ok(reply),
             Done::Acted(what, show) => {
@@ -200,6 +205,13 @@ impl Session {
                 let page = self.browser.page();
                 let mut loaded = page.settle().await;
                 arrive(&page, &before).await;
+                if !page.answers().await {
+                    bail!("{what}. {}", self.stuck());
+                }
+                if let Some(why) = page.take_failure().filter(|_| is_going) {
+                    self.browser.activity.failed("The page did not open");
+                    bail!("{} did not open: {why}", page.coming_address());
+                }
                 if human::look(&page)
                     .await
                     .is_ok_and(|check| check.is_some_and(|c| c.whole))
@@ -217,6 +229,32 @@ impl Session {
         }
     }
 
+    /// Whether the page can take the action now. If it cannot, the answer says what to do.
+    async fn can_start(&self, page: &Rc<Page>, action: &Action) -> Result<()> {
+        if matches!(
+            action,
+            Action::Answer(_) | Action::Tabs(_) | Action::Inspect(_)
+        ) {
+            return Ok(());
+        }
+        if !page.is_frozen() {
+            page.nudge().await;
+            page.answers().await;
+        }
+        match page.prompt().filter(|prompt| prompt.freezes_page()) {
+            // Going somewhere else ends it.
+            Some(_) if page.is_stuck() && matches!(action, Action::Navigate(_)) => Ok(()),
+            Some(prompt) => bail!("the page is waiting for an answer - {}", prompt.describe()),
+            None => Ok(()),
+        }
+    }
+
+    /// What to do about a page that stopped answering.
+    fn stuck(&self) -> String {
+        self.browser.activity.failed("The page stopped answering");
+        Prompt::Stuck.describe()
+    }
+
     async fn dispatch(&self, page: &Rc<Page>, action: Action) -> Result<Done> {
         let browser = &self.browser;
         let acted = |what: String, show| Ok(Done::Acted(what, show));
@@ -229,7 +267,7 @@ impl Session {
             Action::Read(read) => self.read(page, read.offset).await,
             Action::Find(find) => self.find(page, &find.text).await,
             Action::Type(typing) => {
-                let into = optional(typing.place)?;
+                let into = self.optional(page, typing.place, Seeking::Field).await?;
                 let show = typing.show;
                 let typing = Typing {
                     text: typing.text,
@@ -246,10 +284,15 @@ impl Session {
                 }
                 acted(format!("pressed {}", press.keys), press.show)
             }
-            Action::Select(choice) => acted(
-                control::choose(browser, page, choice.number, &choice.options).await?,
-                choice.show,
-            ),
+            Action::Select(choice) => {
+                let At::Ref(number) = self.at(page, choice.place, Seeking::List).await? else {
+                    bail!("say which list by its name or ref");
+                };
+                acted(
+                    control::choose(browser, page, number, &choice.options).await?,
+                    choice.show,
+                )
+            }
             other => self.dispatch_pointer(page, other).await,
         }
     }
@@ -257,9 +300,11 @@ impl Session {
     /// Opens an address. A page that goes somewhere by itself at the same moment, as checks
     /// do once they are passed, takes the place of the new one; then it is asked for again.
     async fn navigate(&self, page: &Rc<Page>, to: &str) -> Result<String> {
+        page.take_failure();
         self.browser.navigate(page, to)?;
         page.answered().await;
-        if page.take_missed() {
+        // The page in front stood in the way; asking for the next one again ends it.
+        if page.is_stuck() || page.take_missed() {
             self.browser.navigate(page, to)?;
             page.answered().await;
         }
@@ -292,22 +337,28 @@ impl Session {
         let acted = |what: String, show| Ok(Done::Acted(what, show));
         match action {
             Action::Click(click) => {
-                let what = control::click(browser, page, at(click.place)?, how(&click)?).await?;
+                let how = how(&click)?;
+                let at = self.at(page, click.place, Seeking::Anything).await?;
+                let what = control::click(browser, page, at, how).await?;
                 acted(what, click.show)
             }
-            Action::Hover(hover) => acted(
-                control::hover(browser, page, at(hover.place)?).await?,
-                hover.show,
-            ),
+            Action::Hover(hover) => {
+                let at = self.at(page, hover.place, Seeking::Anything).await?;
+                acted(control::hover(browser, page, at).await?, hover.show)
+            }
             Action::Drag(drag) => {
-                let path = drag.path.into_iter().map(at).collect::<Result<Vec<_>>>()?;
+                let mut path = Vec::with_capacity(drag.path.len());
+                for place in drag.path {
+                    path.push(self.at(page, place, Seeking::Anything).await?);
+                }
                 acted(control::drag(browser, page, &path).await?, drag.show)
             }
             Action::Mouse(mouse) => {
                 let time = mouse
                     .seconds
                     .map(|s| Duration::from_secs_f64(s.clamp(0.0, 10.0)));
-                let (at, button) = (optional(mouse.place)?, which(mouse.button));
+                let at = self.optional(page, mouse.place, Seeking::Anything).await?;
+                let button = which(mouse.button);
                 acted(
                     control::mouse(browser, page, mouse.act, at, button, time).await?,
                     mouse.show,
@@ -320,10 +371,8 @@ impl Session {
                     page.size().1 * 0.85
                 });
                 let by = (scroll.right.unwrap_or(0.0), down);
-                acted(
-                    control::scroll(browser, page, optional(scroll.place)?, by).await?,
-                    scroll.show,
-                )
+                let at = self.optional(page, scroll.place, Seeking::Anything).await?;
+                acted(control::scroll(browser, page, at, by).await?, scroll.show)
             }
             other => self.dispatch_browser(page, other).await,
         }
@@ -345,7 +394,7 @@ impl Session {
                 let what = self.browser.sign_in_for_ai(page, ask.account.as_deref());
                 Ok(Done::Acted(what.await?, ask.show))
             }
-            Action::Evaluate(script) => Self::evaluate(page, &script.script).await,
+            Action::Evaluate(script) => Self::evaluate(page, script).await,
             Action::Inspect(inspect) => Ok(Done::Told(
                 devtools::inspect(&self.browser, page, &inspect)
                     .await?
@@ -360,17 +409,21 @@ impl Session {
                 if settings == a::Settings::default() {
                     return Ok(Done::Told(self.browser.describe_settings().into()));
                 }
+                let has_camera = settings.camera.is_some();
                 self.browser.configure(settings).await?;
-                Ok(Done::Acted(
-                    "changed the settings; pages that are open follow after the next load".into(),
-                    Show::Brief,
-                ))
+                let changed =
+                    "changed the settings; pages that are open follow after the next load";
+                let mut told = changed.to_owned();
+                if has_camera {
+                    let _ = write!(told, ". {}", self.browser.describe_camera());
+                }
+                Ok(Done::Acted(told, Show::Brief))
             }
             _ => bail!("this action cannot run here"),
         }
     }
 
-    async fn evaluate(page: &Page, script: &str) -> Result<Done> {
+    async fn evaluate(page: &Rc<Page>, script: a::Evaluate) -> Result<Done> {
         if page.signing.holds_password.get() {
             bail!(
                 "a saved password was entered in this page, so no script of yours runs here until it is loaded again"
@@ -378,31 +431,14 @@ impl Session {
         }
         page.signing.scripted.set(true);
         page.timeline.ran_script();
-        Ok(match devtools::evaluate(page, script).await? {
-            Some(value) => Done::Told(value.into()),
-            None => Done::Acted("the script opened a dialog".into(), Show::Brief),
-        })
-    }
-
-    async fn look(&self, page: &Page, look: a::Look) -> Result<Done> {
-        let marks = look.marks.unwrap_or(true);
-        if let Some(region) = look.region {
-            return Ok(Done::Told(
-                observe::region(&self.browser, page, region, marks).await?,
-            ));
-        }
-        let loaded = page.settle().await;
-        let mut reply = observe::page(
-            &self.browser,
-            page,
-            if marks { Show::Image } else { Show::Text },
-            loaded,
+        let seconds = script.seconds.map(|seconds| seconds.clamp(0.1, 600.0));
+        let limit = seconds.map_or(devtools::SCRIPT_LIMIT, Duration::from_secs_f64);
+        Ok(
+            match devtools::evaluate(page, &script.script, limit).await? {
+                Some(value) => Done::Told(value.into()),
+                None => Done::Acted("the script opened a dialog".into(), Show::Brief),
+            },
         )
-        .await?;
-        if !marks && !page.is_frozen() {
-            reply.images = vec![observe::image(page, control::whole_view(page), &[]).await?];
-        }
-        Ok(Done::Told(reply))
     }
 
     async fn read(&self, page: &Page, offset: usize) -> Result<Done> {
@@ -604,19 +640,6 @@ impl Session {
         };
         Ok(Done::Acted(what, wait.show))
     }
-}
-
-fn optional(place: Place) -> Result<Option<At>> {
-    match (place.number, place.x, place.y) {
-        (Some(number), None, None) => Ok(Some(At::Ref(number))),
-        (None, Some(x), Some(y)) => Ok(Some(At::Image(x, y))),
-        (None, None, None) => Ok(None),
-        _ => bail!("give either ref, or both x and y"),
-    }
-}
-
-fn at(place: Place) -> Result<At> {
-    optional(place)?.ok_or_else(|| anyhow!("say where: ref, or x and y"))
 }
 
 fn which(button: MouseButton) -> Button {

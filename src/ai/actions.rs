@@ -19,9 +19,12 @@ pub enum Show {
     Brief,
 }
 
-#[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct Place {
-    /// Number of an element from the last look, read or find. Preferred: it is scrolled into view when needed.
+    /// The words on it or its label, such as "Send". No look is needed before; it may still be about to appear.
+    #[serde(alias = "text")]
+    pub name: Option<String>,
+    /// Number of an element from the last look, read or find. It is scrolled into view when needed.
     #[serde(rename = "ref")]
     pub number: Option<u32>,
     /// Horizontal pixel in the latest image, for anything without a number. Use together with y.
@@ -45,6 +48,12 @@ pub struct Look {
     pub region: Option<[f64; 4]>,
     /// Set to false for a clean screenshot without numbers.
     pub marks: Option<bool>,
+    /// The whole page from top to bottom, in several pictures.
+    #[serde(default)]
+    pub whole: bool,
+    /// The page as it is now on up to four screens next to each other, such as ["phone", "tablet", "desktop"]. Names of devices and sizes such as 1920x1080 work too.
+    #[serde(default)]
+    pub on: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -180,9 +189,8 @@ pub struct Press {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct Select {
-    /// Number of the select element.
-    #[serde(rename = "ref")]
-    pub number: u32,
+    #[serde(flatten)]
+    pub place: Place,
     /// Labels or values to choose.
     pub options: Vec<String>,
     #[serde(default)]
@@ -306,6 +314,8 @@ pub struct Watch {
 pub struct Evaluate {
     /// Body of an async JavaScript function that runs in the page. Use return to get a value back; await works.
     pub script: String,
+    /// How long it may take: 30 if not given, at most 600.
+    pub seconds: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -344,8 +354,10 @@ pub enum SaveAs {
     Pdf,
     /// The whole page with its images in one file.
     Mhtml,
-    /// The visible part as an image.
+    /// The whole page as an image.
     Jpeg,
+    /// The visible part as an image.
+    View,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -384,6 +396,12 @@ pub struct Settings {
     pub tracking_protection: Option<bool>,
     /// How many tabs stay in memory; the others sleep. More is faster, less saves memory.
     pub awake_tabs: Option<usize>,
+    /// A picture or film (jpg, png, mp4, webm) from the allowed folders that pages get in the
+    /// place of the camera, to try what needs one. The real camera stays off, and sound that is
+    /// asked for with it is silence. Pages of this computer get it; other sites only if the
+    /// person allows it in the settings of the site. Load the page again after changing it.
+    /// Until the browser closes; empty for none.
+    pub camera: Option<String>,
     /// How fast your cursor moves in the window. In a hidden browser it is always fast.
     pub cursor: Option<Pace>,
     /// Forget cookies, storage and cache of all sites. This signs the person out everywhere.

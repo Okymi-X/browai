@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf-8><title>Camera</title>
+<video id=shown autoplay muted playsinline></video>
+<button onclick="start()">Take a picture</button>
+<p id=told></p>
+<script>
+// What a site does with a camera: list, open, show, and take a picture of what it shows.
+async function start(video = { facingMode: "user" }, audio = false) {
+  const list = await navigator.mediaDevices.enumerateDevices();
+  const cameras = list.filter(({ kind }) => kind === "videoinput").map(({ label }) => label);
+  const stream = await navigator.mediaDevices.getUserMedia({ video, audio });
+  const [track] = stream.getVideoTracks();
+  shown.srcObject = stream;
+  await new Promise((done) => { shown.onloadeddata = done; });
+  await new Promise((done) => setTimeout(done, 300));
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [shown.videoWidth, shown.videoHeight];
+  const pen = canvas.getContext("2d");
+  pen.drawImage(shown, 0, 0);
+  const color = (x) => [...pen.getImageData(x * canvas.width, canvas.height / 2, 1, 1).data].slice(0, 3);
+  const taken = {
+    cameras, label: track.label, facing: track.getSettings().facingMode,
+    size: [canvas.width, canvas.height], left: color(0.1), right: color(0.9),
+    sound: stream.getAudioTracks().length,
+  };
+  stream.getTracks().forEach((one) => one.stop());
+  told.textContent = "taken with " + track.label;
+  return taken;
+}
+</script>

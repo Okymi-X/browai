@@ -5,6 +5,11 @@ edition = "2024"
 rust-version = "1.92"
 description = "A separate web browser built for AI: it sees, reads and acts like a person, over MCP"
 publish = false
+default-run = "browai"
+
+[features]
+# Builds what a terminal of Windows runs beside the window, see packaging/windows/build.sh.
+terminal = []
 
 [dependencies]
 anyhow = "1.0"
@@ -13,24 +18,51 @@ futures-channel = "0.3.34"
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
 getrandom = "0.4"
 gtk = { version = "0.19", features = ["v3_24"] }
-javascriptcore-rs = "2.1"
 jpeg-encoder = "0.6"
 lexopt = "0.3"
-libsecret = { version = "0.9", features = ["v0_19"] }
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "std"] }
 # Only to turn on what the text layout of gtk has gained: the height of lines.
 pango = { version = "0.22", features = ["v1_50"] }
 pbkdf2 = "0.13.0"
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io"] }
-rustix = { version = "1.1", features = ["fs", "pipe", "stdio"] }
 schemars = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
+tokio = { version = "1", default-features = false, features = ["rt", "io-std", "io-util", "fs", "net", "sync", "macros", "time"] }
+
+# The engine and the keyring of each system.
+[target.'cfg(target_os = "linux")'.dependencies]
+javascriptcore-rs = "2.1"
+libsecret = { version = "0.9", features = ["v0_19"] }
+rustix = { version = "1.1", features = ["fs", "pipe", "process", "stdio"] }
 soup3 = "0.9.0"
-tokio = { version = "1", default-features = false, features = ["rt", "io-std", "fs", "sync", "macros", "time"] }
 webkit2gtk = { version = "3.1", features = ["v2_40"] }
 webkit2gtk-sys = { version = "3.1", features = ["v2_42"] }
+
+[target.'cfg(windows)'.dependencies]
+cairo-rs = { version = "0.22", features = ["png", "win32-surface"] }
+glib = { version = "0.22", features = ["v2_66"] }
+psl = "2"
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security_Credentials",
+    "Win32_Storage_FileSystem",
+    "Win32_Storage_Xps",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "UI_ViewManagement",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-registry = "0.6"
 
 # Line numbers in error reports are enough, and the build folder stays small.
 [profile.dev]
@@ -51,6 +83,15 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+[[bin]]
+name = "browai"
+path = "src/main.rs"
+
+[[bin]]
+name = "browai-terminal"
+path = "src/bin/terminal.rs"
+required-features = ["terminal"]
 
 [[test]]
 name = "pages"

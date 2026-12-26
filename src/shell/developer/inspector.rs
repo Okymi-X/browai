@@ -3,79 +3,24 @@
 
 use crate::browser::Browser;
 use crate::engine::raw;
+use crate::engine::web::{self, WebInspector, WebInspectorExt, WebView, WebViewBase, WebViewExt};
 use crate::page::shown_address;
-use crate::shell::DARK;
-use crate::shell::LIGHT;
-use crate::shell::widgets::{self, call, floating, icon_button, row, short_label};
+use crate::shell::size::px;
+use crate::shell::widgets::brand;
+use crate::shell::widgets::{Icon, floating, icon_button, row, short_label, show_icon};
 use crate::shell::window::frame::{self, Controls};
 use crate::shell::window::grip::{Grip, Pull};
-use anyhow::{Context as _, Result, anyhow};
-use gtk::gio;
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use webkit2gtk::{WebInspector, WebInspectorExt, WebView, WebViewBase, WebViewExt};
 
 const SIZE: (i32, i32) = (1080, 680);
-const EDGE: u32 = 8;
+const EDGE: i32 = 8;
 /// Lower than this, an inspector shows nothing useful.
 const LOWEST: i32 = 200;
 /// What stays for the page and the bars around it.
 const PAGE_LEFT: i32 = 240;
-/// The style sheet inside the engine, which its inspector reads.
-const ENGINE_STYLE: &str = "/org/webkit/inspector/UserInterface/Main.css";
-/// Makes GLib read a file in place of something built into a library.
-const REPLACEMENTS: &str = "G_RESOURCE_OVERLAYS";
-/// What GLib prints in every process that follows the variable.
-pub const NOTICE: &str = "Adding GResources overlay";
-const STYLE: &str = include_str!("inspector.css");
-
-/// Gives the engine's processes a style sheet for the inspector. Has to run before GTK
-/// starts. Without it the inspector works and looks as the engine made it.
-pub fn dress() {
-    // Someone who is working on the engine or on this style sheet has their own.
-    if std::env::var_os(REPLACEMENTS).is_some() {
-        return;
-    }
-    match write_style() {
-        Ok(file) => raw::tell_engine(REPLACEMENTS, &format!("{ENGINE_STYLE}={file}")),
-        Err(error) => eprintln!("browai: the inspector keeps the look of the engine: {error:#}"),
-    }
-}
-
-/// What the engine brings along, which `inspector.css` is written for.
-pub fn original_style() -> Result<glib::Bytes> {
-    gio::resources_lookup_data(ENGINE_STYLE, gio::ResourceLookupFlags::NONE)
-        .context("the engine has no style sheet for its inspector")
-}
-
-/// Writes it to the folder of the session, which only the person can enter and which is
-/// empty again after signing out.
-fn write_style() -> Result<String> {
-    let file = glib::user_runtime_dir().join("browai-inspector.css");
-    let original = original_style()?;
-    let sheet = format!(
-        "{}\n:root {{ {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\n{STYLE}",
-        String::from_utf8_lossy(&original),
-        variables(LIGHT),
-        variables(DARK),
-    );
-    // Whole or not at all: another browser may be reading it.
-    glib::file_set_contents(&file, sheet.as_bytes())?;
-    let name = file.into_os_string().into_string();
-    name.map_err(|_| anyhow!("the folder of the session has an unreadable name"))
-}
-
-/// The colours of the window in the words of a web page.
-fn variables(colors: &str) -> String {
-    colors
-        .split("@define-color")
-        .filter_map(|color| color.trim().trim_end_matches(';').split_once(' '))
-        .map(|(name, value)| format!("--browai-{name}: {value};"))
-        .collect()
-}
-
 /// The inspectors that are open. One belongs to one page and is seen while that page is in
 /// front: below it, or in a window of its own if the person wants that.
 pub struct Inspectors {
@@ -94,8 +39,11 @@ struct Open {
     page: glib::WeakRef<WebView>,
     inspector: glib::WeakRef<WebInspector>,
     tools: WebViewBase,
-    /// The tools and, over their upper right corner, the buttons for them.
-    body: gtk::Overlay,
+    /// The tools and the buttons for them.
+    body: gtk::Box,
+    /// Above the tools, where they have no room for the buttons.
+    above: gtk::Box,
+    buttons: gtk::Box,
     /// Moves it out of the window and back.
     place: gtk::Button,
     close: gtk::Button,
@@ -207,9 +155,11 @@ impl Inspectors {
             page: page.downgrade(),
             inspector: inspector.downgrade(),
             tools,
-            body: gtk::Overlay::new(),
-            place: icon_button("view-restore-symbolic", ""),
-            close: icon_button("window-close-symbolic", "Close the inspector (F12)"),
+            body: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            above: row(8, "tools"),
+            buttons: row(2, "corner"),
+            place: icon_button(Icon::Apart, ""),
+            close: icon_button(Icon::Close, "Close the inspector (F12)"),
             window: RefCell::default(),
         });
         open.lay_out();
@@ -250,7 +200,9 @@ impl Inspectors {
         for open in gone {
             open.leave();
             // The engine may not be done with the tools when what is around them goes.
-            open.body.remove(&open.tools);
+            if let Some(around) = open.tools.parent().and_downcast::<gtk::Container>() {
+                around.remove(&open.tools);
+            }
         }
     }
 
@@ -283,24 +235,34 @@ impl Inspectors {
         };
         let window = browser.shell.window_size().1;
         let wanted = self.height.get().unwrap_or(window * 9 / 20);
-        let height = wanted.min(window - PAGE_LEFT).max(LOWEST);
+        let height = wanted.min(window - px(PAGE_LEFT)).max(px(LOWEST));
         self.room.set_size_request(-1, height);
     }
 }
 
 impl Open {
     fn lay_out(&self) {
-        let buttons = row(2, "corner");
-        buttons.add(&self.place);
-        buttons.add(&self.close);
-        let buttons = floating(&buttons);
-        buttons.set_halign(gtk::Align::End);
-        buttons.set_valign(gtk::Align::Start);
-        // In the middle of the row of sections, which leaves this corner free.
-        buttons.set_margin_top(4);
-        buttons.set_margin_end(4);
-        self.body.add(&self.tools);
-        self.body.add_overlay(&buttons);
+        self.buttons.add(&self.place);
+        self.buttons.add(&self.close);
+        if web::TOOLS_LEAVE_CORNER {
+            let buttons = floating(&self.buttons);
+            buttons.set_halign(gtk::Align::End);
+            buttons.set_valign(gtk::Align::Start);
+            // In the middle of the row of sections, which leaves this corner free.
+            buttons.set_margin_top(px(4));
+            buttons.set_margin_end(px(4));
+            let layers = gtk::Overlay::new();
+            layers.add(&self.tools);
+            layers.add_overlay(&buttons);
+            self.body.pack_start(&layers, true, true, 0);
+        } else {
+            let name = short_label("Inspector");
+            name.style_context().add_class("space");
+            self.above.pack_start(&name, false, false, 0);
+            self.above.pack_end(&self.buttons, false, false, 0);
+            self.body.pack_start(&self.above, false, false, 0);
+            self.body.pack_start(&self.tools, true, true, 0);
+        }
         let owner = self.inspector.clone();
         self.close.connect_clicked(move |_| {
             if let Some(inspector) = owner.upgrade() {
@@ -312,12 +274,11 @@ impl Open {
 
     fn name(&self, is_apart: bool) {
         let (icon, name) = if is_apart {
-            ("go-bottom-symbolic", "Back below the page")
+            (Icon::Below, "Back below the page")
         } else {
-            ("view-restore-symbolic", "In a window of its own")
+            (Icon::Apart, "In a window of its own")
         };
-        self.place.set_image(Some(&widgets::icon(icon)));
-        call(&self.place, name);
+        show_icon(&self.place, icon, name);
         // A window has its own way to be closed.
         self.close.set_visible(!is_apart);
     }
@@ -328,17 +289,28 @@ impl Open {
             parent.remove(&self.body);
         }
         if let Some(window) = self.window.take() {
+            if !web::TOOLS_LEAVE_CORNER {
+                self.move_buttons(&self.above);
+                self.above.show();
+            }
             raw::destroy(window);
         }
+    }
+
+    /// One row at the top of a window is enough.
+    fn move_buttons(&self, row: &gtk::Box) {
+        if let Some(old) = self.buttons.parent().and_downcast::<gtk::Container>() {
+            old.remove(&self.buttons);
+        }
+        row.pack_end(&self.buttons, false, false, 0);
     }
 
     fn enter_window(&self) {
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         let address = self.page.upgrade().map(|page| shown_address(&page));
         let address = address.unwrap_or_default();
-        window.set_title(&format!("Inspector - {address}"));
-        window.set_icon_name(Some("browai"));
-        window.set_default_size(SIZE.0, SIZE.1);
+        brand::name_window(&window, &format!("Inspector - {address}"));
+        window.set_default_size(px(SIZE.0), px(SIZE.1));
         window.style_context().add_class("browai");
         frame::dress(&window);
         let moving = frame::move_by_empty_parts(&window);
@@ -351,8 +323,12 @@ impl Open {
         top.pack_start(&controls.widget, false, false, 0);
         top.pack_start(&name, false, false, 0);
         top.pack_start(&page, false, true, 0);
+        if !web::TOOLS_LEAVE_CORNER {
+            self.move_buttons(&top);
+            self.above.hide();
+        }
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        content.set_border_width(EDGE);
+        content.set_border_width(px(EDGE) as u32);
         content.pack_start(&top, false, false, 0);
         content.pack_start(&self.body, true, true, 0);
         window.add(&content);
@@ -367,19 +343,9 @@ impl Open {
             }
             Propagation::Stop
         });
+        self.above.set_no_show_all(true);
         window.show_all();
         window.present();
         self.window.replace(Some(window));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn colours_of_the_window_become_variables() {
-        let made = variables("@define-color surface #e9eaf0;\n  @define-color on_ai #ffffff;");
-        assert_eq!(made, "--browai-surface: #e9eaf0;--browai-on_ai: #ffffff;");
     }
 }

@@ -5,11 +5,12 @@ use super::tabs::Tab;
 use crate::page::Page;
 use std::rc::Rc;
 
-/// The window is being closed.
+/// The window is being closed, or was to be.
 pub(super) struct Leaving {
-    /// The tabs that have not agreed yet.
+    /// The tabs that have not answered yet.
     waits: Vec<u32>,
-    done: Rc<dyn Fn()>,
+    /// None once the person stays. Pages that agree after that stay as well.
+    done: Option<Rc<dyn Fn()>>,
 }
 
 impl Browser {
@@ -22,12 +23,16 @@ impl Browser {
             .iter()
             .filter_map(|tab: &Tab| Some((tab.id, tab.page()?)))
             .collect();
-        if self.leaving.take().is_some() || awake.is_empty() || !self.person_in_control() {
+        let is_second = self
+            .leaving
+            .take()
+            .is_some_and(|state| state.done.is_some());
+        if is_second || awake.is_empty() || !self.person_in_control() {
             done();
             return;
         }
         let waits = awake.iter().map(|(id, _)| *id).collect();
-        let done = Rc::new(done);
+        let done: Option<Rc<dyn Fn()>> = Some(Rc::new(done));
         self.leaving.replace(Some(Leaving { waits, done }));
         for (_, page) in awake {
             page.close();
@@ -37,23 +42,43 @@ impl Browser {
     /// Whether this tab only agreed that the window closes, so that it stays in the list of
     /// tabs for the next start.
     pub(super) fn agrees(&self, id: u32) -> bool {
+        let was_asked = self.answered(id);
+        let mut leaving = self.leaving.borrow_mut();
+        match leaving.as_ref() {
+            Some(Leaving {
+                waits,
+                done: Some(done),
+            }) => {
+                if waits.is_empty() {
+                    let done = done.clone();
+                    leaving.take();
+                    drop(leaving);
+                    done();
+                }
+                true
+            }
+            _ => was_asked,
+        }
+    }
+
+    /// The person stays on this page.
+    pub(super) fn stay_open(&self, id: Option<u32>) {
+        if let Some(state) = self.leaving.borrow_mut().as_mut() {
+            state.done = None;
+        }
+        if let Some(id) = id {
+            self.answered(id);
+        }
+    }
+
+    /// Notes that a tab has answered. Returns whether an answer was still to come.
+    pub(super) fn answered(&self, id: u32) -> bool {
         let mut leaving = self.leaving.borrow_mut();
         let Some(state) = leaving.as_mut() else {
             return false;
         };
+        let before = state.waits.len();
         state.waits.retain(|waiting| *waiting != id);
-        if !state.waits.is_empty() {
-            return true;
-        }
-        let done = state.done.clone();
-        leaving.take();
-        drop(leaving);
-        done();
-        true
-    }
-
-    /// The person stays on a page.
-    pub(super) fn stay_open(&self) {
-        self.leaving.take();
+        state.waits.len() < before
     }
 }

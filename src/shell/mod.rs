@@ -5,12 +5,16 @@ mod cards;
 pub mod developer;
 pub mod driving;
 mod sidebar;
+pub mod size;
+pub mod theme;
 mod widgets;
 mod window;
 
 use crate::browser::Browser;
+use crate::engine::web::{self, PrintOperation, PrintOperationExt, WebView, WebViewExt};
 use crate::format::PageSize;
 use crate::page::Page;
+use crate::shell::size::px;
 use cards::chooser::Chooser;
 use cards::findbar::FindBar;
 use cards::palette::Palette;
@@ -22,19 +26,20 @@ use developer::spot::Spot;
 use driving::cursor::Cursor;
 use driving::rail::Rail;
 use gtk::cairo;
-use gtk::gdk::{self, RGBA};
+use gtk::gdk::{self, ModifierType, RGBA};
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
 use sidebar::Sidebar;
 use sidebar::drawer::Drawer;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use webkit2gtk::{PrintOperation, PrintOperationExt, WebView, WebViewExt};
-use widgets::brand::Welcome;
+use widgets::brand::{self, Welcome};
 use widgets::{color, row, set_class};
 use window::grip::{self, Grip, Pull};
 use window::offstage::Offstage;
-use window::{focus, frame, shortcuts};
+use window::{desktop, focus, frame, shortcuts};
+
+const NAME: &str = "Browai";
 
 const STYLE: &str = include_str!("shell.css");
 /// The colours of the logo and what follows from them; docs/DESIGN.md has the rules.
@@ -83,6 +88,8 @@ pub struct Shell {
 
     /// A page fills the screen.
     is_full: Cell<bool>,
+    /// The person wants the window to do that.
+    is_whole: Cell<bool>,
     initial: (i32, i32),
     /// The page size, when it does not follow the window.
     fixed: Cell<Option<PageSize>>,
@@ -122,13 +129,17 @@ impl Shell {
         shell
     }
 
-    fn build((width, height): (i32, i32), hidden: bool) -> Self {
+    fn build(size: (i32, i32), hidden: bool) -> Self {
         use_page_pixels();
+        let wanted = size::room_for(size);
+        let (width, height) = if hidden { wanted } else { on_screen(wanted) };
+        theme::follow(!hidden);
         load_style();
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
-        window.set_title("Browai");
-        window.set_icon_name(Some("browai"));
+        brand::name_window(&window, NAME);
         window.set_default_size(width, height);
+        window.set_position(gtk::WindowPosition::Center);
+        desktop::leave_room(&window);
         window.style_context().add_class("browai");
         frame::dress(&window);
         let moving = frame::move_by_empty_parts(&window);
@@ -138,7 +149,7 @@ impl Shell {
             gtk::Box::new(gtk::Orientation::Horizontal, 0),
         );
         let frames = [framed(&pages), framed(&aside)];
-        let area = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
+        let area = gtk::Box::new(gtk::Orientation::Horizontal, px(GAP));
         area.set_homogeneous(true);
         for frame in &frames {
             area.pack_start(&frame.cell, true, true, 0);
@@ -164,7 +175,7 @@ impl Shell {
             window,
             card: gtk::Overlay::new(),
             surface: row(0, "surface"),
-            content: gtk::Box::new(gtk::Orientation::Vertical, GAP),
+            content: gtk::Box::new(gtk::Orientation::Vertical, px(GAP)),
             drawer: Drawer::new(&sidebar.widget, &sidebar.address),
             sidebar,
             rail: Rail::new(),
@@ -179,6 +190,7 @@ impl Shell {
             cursor: Cursor::new(),
 
             is_full: Cell::default(),
+            is_whole: Cell::default(),
             initial: (width, height),
             fixed: Cell::default(),
             cuts: Cell::default(),
@@ -191,7 +203,7 @@ impl Shell {
     }
 
     fn lay_out(&self) {
-        self.content.set_border_width(GAP as u32);
+        self.content.set_border_width(px(GAP) as u32);
         self.content.pack_start(&self.rail.widget, false, false, 0);
         self.content.pack_start(&self.card, true, true, 0);
         for below in [&self.inspectors.widget, &self.developer.widget] {
@@ -210,7 +222,7 @@ impl Shell {
         // The window has the size, not what is in it: a desktop that arranges windows itself
         // would cut off what asks for more.
         let layers = gtk::Overlay::new();
-        layers.set_size_request(LEAST.0, LEAST.1);
+        layers.set_size_request(px(LEAST.0), px(LEAST.1));
         let layered: [&gtk::Widget; 5] = [
             self.surface.upcast_ref(),
             self.drawer.edge.upcast_ref(),
@@ -222,6 +234,14 @@ impl Shell {
             layers.add_overlay(layer);
         }
         self.window.add(&layers);
+        for card in [
+            self.findbar.widget.upcast_ref::<gtk::Widget>(),
+            self.drawer.slide.upcast_ref(),
+            self.palette.widget.upcast_ref(),
+            self.settings.widget.upcast_ref(),
+        ] {
+            web::lie_over_pages(card);
+        }
         layers.show_all();
     }
 
@@ -282,7 +302,7 @@ impl Shell {
     /// screen goes. It may refuse; then the page is shown smaller.
     fn widen_for(&self, page: i32) {
         let pages = if self.is_split() { 2 } else { 1 };
-        let missing = (page - self.room().0) * pages;
+        let missing = (size::room_for((page, 0)).0 - self.room().0) * pages;
         let Some(place) = self.window.window().filter(|_| missing > 0) else {
             return;
         };
@@ -304,13 +324,13 @@ impl Shell {
         if !self.is_shown() {
             return self.initial;
         }
-        let edges = if self.is_full.get() { 0 } else { 2 * RING };
+        let edges = if self.fills_screen() { 0 } else { 2 * px(RING) };
         let (mut width, height) = (self.area.allocated_width(), self.area.allocated_height());
         if self.grip.widget.is_visible() {
-            width -= grip::THICKNESS;
+            width -= px(grip::THICKNESS);
         }
         let width = if self.is_split() {
-            (width - GAP) / 2
+            (width - px(GAP)) / 2
         } else {
             width
         };
@@ -324,8 +344,8 @@ impl Shell {
     /// Applies the page size and the zoom to the page or pages on screen.
     pub(crate) fn fit(&self) {
         let (is_shown, fixed) = (self.is_shown(), self.fixed.get());
-        let edge = if is_shown && !self.is_full.get() {
-            RING
+        let edge = if is_shown && !self.fills_screen() {
+            px(RING)
         } else {
             0
         };
@@ -343,10 +363,12 @@ impl Shell {
         for frame in &self.frames {
             let page = frame.shows.borrow().upgrade();
             let zoom = page.as_ref().map_or(1.0, |page| page.zoom());
-            let placed = fixed.map(|size| size.placed(zoom, room, !self.cuts.get()));
+            let points = size::whole_points(room);
+            let placed =
+                fixed.map(|size| size.placed(zoom, points, web::scale(), !self.cuts.get()));
             let (align, width, below) = match placed {
                 Some(placed) => {
-                    let (width, height) = placed.size;
+                    let (width, height) = size::of_page(placed.size);
                     largest = (largest.0.max(width), largest.1.max(height));
                     let below = if is_shown { room.1 - height } else { 0 };
                     (gtk::Align::Center, width, below)
@@ -374,7 +396,7 @@ impl Shell {
     fn fit_offscreen(&self, page: Option<(i32, i32)>) {
         let pages = if self.is_split() { 2 } else { 1 };
         let (width, height) = page.map_or(self.initial, |(width, height)| {
-            (width * pages + GAP * (pages - 1), height)
+            (width * pages + px(GAP) * (pages - 1), height)
         });
         self.area.set_size_request(width, height);
     }
@@ -529,6 +551,10 @@ impl Shell {
             frame.welcome.update(view.is_some_and(is_empty), is_driven);
         }
         self.cursor.widget.set_visible(is_driven);
+        let title = title(browser);
+        if self.window.title().as_deref() != Some(&title[..]) {
+            self.window.set_title(&title);
+        }
 
         self.rail.update(browser);
         self.sidebar.update(browser);
@@ -569,11 +595,35 @@ impl Shell {
 
     /// A page in full screen gets the whole window; the rail stays while an AI is there.
     pub(crate) fn fill_screen(&self, full: bool) {
-        self.drawer.set_full(full);
-        self.content
-            .set_border_width(if full { 0 } else { GAP as u32 });
         self.is_full.set(full);
+        self.drawer.set_full(full);
+        self.fill();
+    }
+
+    /// The window over the whole screen or back, with the sidebar behind its edge.
+    pub(crate) fn toggle_whole_screen(&self) {
+        let is_whole = !self.is_whole.get();
+        self.is_whole.set(is_whole);
+        self.drawer.set_whole(is_whole);
+        self.fill();
+    }
+
+    fn fills_screen(&self) -> bool {
+        self.is_full.get() || self.is_whole.get()
+    }
+
+    fn fill(&self) {
+        let fills = self.fills_screen();
+        self.content
+            .set_border_width(if fills { 0 } else { px(GAP) as u32 });
         self.fit();
+        if !self.is_shown() {
+            return;
+        }
+        // Not every engine does this for its pages, and one that does would also end what the
+        // person wants. It does so after it told us.
+        let window = self.window.clone();
+        glib::idle_add_local_once(move || desktop::cover_screen(&window, fills));
     }
 
     pub(crate) fn ask_address(&self, browser: &Browser, in_new_tab: bool) {
@@ -582,6 +632,11 @@ impl Shell {
 
     pub(crate) fn window_size(&self) -> (i32, i32) {
         self.window.size()
+    }
+
+    /// The person pressed a key in a page. True when it was a shortcut.
+    pub(crate) fn key_in_page(&self, browser: &Browser, state: ModifierType, key: &str) -> bool {
+        shortcuts::in_page(browser, state, key)
     }
 
     pub(crate) fn has_settings_open(&self) -> bool {
@@ -613,6 +668,19 @@ impl Shell {
 }
 
 /// Each change of the zoom lays the page out again, so only a real one is made.
+/// What the desktop calls the window in its lists: first of all that somebody waits there.
+fn title(browser: &Browser) -> String {
+    let what = if browser.request().is_empty() {
+        browser.current().map(|page| page.title())
+    } else {
+        Some("The AI needs you".into())
+    };
+    match what.filter(|title| !title.is_empty()) {
+        Some(title) => format!("{title} - {NAME}"),
+        None => NAME.to_owned(),
+    }
+}
+
 fn enlarge(view: &WebView, scale: f64) {
     if (view.zoom_level() - scale).abs() > 1e-6 {
         view.set_zoom_level(scale);
@@ -633,6 +701,8 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
     frame.set_overlay_pass_through(&welcome.widget, true);
     let question = Question::new();
     frame.add_overlay(&question.widget);
+    web::lie_over_pages(&welcome.widget);
+    web::lie_over_pages(&question.widget);
     for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
         let corner = gtk::DrawingArea::new();
         let align = |end| {
@@ -644,7 +714,7 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
         };
         corner.set_halign(align(x));
         corner.set_valign(align(y));
-        corner.set_size_request(CORNER, CORNER);
+        corner.set_size_request(px(CORNER), px(CORNER));
         corner.connect_draw(move |corner, context| {
             // Nothing to be done about a failed drawing but to leave the corner square.
             let _ = paint_corner(corner, context, (f64::from(x), f64::from(y)));
@@ -652,6 +722,7 @@ fn framed(page: &impl IsA<gtk::Widget>) -> Frame {
         });
         frame.add_overlay(&corner);
         frame.set_overlay_pass_through(&corner, true);
+        web::lie_over_pages(&corner);
     }
     let (cell, ring) = (row(0, "cell"), row(0, "ring"));
     ring.pack_start(&frame, true, true, 0);
@@ -671,7 +742,7 @@ fn paint_corner(
     context: &cairo::Context,
     (x, y): (f64, f64),
 ) -> Result<(), cairo::Error> {
-    let size = f64::from(CORNER);
+    let size = f64::from(px(CORNER));
 
     context.set_fill_rule(cairo::FillRule::EvenOdd);
     context.rectangle(0.0, 0.0, size, size);
@@ -710,12 +781,23 @@ fn move_to(widget: &gtk::Widget, goal: &gtk::Container) {
     goal.add(widget);
 }
 
+/// A window that is larger than the screen begins a little smaller than it.
+fn on_screen((width, height): (i32, i32)) -> (i32, i32) {
+    let display = gdk::Display::default();
+    let screen = display.and_then(|display| display.primary_monitor().or(display.monitor(0)));
+    let Some(room) = screen.map(|screen| screen.workarea()) else {
+        return (width, height);
+    };
+    let within = |wanted: i32, most: i32| if wanted < most { wanted } else { most * 9 / 10 };
+    (within(width, room.width()), within(height, room.height()))
+}
+
 /// WebKitGTK enlarges pages by the desktop font resolution. Without this, positions on
 /// the page and in the window differ and clicks miss.
 fn use_page_pixels() {
     const DPI: i32 = 96 * 1024;
     if let Some(settings) = gtk::Settings::default() {
-        settings.set_gtk_xft_dpi(DPI);
+        settings.set_gtk_xft_dpi(px(DPI));
     }
 }
 
@@ -725,22 +807,14 @@ fn is_empty(view: gtk::Widget) -> bool {
         .is_ok_and(|view| view.uri().is_none_or(|uri| uri.is_empty()) && !view.is_loading())
 }
 
-/// Whether the desktop, or the person in the settings, wants light words on dark ground.
-fn is_dark() -> bool {
-    gtk::Settings::default().is_some_and(|settings| {
-        let theme = settings.gtk_theme_name().unwrap_or_default().to_lowercase();
-        settings.is_gtk_application_prefer_dark_theme() || theme.contains("dark")
-    })
-}
-
 /// The look of the window. One mistake in it and GTK leaves all of it out.
 pub fn style_sheet(dark: bool) -> String {
     format!("{}\n{STYLE}", if dark { DARK } else { LIGHT })
 }
 
-/// Follows the desktop's light or dark appearance, also when it changes.
+/// Puts the look on the window, light or dark.
 fn load_style() {
-    let (Some(screen), Some(settings)) = (gdk::Screen::default(), gtk::Settings::default()) else {
+    let Some(screen) = gdk::Screen::default() else {
         return;
     };
     let provider = gtk::CssProvider::new();
@@ -749,11 +823,9 @@ fn load_style() {
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
-    let load = move |_: &gtk::Settings| {
-        if let Err(error) = provider.load_from_data(style_sheet(is_dark()).as_bytes()) {
+    theme::on_change(move |dark| {
+        if let Err(error) = provider.load_from_data(size::styled(style_sheet(dark)).as_bytes()) {
             eprintln!("browai: the window style is broken: {error}");
         }
-    };
-    load(&settings);
-    settings.connect_gtk_application_prefer_dark_theme_notify(load);
+    });
 }

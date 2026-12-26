@@ -1,5 +1,6 @@
 //! Sign-ins and passkeys: kept in the keyring of the system, given to the right site only.
 
+mod keyring;
 pub mod passkey;
 mod pin;
 pub mod vault;

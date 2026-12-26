@@ -264,10 +264,51 @@
 - Verification: clippy clean, 55 unit tests, all page tests with a keyring in a file (saving, other host refused, private window keeps nothing, the AI signs in without seeing the password, passkey signatures checked by the page itself); cards, key button and settings looked at in a window
 - Allow: risky tests/signing/mod.rs - the test sets three variables before any thread starts, so that the keyring of the person is never touched; the block states its safety argument
 
-## T-032 Windows and macOS
+## T-032 Browai.exe for Windows
+- Status: done
+- Type: feat
+- Branch: feat/T-032-browai-exe
+- Depends: T-031
+- Acceptance: a Windows program of its own, without WSL and without anything of Edge to be seen: the window, cards, cursor, settings and sign-ins of Browai over the web engine that is part of Windows; the AI drives it over stdio with the same tools; the page tests that apply pass on a Windows machine; built on Linux by one documented command; as large as the desktop wants it (125, 150 %) and in its light or dark, the taskbar stays in front; an installer for one person; Linux stays as it is
+- Verification: on a Windows 11 computer at 150 % in dark mode and before that in a Windows machine at 100 %: all page tests in a visible window (57) and hidden (54), 3 over MCP and 2 of `browai ctl`; the installed package looked at there: size, taskbar, theme, cards, settings, devices, place of menus. On Linux `cargo test` with 73 unit tests and all page tests, and `cargo clippy --all-targets` for both systems. Not tried: Windows 10, several screens with different sizes, a passkey with a real finger or face; the program is not signed
+- Allow: risky src/ai/pipes/windows.rs - the handles of standard input and output are only to be had from the system; each block states its safety argument
+- Allow: risky src/browser/links/windows.rs - one call lets the window that is open come to the front; each block states its safety argument
+- Allow: risky src/engine/memory/windows.rs - the memory of the processes is asked of the system; each block states its safety argument
+- Allow: risky src/engine/web/windows/calls.rs - WebView2 is COM; every call goes through one macro there; each block states its safety argument
+- Allow: risky src/engine/web/windows/inspector.rs - the window of the developer tools is moved into ours; each block states its safety argument
+- Allow: risky src/engine/web/windows/keys.rs - the keyboard is handed between the window and the page; each block states its safety argument
+- Allow: risky src/engine/web/windows/over.rs - windows of GTK are ordered and shaped above those of the engine; each block states its safety argument
+- Allow: risky src/engine/web/windows/picture.rs - a picture of a page that is stopped by a question comes from the system; each block states its safety argument
+- Allow: risky src/engine/web/windows/protocol.rs - strings of the engine are read and given back; each block states its safety argument
+- Allow: risky src/engine/web/windows/scale.rs - one call asks how large the desktop wants everything; each block states its safety argument
+- Allow: risky src/engine/web/windows/view.rs - GDK's window handle is not in the bindings, and windows of the system are made and moved; each block states its safety argument
+- Allow: risky src/keys/keyring/windows.rs - the credential store of Windows gives pointers; each block states its safety argument
+- Allow: risky src/shell/window/taskbar.rs - a mark on the window tells the taskbar to stay in front; each block states its safety argument
+- Allow: risky src/engine/web/linux/*.rs - moved unchanged from src/engine/raw.rs into the half of Linux; each unsafe block states its safety argument
+- Allow: risky tests/pages.rs - the test sets one variable for the engine before any thread starts; the block states its safety argument
+- Allow: secret packaging/windows/browai.manifest - the public name of a part of Windows that every program with today's dialogs gives, no secret
+
+## T-033 Browai for macOS
 - Status: todo
 - Type: feat
-- Branch: feat/T-032-windows-macos
-- Depends: T-031
-- Acceptance: Browai runs on Windows with its window and on macOS, installed by documented steps that were tried where a machine for it exists; what was not tried is named
+- Branch: feat/T-033-macos
+- Depends: T-032
+- Acceptance: Browai runs on macOS over the engine of the system, through the same single place that names the engine; what could not be tried without a Mac is named
 - Verification: pending
+
+## T-034 Faults found in a day of use
+- Status: done
+- Type: fix
+- Branch: feat/T-034-day-of-use
+- Depends: T-032
+- Acceptance: a page whose script never ends is noticed within seconds, said to the AI and the person, and opened anew without closing its tab; an address that cannot be opened is an error; a phone is one for scripts and style sheets as well (`ontouchstart`, `maxTouchPoints`, `pointer: coarse`); every kind of `save` works with a relative folder; each has a test that failed before
+- Verification: the five groups of `tests/daily` failed before the change for the reasons reported; afterwards all page tests passed twice, in a real window on the desktop and hidden; `cargo test` 61 unit tests and 3 over stdio passed; clippy without warnings for Linux and Windows; `--downloads dl` saved a PDF, a JPEG and an MHTML. Not run on Windows yet, which is part of T-032
+- Allow: risky src/engine/web/linux/touch.rs - the engine asks GDK whether there is a touch screen and has no setting for it; each block states its safety argument
+
+## T-035 What a day of use asked for
+- Status: done
+- Type: feat
+- Branch: feat/T-035-asked-for
+- Depends: T-034
+- Acceptance: things are used by their text without a look before; the whole page is captured; one call shows several devices next to each other; `browai ctl` drives a window that stays open from a terminal, without a network port; the desktop says when the AI needs the person; a picture or a film can take the place of the camera, on pages of this computer and on sites the person allows; the time for `evaluate` can be set
+- Verification: `cargo test`: 69 unit tests, 2 of `browai ctl`, 3 over MCP, and all page tests, hidden and in a visible window on the desktop; `cargo clippy --all-targets` for Linux and Windows. By hand: names, whole page and screens side by side on Wikipedia and rust-lang.org; the notice with a stand-in for the notification service (shown, clicked, withdrawn at the end); on example.com the simulated camera only after the person's switch in the settings, and not on example.org. Not tried: these parts on Windows, which belongs to T-032

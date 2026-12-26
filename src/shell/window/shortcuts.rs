@@ -37,6 +37,12 @@ pub fn connect(window: &gtk::Window, browser: &Weak<Browser>) {
     });
 }
 
+/// The same for a key that was pressed in a page, where the window does not hear of it.
+pub fn in_page(browser: &Browser, state: ModifierType, key: &str) -> bool {
+    browser.person_acts();
+    browser.person_in_control() && run(browser, &browser.shell, state, key)
+}
+
 fn run(browser: &Browser, shell: &Shell, state: ModifierType, key: &str) -> bool {
     if shell.has_settings_open() {
         return on_settings(shell, state, key);
@@ -71,6 +77,7 @@ fn alone(browser: &Browser, key: &str) -> bool {
         // A name being typed there is dropped first.
         "escape" if browser.shell.sidebar.space.is_open() => return false,
         "escape" => return browser.slide_sidebar_back(),
+        "f11" => browser.shell.toggle_whole_screen(),
         "f12" => browser.inspect(),
         _ => return false,
     }

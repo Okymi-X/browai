@@ -1,13 +1,14 @@
 //! Handles that are pulled to change the size of what stands beside them.
 
 use crate::browser::Browser;
+use crate::engine::web::{self, WebViewExt};
+use crate::shell::size::px;
 use crate::shell::widgets::mark_pointed;
 use gtk::gdk::{self, EventMask};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
-use webkit2gtk::WebViewExt;
 
 pub const THICKNESS: i32 = 14;
 const LINE: (i32, i32) = (4, 44);
@@ -40,12 +41,12 @@ impl Grip {
         let line = gtk::Box::new(gtk::Orientation::Vertical, 0);
         line.style_context().add_class("line");
         let pointer = if pull == Pull::Sideways {
-            widget.set_size_request(THICKNESS, -1);
-            line.set_size_request(LINE.0, LINE.1);
+            widget.set_size_request(px(THICKNESS), -1);
+            line.set_size_request(px(LINE.0), px(LINE.1));
             "ew-resize"
         } else {
-            widget.set_size_request(-1, THICKNESS);
-            line.set_size_request(LINE.1, LINE.0);
+            widget.set_size_request(-1, px(THICKNESS));
+            line.set_size_request(px(LINE.1), px(LINE.0));
             "ns-resize"
         };
         line.set_halign(gtk::Align::Center);
@@ -112,14 +113,14 @@ impl Grip {
     /// Makes this the handle for the width of the page.
     pub fn change_width_of_page(self: &Rc<Self>, browser: &Weak<Browser>) {
         let (owner, changed) = (browser.clone(), browser.clone());
-        // How large the page is shown, when the handle is taken.
+        // How large a pixel of the page is shown, when the handle is taken.
         let scale = Rc::new(Cell::new(1.0));
         let taken = scale.clone();
         self.connect(
             move || {
                 let browser = owner.upgrade().filter(|b| b.person_in_control())?;
                 let page = browser.page();
-                taken.set(page.view.zoom_level());
+                taken.set(page.view.zoom_level() * web::scale());
                 Some(page.own_size().0)
             },
             move |width, pulled| {

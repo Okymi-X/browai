@@ -2,6 +2,7 @@
 //! waits for those that pass by themselves and leaves the rest to the person. Pages of this
 //! computer are the exception when the person started the browser to test their own site.
 
+use crate::engine::web::WebViewExt;
 use crate::page::Page;
 use crate::sight::vision::Rect;
 use anyhow::{Result, bail};
@@ -9,7 +10,6 @@ use gtk::glib;
 use serde::Deserialize;
 use serde_json::json;
 use std::time::{Duration, Instant};
-use webkit2gtk::WebViewExt;
 
 const POLL: Duration = Duration::from_millis(250);
 /// How long a page that checks the browser by itself gets.

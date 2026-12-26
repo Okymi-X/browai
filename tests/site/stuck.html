@@ -1,0 +1,5 @@
+<!doctype html>
+<title>Stuck</title>
+<button onclick="while (true);">Never ends</button>
+<button onclick="const end = Date.now() + 9000; while (Date.now() < end); document.title = 'Done after all'">Takes long</button>
+<script>if (location.search === "?at-once") while (true);</script>

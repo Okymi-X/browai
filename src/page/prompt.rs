@@ -1,21 +1,16 @@
 //! Everything a page or the engine can ask the user, in one place.
 
 use crate::browser::signing::{Entered, PasskeyAsk};
-use crate::engine::raw;
+use crate::engine::web::{
+    self, AuthenticationRequest, AuthenticationRequestExt, FileChooserRequest,
+    FileChooserRequestExt, OptionMenu, OptionMenuExt, PermissionRequest, PermissionRequestExt,
+    ScriptDialog, ScriptDialogType, TlsCertificate,
+};
 use crate::settings::options::Permission;
 use anyhow::{Result, bail};
-use gtk::gio::{TlsCertificate, TlsCertificateFlags};
-use gtk::glib::prelude::*;
+use gtk::gio::TlsCertificateFlags;
 use std::path::PathBuf;
 use std::rc::Rc;
-use webkit2gtk::{
-    AuthenticationRequest, AuthenticationRequestExt, Credential, CredentialPersistence,
-    DeviceInfoPermissionRequest, FileChooserRequest, FileChooserRequestExt,
-    GeolocationPermissionRequest, MediaKeySystemPermissionRequest, NotificationPermissionRequest,
-    OptionMenu, OptionMenuExt, PermissionRequest, PermissionRequestExt, ScriptDialog,
-    ScriptDialogType, UserMediaPermissionRequest, UserMediaPermissionRequestExt,
-    WebsiteDataAccessPermissionRequest, WebsiteDataAccessPermissionRequestExt,
-};
 
 pub enum Prompt {
     Dialog(ScriptDialog),
@@ -25,6 +20,8 @@ pub enum Prompt {
         kinds: Vec<Permission>,
         /// The words after "wants".
         wants: String,
+        /// It would let the site see or hear the person.
+        is_for_the_person: bool,
         request: PermissionRequest,
     },
     SignIn(AuthenticationRequest),
@@ -38,6 +35,8 @@ pub enum Prompt {
     /// Whether to keep what the person signed in with. Only asked while they drive.
     Keep(Entered),
     Passkey(Rc<PasskeyAsk>),
+    /// The page does not answer. Yes loads it again, no waits for it.
+    Stuck,
 }
 
 /// How to resolve a prompt.
@@ -53,10 +52,11 @@ pub struct Answer {
 
 impl Prompt {
     pub fn permission(request: &PermissionRequest) -> Self {
-        let (kinds, wants) = wish(request);
+        let wish = web::wish(request);
         Self::Permission {
-            kinds,
-            wants,
+            kinds: wish.kinds(),
+            wants: wish.words(),
+            is_for_the_person: wish.is_for_the_person(),
             request: request.clone(),
         }
     }
@@ -81,16 +81,18 @@ impl Prompt {
             if dialog.dialog_type() == ScriptDialogType::BeforeUnloadConfirm)
     }
 
-    /// Script dialogs stop the page, so nothing can be read until they are answered.
+    /// Nothing can be read from the page until it is answered.
     pub fn freezes_page(&self) -> bool {
-        matches!(self, Self::Dialog(_))
+        matches!(self, Self::Dialog(_) | Self::Stuck)
     }
 
     /// Whether it would let the site see or hear the person, or vouch for them. That is not
     /// the AI's to give: a page could talk it into it.
     pub fn is_for_the_person(&self) -> bool {
         match self {
-            Self::Permission { request, .. } => request.is::<UserMediaPermissionRequest>(),
+            Self::Permission {
+                is_for_the_person, ..
+            } => *is_for_the_person,
             Self::Keep(_) | Self::Passkey(_) => true,
             _ => false,
         }
@@ -135,6 +137,9 @@ impl Prompt {
                 "the site wants to make a passkey".into()
             }
             Self::Passkey(_) => "the site asks for a passkey".into(),
+            Self::Stuck => {
+                "the page does not answer, as one of its scripts does not come to an end".into()
+            }
         }
     }
 
@@ -151,6 +156,9 @@ impl Prompt {
             }
             Self::Permission { .. } => "answer accept=true or false",
             Self::SignIn(_) => "answer with user and password, or accept=false",
+            Self::Stuck => {
+                "answer accept=true to load it again (what was entered there is lost) or accept=false to wait for it, or navigate somewhere else"
+            }
             Self::Certificate { .. } => {
                 "answer accept=true only if the person agreed to open it anyway"
             }
@@ -175,50 +183,10 @@ impl Prompt {
             }
             Self::SignIn(request) => sign_in(request, answer),
             // The browser does what follows.
-            Self::Certificate { .. } | Self::Keep(_) | Self::Passkey(_) => Ok(()),
+            Self::Certificate { .. } | Self::Keep(_) | Self::Passkey(_) | Self::Stuck => Ok(()),
             Self::Options(menu) => pick_option(menu, answer),
         }
     }
-}
-
-/// What a site asks for: the settings' names for it, and the words after "wants".
-fn wish(request: &PermissionRequest) -> (Vec<Permission>, String) {
-    use Permission::{Camera, Location, Microphone, Notifications};
-    if let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() {
-        let (kinds, wants) = match (media.is_for_video_device(), media.is_for_audio_device()) {
-            (true, true) => (
-                vec![Camera, Microphone],
-                "to use the camera and the microphone",
-            ),
-            (true, false) => (vec![Camera], "to use the camera"),
-            (false, true) => (vec![Microphone], "to use the microphone"),
-            (false, false) => (vec![], "to see your screen"),
-        };
-        return (kinds, wants.into());
-    }
-    if let Some(data) = request.downcast_ref::<WebsiteDataAccessPermissionRequest>() {
-        let other = data.requesting_domain().unwrap_or_default();
-        let wants = format!("to let {other} recognise you here by its cookies");
-        return (vec![], wants);
-    }
-    let (kinds, wants) = if request.is::<GeolocationPermissionRequest>() {
-        (vec![Location], "to know your location")
-    } else if request.is::<NotificationPermissionRequest>() {
-        (vec![Notifications], "to show notifications")
-    } else if request.is::<DeviceInfoPermissionRequest>() {
-        let wants = "to know which cameras and microphones there are";
-        (vec![Camera, Microphone], wants)
-    } else if request.is::<MediaKeySystemPermissionRequest>() {
-        (vec![], "to play protected media")
-    } else {
-        // Newer than the bindings.
-        match request.type_().name() {
-            "WebKitClipboardPermissionRequest" => (vec![], "to read what you have copied"),
-            "WebKitXRPermissionRequest" => (vec![], "to use devices for virtual reality"),
-            name => return (vec![], format!("a permission ({name})")),
-        }
-    };
-    (kinds, wants.into())
 }
 
 /// What is wrong with a certificate, in words that suit the person as well.
@@ -293,8 +261,7 @@ fn choose_files(request: &FileChooserRequest, answer: &Answer) -> Result<()> {
 fn sign_in(request: &AuthenticationRequest, answer: &Answer) -> Result<()> {
     match (&answer.user, &answer.password) {
         (Some(user), Some(password)) => {
-            let credential = Credential::new(user, password, CredentialPersistence::ForSession);
-            raw::authenticate(request, &credential);
+            web::sign_in(request, user, password);
         }
         _ if answer.accept => bail!("give both user and password, or accept=false to cancel"),
         _ => request.cancel(),

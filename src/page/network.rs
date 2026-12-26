@@ -1,11 +1,11 @@
 //! What a tab has requested, for debugging and for knowing when a page has settled.
 
+use crate::engine::web::{self, URIRequestExt, URIResponseExt, WebResource, WebResourceExt};
 use crate::settings::policy;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use webkit2gtk::{URIRequestExt, URIResponseExt, WebResource, WebResourceExt};
 
 const KEPT: usize = 150;
 const KEPT_FAILURES: usize = 100;
@@ -103,11 +103,12 @@ impl Network {
     pub fn track(
         self: &Rc<Self>,
         resource: &WebResource,
-        request: &webkit2gtk::URIRequest,
+        request: &crate::engine::web::URIRequest,
         record: bool,
     ) {
-        let started = Instant::now();
-        self.last_change.set(started);
+        let (now, lag) = (Instant::now(), web::lag(resource));
+        let started = now.checked_sub(lag).unwrap_or(now);
+        self.last_change.set(now);
         self.next_id.set(self.next_id.get() + 1);
         let id = self.next_id.get();
         self.open.borrow_mut().insert(id, started);
@@ -117,7 +118,7 @@ impl Network {
             resource: resource.clone(),
             address: policy::without_sign_in(&request.uri().unwrap_or_default()),
             failure: RefCell::default(),
-            started: crate::sight::timeline::now(),
+            started: crate::sight::timeline::now() - lag.as_millis() as u64,
             took: Cell::default(),
         });
         let tally = self.tally();
@@ -127,7 +128,7 @@ impl Network {
         let count = tally.clone();
         resource.connect_failed(move |_, error| {
             // The page changed its mind, for example because the person went on.
-            if !error.matches(webkit2gtk::NetworkError::Cancelled) {
+            if !error.matches(crate::engine::web::NetworkError::Cancelled) {
                 count.add_failure(&address, error.message().to_owned());
             }
             if let Some(entry) = failed.upgrade() {
@@ -142,7 +143,8 @@ impl Network {
                 tally.add_failure(&address, format!("answered {status}"));
             }
             if let Some(entry) = finished.upgrade() {
-                entry.took.set(Some(started.elapsed()));
+                let took = started.elapsed().saturating_sub(web::lag(resource));
+                entry.took.set(Some(took));
             }
             if let Some(network) = network.upgrade() {
                 network.open.borrow_mut().remove(&id);

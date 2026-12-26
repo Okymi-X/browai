@@ -3,5 +3,7 @@
 pub mod actions;
 pub mod activity;
 pub mod observe;
+pub mod pipes;
 pub mod server;
 pub mod session;
+pub mod terminal;

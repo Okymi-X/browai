@@ -3,18 +3,23 @@
 
 use crate::control::input::{self, Button, Finger};
 use crate::page::Page;
+use crate::shell::driving::life::bow;
 use anyhow::{Result, bail};
 use gtk::gdk::ModifierType;
 use gtk::glib;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Nobody watches: just enough steps for a page to notice a movement.
 const FAST: Duration = Duration::from_millis(80);
 const FRAME: Duration = Duration::from_millis(8);
+/// The largest part of a way that is gone in one move.
+const LONGEST_MOVE: f64 = 0.2;
 /// Somebody watches: longer ways take longer, up to a limit.
 const SHORTEST: f64 = 0.16;
 const LONGEST: f64 = 0.52;
 const PER_PIXEL: f64 = 0.000_45;
+/// A line that is drawn takes its time by its length.
+const DRAWN_PER_PIXEL: f64 = 0.001_6;
 const TAP: Duration = Duration::from_millis(35);
 const SHOWN_TAP: Duration = Duration::from_millis(90);
 /// How long the news that it has the keyboard takes to reach a page.
@@ -41,14 +46,38 @@ pub async fn travel(
 ) -> Result<()> {
     let (width, height) = page.size();
     let from = page.pointer.get().unwrap_or((width / 2.0, height / 2.0));
-    let time = time.unwrap_or_else(|| pace(page, from, to));
-    let steps = (time.as_millis() / FRAME.as_millis()).max(1) as u32;
-    for step in 1..=steps {
-        let done = eased(f64::from(step) / f64::from(steps));
+    let time = time.unwrap_or_else(|| pace(page, from, to)).max(FRAME);
+    let frame = (FRAME.as_secs_f64() / time.as_secs_f64()).min(1.0);
+    let (started, mut way) = (Instant::now(), 0.0);
+    // By the clock, as not every system wakes up in time. One that is busy still goes there in
+    // several moves, which is how sites know a drag.
+    while way < 1.0 {
+        let due = started.elapsed().as_secs_f64() / time.as_secs_f64() + frame;
+        way = due.min(way + frame.max(LONGEST_MOVE)).min(1.0);
+        let done = eased(way);
         let along = |from: f64, to: f64| from + (to - from) * done;
         let place = (along(from.0, to.0), along(from.1, to.1));
-        go(page, place, modifiers)?;
+        // What is dragged stays on the straight way, and so does its cursor.
+        let is_free = page.held.get().is_none() && page.cursor.is_followed();
+        let aside = is_free.then(|| bow(from, to, done));
+        go(page, place, aside.unwrap_or_default(), modifiers)?;
         glib::timeout_future(FRAME).await;
+    }
+    Ok(())
+}
+
+/// Goes along a line without a stop at each of its points, as a hand that draws.
+pub async fn draw(page: &Page, line: &[(f64, f64)]) -> Result<()> {
+    let per_pixel = if page.cursor.is_followed() {
+        DRAWN_PER_PIXEL
+    } else {
+        DRAWN_PER_PIXEL / 4.0
+    };
+    for point in line {
+        let from = page.pointer.get().unwrap_or(*point);
+        let length = (point.0 - from.0).hypot(point.1 - from.1);
+        let time = Duration::from_secs_f64((length * per_pixel).min(LONGEST));
+        travel(page, *point, Some(time), ModifierType::empty()).await?;
     }
     Ok(())
 }
@@ -66,7 +95,8 @@ fn pace(page: &Page, from: (f64, f64), to: (f64, f64)) -> Duration {
     Duration::from_secs_f64((SHORTEST + distance * PER_PIXEL).min(LONGEST))
 }
 
-fn go(page: &Page, place: (f64, f64), modifiers: ModifierType) -> Result<()> {
+/// Takes the mouse to a place, and the cursor the person sees `aside` of it.
+fn go(page: &Page, place: (f64, f64), aside: (f64, f64), modifiers: ModifierType) -> Result<()> {
     match page.held.get() {
         Some(button) if is_finger(page, button) => {
             input::touch(&page.view, place, Finger::Moves)?;
@@ -79,7 +109,8 @@ fn go(page: &Page, place: (f64, f64), modifiers: ModifierType) -> Result<()> {
         }
     }
     page.pointer.set(Some(place));
-    page.cursor.point(&page.view, place);
+    let shown = (place.0 + aside.0, place.1 + aside.1);
+    page.cursor.point(&page.view, shown);
     Ok(())
 }
 

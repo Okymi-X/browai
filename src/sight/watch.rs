@@ -5,6 +5,7 @@ use crate::ai::actions::{Show, Until, Watch};
 use crate::ai::observe::{self, Reply};
 use crate::browser::Browser;
 use crate::control::{page_contains, whole_view};
+use crate::engine::web::WebViewExt;
 use crate::page::Page;
 use crate::sight::motion::Grid;
 use crate::sight::timeline::{self, now, offset};
@@ -15,7 +16,6 @@ use serde::Deserialize;
 use serde_json::json;
 use std::fmt::Write as _;
 use std::time::Duration;
-use webkit2gtk::WebViewExt;
 
 const PAUSE: Duration = Duration::from_millis(120);
 const LONGEST: f64 = 30.0;

@@ -49,6 +49,18 @@ pub fn fits(width: u32, height: u32) -> bool {
         && patches.0 * patches.1 <= MAX_TOKENS
 }
 
+/// How high an image of this width can be at full size; 0 when it is too wide.
+pub fn tallest(width: f64) -> f64 {
+    let columns = (width.max(1.0) as u32).div_ceil(PATCH);
+    let rows = (MAX_EDGE / PATCH).min(MAX_TOKENS / columns);
+    let height = rows * PATCH;
+    f64::from(if fits(columns * PATCH, height) {
+        height
+    } else {
+        0
+    })
+}
+
 impl View {
     /// Shows `area` as large as the limits allow, enlarging at most `enlarge` times.
     pub fn new(area: Rect, enlarge: f64) -> Self {
@@ -197,6 +209,58 @@ pub fn strip(stills: &[Still]) -> Result<Vec<u8>> {
     encode(canvas)
 }
 
+/// A page on one screen, for the row of them.
+pub struct Screen {
+    /// Empty when it has only a size.
+    pub name: String,
+    pub size: (i32, i32),
+    pub picture: ImageSurface,
+}
+
+/// Screens next to each other, all at one scale, each with its name and size.
+pub fn row(screens: &[Screen]) -> Result<Vec<u8>> {
+    const GAP: f64 = 16.0;
+    let widths: f64 = screens.iter().map(|one| f64::from(one.size.0)).sum();
+    let highest = screens.iter().map(|one| one.size.1).max();
+    let highest = f64::from(highest.context("there is nothing to show")?);
+    let top = LABEL_FONT + 1.5 * GAP;
+    let size = |scale: f64| {
+        let width = widths * scale + (screens.len() + 1) as f64 * GAP;
+        let height = highest * scale + top + GAP;
+        (width.ceil() as u32, height.ceil() as u32)
+    };
+    let mut scale = 1.0;
+    while !fits(size(scale).0, size(scale).1) {
+        scale *= 0.99;
+    }
+    let canvas = blank(size(scale))?;
+    let cr = Context::new(&canvas)?;
+    set_color(&cr, STRIP);
+    cr.paint()?;
+    cr.select_font_face("sans-serif", FontSlant::Normal, FontWeight::Bold);
+    cr.set_font_size(LABEL_FONT);
+    let mut left = GAP;
+    for one in screens {
+        let (width, height) = (f64::from(one.size.0) * scale, f64::from(one.size.1) * scale);
+        set_color(&cr, MARK_EDGE);
+        cr.move_to(left, GAP + LABEL_FONT / 2.0);
+        let label = format!("{}  {}x{}", one.name, one.size.0, one.size.1);
+        cr.show_text(label.trim_start())?;
+        cr.save()?;
+        cr.translate(left, top);
+        cr.rectangle(0.0, 0.0, width, height);
+        cr.clip();
+        let shown = width / f64::from(one.picture.width());
+        cr.scale(shown, shown);
+        cr.set_source_surface(&one.picture, 0.0, 0.0)?;
+        cr.paint()?;
+        cr.restore()?;
+        left += width + GAP;
+    }
+    drop(cr);
+    encode(canvas)
+}
+
 fn blank((width, height): (u32, u32)) -> Result<ImageSurface> {
     let canvas = ImageSurface::create(Format::Rgb24, width as i32, height as i32)?;
     let cr = Context::new(&canvas)?;
@@ -324,6 +388,15 @@ mod tests {
     #[test]
     fn a_common_page_size_is_not_resized() {
         assert_eq!(View::new(area(1280.0, 800.0), 1.0).image, (1280, 800));
+    }
+
+    #[test]
+    fn narrow_images_may_be_higher() {
+        for width in [390.0, 681.0, 1280.0] {
+            let height = tallest(width);
+            assert!(fits(width as u32, height as u32) && height >= 900.0);
+        }
+        assert_eq!(tallest(2000.0), 0.0);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! What the AI asks the person to do, set as a message to read and not as a status line:
 //! first what to do, then the rest, in lines of a comfortable length.
 
+use crate::shell::size::px;
 use crate::shell::widgets::paragraph;
 use gtk::prelude::*;
 
@@ -18,7 +19,7 @@ pub struct Request {
 impl Request {
     pub fn new() -> Self {
         let request = Self {
-            widget: gtk::Box::new(gtk::Orientation::Vertical, 6),
+            widget: gtk::Box::new(gtk::Orientation::Vertical, px(6)),
             lead: paragraph("lead", MEASURE),
             rest: paragraph("rest", MEASURE),
         };

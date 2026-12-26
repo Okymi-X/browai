@@ -5,13 +5,17 @@ Two interfaces. The MCP tool contract serves a model that sees one image and som
 ## Workflows
 - Act by sight: `look`, then `click` with a mark number or with x,y from the image.
 - Act by text: `find` or `read`, then use the returned ref; off-screen targets are scrolled into view.
+- Act by name: `click` with the words on a button, `type` with the name of a field. No `look` is needed before. What is not there yet is waited for up to 5 seconds, and when several things have that name they are listed with their refs instead of one being guessed.
+- From a terminal: `browai ctl open <address>` opens a window that stays, `browai ctl click Send` and every other tool drive it, `browai ctl close` ends it.
 - Several known steps: `batch`, which stops at the first failure and returns one final observation.
 - Sign-in or verification: `handoff` start, the person works in the window and presses the control button to give it back.
 - Saved sign-in: where the person allowed it for the site, `sign_in` enters the name and the password and sends them, also when a site asks for them one after the other. `look` mentions it when a sign-in form is there.
 
 ## Tools
 Twenty-four tools: `navigate look read find click hover drag mouse scroll type press select answer tabs library wait watch evaluate inspect save settings sign_in handoff batch`.
-- Places are given the same way everywhere: `ref`, or `x` and `y` in the latest image.
+- Places are given the same way everywhere: `name`, `ref`, or `x` and `y` in the latest image.
+- `look` with `whole` shows the page from top to bottom in pieces of readable size, up to 32,000 px; `save` with `jpeg` writes it to one file. `look` with `on` shows up to four devices side by side in one image, each at the same scale, by changing the size only: what a site sends to a real phone needs `settings` with `device`. Afterwards the page is where it was, and positions still belong to the last normal image.
+- `evaluate` takes `seconds`, up to 600; 30 are normal.
 - Actions return what happened, an image and the element list. `show` reduces that to `text` or `brief`; the definitions cost about 3,700 tokens once.
 - `mouse` moves, presses and releases one step at a time. The button stays down between calls, so the AI can look in between; other pointing actions are refused until it is released, and it is released when the person takes over.
 - `batch` steps use the same names and arguments as the tools.
@@ -30,6 +34,7 @@ Twenty-four tools: `navigate look read find click hover drag mouse scroll type p
 - `settings` without a field lists everything that is set. A change is for every site until the browser closes, for every site always, or for the site of the page (`for`: `now`, `always`, `site`). A site's own setting goes first, then `now`, then `always`.
 - Per site: zoom, smallest text, images, JavaScript, videos that start by themselves, own CSS, blocked hosts, and permissions refused without asking. A blocked host still opens when visited itself. `ads` stands for a short built-in list of advertising and tracking hosts, not for a full blocking list.
 - For the whole browser: format, dark, languages, identification, tracking protection, tabs kept awake, and the pace of the cursor.
+- `camera` puts a picture or a film in the place of the camera until the browser closes. The page gets it in the size it asks for, held as the picture is, and silence for sound. Pages of this computer get it; for other sites the person has a switch in the settings of the site, and the reply says so.
 - The proxy is on the command line only (`--proxy`): where traffic goes is the person's decision.
 
 ## Formats
@@ -54,8 +59,11 @@ Twenty-four tools: `navigate look read find click hover drag mouse scroll type p
 - Prompt open (dialog, file chooser, permission, sign-in box, certificate, option menu): described in the result and resolved with the single `answer` tool. A script dialog freezes the page, so only its text is returned.
 - Page still loading after the cap: reported as such, never as finished. A request that stays open all the time does not count, and a new page on which nothing can be used yet gets a second look.
 - Person in control: every tool except `handoff` is refused, a running action stops, and requests are not recorded.
+- AI needs the person: the window comes to the front, its name in the lists of the desktop starts with "The AI needs you", and a notice names the site. The notice stays until the person comes; a click on it opens the window. A desktop in Do Not Disturb keeps it back.
 - Window closed by the person: its tabs are gone and the next call says so once; the one after opens the window again.
 - Page crashed: loaded again once and reported, because typed text is lost. If it crashes again within a minute it is left alone until someone reloads it.
+- Page does not answer: after 6 seconds a card names the site and offers `Keep waiting` and `Load again`; the AI gets the same as an error and can `answer`, or `navigate` elsewhere in the same tab. Waiting asks again after 20 seconds. The card goes by itself when the page answers.
+- Address that does not open: an error with the reason, never "opened".
 - Question left open when the person takes over: its card stays over the page and gets its buttons. Given back unanswered, it is the AI's again.
 - Human check: named in every reply while it is open. Cloudflare's full page is known by the header the site answers with, others by what they show; one that covers the page counts as in front of it. One in front of the whole page gets 12 seconds to pass by itself. If it stays, the reply says HUMAN CHECK, its controls carry no numbers, and `handoff` with `check` gives the window to the person until it is passed. The clearance is an ordinary cookie, so a profile remembers it and a private session does not.
 - Human check with standing permission: the window comes to the person at once, with a notification, and the action continues when the check is passed. If nobody touches the browser in about half a minute, the AI gets control back and goes on elsewhere; the same page is not brought a second time.
@@ -82,7 +90,8 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 - The clock button lists the last 50 steps with their time, newest first, and why one did not work or was cut off. The person can read it at any time.
 - The first line comes from Browai only. Names from pages and texts from the AI are in the second line, as plain text.
 - Steps are told in everyday words: a field, a list, a part of the page. The terms of the accessibility standard and coordinates are for the AI only.
-- The AI has a cursor of its own over the page: the pointer with the face from the logo, with a white edge, and a violet tag that says what it does (clicking "Add to cart"). It glides in 160 to 520 ms, starting and ending gently, frames the element it is about to use, and draws a ring while it presses. The frame goes with the end of the action, the tag 1.6 s later. It is drawn on the window, so pages and captures never contain it. With the desktop's animations off, in a hidden browser, or with `settings` `cursor: fast`, it jumps along in 80 ms.
+- The AI has a cursor of its own over the page: the pointer with the face from the logo, with a white edge, and a violet tag that says what it does (clicking "Add to cart"). It glides in 160 to 520 ms, starting and ending gently, frames the element it is about to use, and draws a ring while it presses. The frame closes in from 12 px in 200 ms and goes with the end of the action, the tag 1.6 s later. It is drawn on the window, so pages and captures never contain it. With the desktop's animations off, in a hidden browser, or with `settings` `cursor: fast`, it jumps along in 80 ms.
+- The cursor is alive, and each movement says something. It goes in a slight arc (a tenth of the way, 34 px at most) and leans into it, the antenna swings behind, the eyes look ahead. It squashes and blinks when it presses, nods with letters and notches of the wheel, moves its eyes along lines while it reads, and shakes its head with the mouth turned down when something did not work. While the AI thinks it blinks or looks around every 3 to 5 s; after about 90 s without an action it closes its eyes until the next one. Springs move it (`src/shell/driving/life.rs`), and nothing is drawn while it is still. The arc is only drawn: the page gets the straight way, because the life is for the person and not meant to look like one to a website. What is dragged is shown where it is.
 - The window draws its own frame, as calm as the rest: round corners (12 px), no title bar. Close, hide and enlarge are three grey dots of 14 px at the top left, which react within 24 px and all show their signs when one is pointed at or focused. They work while the AI drives, because the window is the person's. They have no colours of their own: violet is for the AI, and the traffic lights are Apple's.
 - Every part of the window without a use for the mouse moves it, a double click there enlarges it, and the edges resize it. Where the desktop arranges windows itself, the frame has square corners and leaves edges to it.
 - Hide minimizes the window. Hyprland has no such thing; there the window goes to the scratchpad, and the AI can go on working in it.
@@ -109,7 +118,7 @@ The layout takes its ideas from Zen Browser: vertical tabs, one calm frame aroun
 | line | `#C5C8D4` | `#434655` |
 | AI, with white on it | `#5B2DF5` | `#6C45FF` |
 
-Dark follows the desktop, the choice of the person in the settings, or for one run `settings` with `dark`.
+Dark follows the desktop, also when it changes, unless the person chose light or dark in the settings, or for one run `settings` with `dark`. Window and pages always agree.
 
 The person's settings (gear at the bottom of the sidebar, Ctrl+comma) are a sheet of 640 x 560 px over the window, which steps back behind it: what floats has the 2 px outline of ink, like the address palette. Six sections, one at a time: this site, all sites, browser, privacy, AI, developer. It opens at the site in front, because that is why people come.
 - A row says what is set on the left, with a line of 13 px where the name is not enough, and has its control on the right. Rows that belong together share one quiet area.
@@ -163,6 +172,7 @@ An empty tab shows the logo, and its entry in the sidebar the small mark. It bel
 | Ctrl+Alt+C, Ctrl+Shift+M, Ctrl+M | compact mode, phone format, mute |
 | F6, Shift+F6 | next and previous part of the window: page, sidebar, bars, inspector |
 | Ctrl+comma | settings |
+| F11 | the whole screen, with the sidebar behind the left edge |
 | F12, Ctrl+Shift+I | open or close the inspector |
 | Ctrl+Shift+R, Ctrl+Shift+D | reload without stored files, show or hide the developer bar |
 
@@ -187,7 +197,7 @@ The logo is a mouse pointer with a face and an antenna: a browser with someone a
 | `logo.svg`, `logo-dark.svg` | documents and websites, on light and dark ground |
 | `app-icon.svg` | launcher and dock |
 | `favicon.svg`, `favicon.ico`, `favicon.png` | websites, tabs, MCP clients that show icons |
-| `cursor.png`, `logo.png` | built into the program |
+| `cursor.png`, `logo.png` | built into the program; the cursor in parts that move against each other |
 
 ## Accessibility
 Element names come from the accessible name first (label, aria, alt), so a site with good accessibility is also easier for the model.

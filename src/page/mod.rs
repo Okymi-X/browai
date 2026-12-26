@@ -3,11 +3,11 @@
 pub mod frames;
 pub mod network;
 pub mod prompt;
+pub mod pulse;
 
 use crate::browser::Browser;
 use crate::browser::signing::Signing;
 use crate::control::input::{self, Button};
-use crate::engine::raw::{self, Filter};
 use crate::settings::config::Config;
 use crate::settings::options::{Autoplay, PageOptions};
 use crate::settings::policy;
@@ -15,7 +15,18 @@ use crate::shell::driving::cursor::Cursor;
 use frames::{Frames, News};
 use network::Network;
 use prompt::Prompt;
+use pulse::Pulse;
 
+use crate::devtools::camera::Camera;
+use crate::engine::web::{
+    self, AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, Filter, FirstScript,
+    LoadEvent, NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt,
+    NavigationType, PermissionRequest, PermissionRequestExt, PolicyDecision, PolicyDecisionExt,
+    PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, SettingsExt,
+    SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
+    UserContentManagerExt, UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt, WebView,
+    WebViewExt, WebsitePolicies, Wish,
+};
 use crate::sight::timeline::Timeline;
 use crate::sight::vision::View;
 use gtk::cairo::ImageSurface;
@@ -27,20 +38,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
-use webkit2gtk::{
-    AutoplayPolicy, BackForwardListExt, BackForwardListItemExt, LoadEvent, NavigationAction,
-    NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, PermissionRequest,
-    PermissionRequestExt, PointerLockPermissionRequest, PolicyDecision, PolicyDecisionExt,
-    PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, Settings, SettingsExt,
-    SnapshotOptions, SnapshotRegion, URIRequestExt, URIResponseExt, UserContentInjectedFrames,
-    UserContentManagerExt, UserStyleLevel, UserStyleSheet, WebContext, WebResourceExt, WebView,
-    WebViewExt, WebsitePolicies,
-};
 
 const FIRST_LOOK: Duration = Duration::from_millis(80);
 /// A page that crashes twice within this time is left alone.
 const CRASH_PAUSE: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(20);
+/// So often a page that is still loading is asked for a sign of life.
+const NUDGE: Duration = Duration::from_millis(1500);
 const QUIET: Duration = Duration::from_millis(220);
 const LOAD_LIMIT: Duration = Duration::from_secs(10);
 /// How long a site gets to answer at all. Before that there is nothing to show.
@@ -69,6 +73,7 @@ pub struct Page {
     pub seen: Cell<Option<View>>,
     crashed: Cell<Option<Instant>>,
     options: RefCell<PageOptions>,
+    simulated: RefCell<Option<Simulated>>,
     /// The AI may operate human checks on pages of this computer.
     pub owns_checks: bool,
     /// Calls go from computer to computer and would show the address that a proxy hides.
@@ -89,6 +94,18 @@ pub struct Page {
     /// The person has asked to close the tab.
     closes: Cell<bool>,
     pub signing: Signing,
+    pulse: Pulse,
+    /// The size on the screen, and since when it has it.
+    sized: Cell<((i32, i32), Instant)>,
+    /// Why the last address did not open, and the note that says so.
+    failure: RefCell<Option<(String, String)>>,
+}
+
+/// A camera that is none, and the site it is for.
+struct Simulated {
+    camera: Rc<Camera>,
+    origin: String,
+    script: FirstScript,
 }
 
 /// What a new page is created from.
@@ -105,11 +122,11 @@ impl Page {
         browser: &Weak<Browser>,
         config: &Config,
     ) -> Rc<Self> {
-        let builder = WebView::builder().settings(&settings());
-        let (view, frames) = match origin {
+        let builder = WebView::builder().settings(&web::new_settings());
+        let (view, frames) = match *origin {
             Origin::Context(context) => {
                 let (manager, frames) = Frames::install(config.profile_dir.is_some());
-                let builder = builder.web_context(*context).user_content_manager(&manager);
+                let builder = builder.web_context(context).user_content_manager(&manager);
                 (builder.build(), frames)
             }
             // The engine keeps using the opener's script channel for such a page.
@@ -133,6 +150,7 @@ impl Page {
             seen: Cell::default(),
             crashed: Cell::default(),
             options: RefCell::default(),
+            simulated: RefCell::default(),
             owns_checks: config.own_checks,
             is_proxied: config.proxy.is_some(),
             prompts: RefCell::default(),
@@ -143,7 +161,12 @@ impl Page {
             missed: Cell::default(),
             closes: Cell::default(),
             signing: Signing::default(),
+            pulse: Pulse::default(),
+            sized: Cell::new(((0, 0), Instant::now())),
+            failure: RefCell::default(),
         });
+        page.connect_size();
+        page.connect_silence(browser);
         page.connect_loading(browser);
         page.connect_policy(browser);
         page.connect_prompts(browser);
@@ -174,7 +197,24 @@ impl Page {
             };
             match news {
                 News::Errors => browser.refresh(),
+                News::Silence => {
+                    // Pages that opened each other share the channel, and this one may be closed.
+                    let page = browser.current();
+                    if let Some(page) = page.filter(|page| Rc::ptr_eq(&page.frames, &frames)) {
+                        page.doubt(&owner, frames::TIMEOUT);
+                    }
+                }
                 news => browser.told(&frames, token, news),
+            }
+        });
+    }
+
+    /// The engine notices as well when a page takes no input.
+    fn connect_silence(self: &Rc<Self>, browser: &Weak<Browser>) {
+        let (page, owner) = (Rc::downgrade(self), browser.clone());
+        web::on_silence(&self.view, move |silent| {
+            if let Some(page) = page.upgrade() {
+                page.doubt(&owner, silent);
             }
         });
     }
@@ -207,6 +247,29 @@ impl Page {
         true
     }
 
+    /// Gives the site at this origin another camera than the real one, or that one again.
+    pub fn simulate(&self, camera: Option<(Rc<Camera>, String)>) {
+        let mut simulated = self.simulated.borrow_mut();
+        let is_same = match (&*simulated, &camera) {
+            (Some(old), Some((camera, origin))) => {
+                Rc::ptr_eq(&old.camera, camera) && old.origin == *origin
+            }
+            (None, None) => true,
+            _ => false,
+        };
+        if is_same {
+            return;
+        }
+        if let Some(old) = simulated.take() {
+            old.script.take(&self.view);
+        }
+        *simulated = camera.map(|(camera, origin)| Simulated {
+            script: FirstScript::give(&self.view, &camera.script(&origin)),
+            camera,
+            origin,
+        });
+    }
+
     /// Tells sites what kind of browser this is; empty is the normal way.
     pub fn identify(&self, agent: &str) {
         if let Some(settings) = WebViewExt::settings(&self.view) {
@@ -216,7 +279,7 @@ impl Page {
 
     pub fn block(&self, filter: Option<&Filter>) {
         if let Some(manager) = self.view.user_content_manager() {
-            raw::set_filter(&manager, filter);
+            web::set_filter(&manager, filter);
         }
     }
 
@@ -279,10 +342,16 @@ impl Page {
     /// Waits until the site asked for last answers, or until it is clear that it will not.
     pub async fn answered(&self) {
         let started = Instant::now();
+        let mut nudged = started;
         while started.elapsed() < ANSWER_LIMIT {
             glib::timeout_future(FIRST_LOOK).await;
             if self.awaited.borrow().is_none() || !self.is_loading() || self.is_frozen() {
                 return;
+            }
+            // A page that hangs keeps the next one from arriving.
+            if nudged.elapsed() > NUDGE {
+                self.nudge().await;
+                nudged = Instant::now();
             }
         }
     }
@@ -290,6 +359,13 @@ impl Page {
     /// Whether the address asked for last was given up without an answer. Only true once.
     pub fn take_missed(&self) -> bool {
         self.missed.take()
+    }
+
+    /// Why what was asked for last did not open. Whoever takes it tells it.
+    pub fn take_failure(&self) -> Option<String> {
+        let (why, note) = self.failure.take()?;
+        self.notes.borrow_mut().retain(|told| *told != note);
+        Some(why)
     }
 
     /// Nothing comes after all, as the page was not to be left.
@@ -301,7 +377,7 @@ impl Page {
 
     /// Whether something is on its way. The engine goes on saying so when it was told to stay.
     pub fn is_loading(&self) -> bool {
-        self.view.is_loading() && !self.stays.get()
+        (self.view.is_loading() && !self.stays.get()) || self.is_moving()
     }
 
     /// Closes the page unless it asks whether to leave it and the person stays. The engine
@@ -341,11 +417,12 @@ impl Page {
         self.options.borrow().zoom.unwrap_or(1.0)
     }
 
-    /// The size on the screen.
+    /// The size on the screen, in points. The engine takes a part of one for a whole one.
     pub fn size(&self) -> (f64, f64) {
+        let points = |pixels: i32| (f64::from(pixels) / web::scale()).ceil();
         (
-            f64::from(self.view.allocated_width()),
-            f64::from(self.view.allocated_height()),
+            points(self.view.allocated_width()),
+            points(self.view.allocated_height()),
         )
     }
 
@@ -360,14 +437,20 @@ impl Page {
     pub async fn settle(&self) -> bool {
         glib::timeout_future(FIRST_LOOK).await;
         let started = Instant::now();
-        let mut idle_since = started;
+        let (mut idle_since, mut nudged) = (started, started);
         loop {
             if self.is_frozen() {
                 return true;
             }
             let loading = self.is_loading();
+            if loading && nudged.elapsed() > NUDGE {
+                self.nudge().await;
+                nudged = Instant::now();
+            }
             if loading {
                 idle_since = Instant::now();
+            } else if self.sized.get().1.elapsed() < QUIET {
+                // A window that is only just opening still finds its size.
             } else if self.network.is_quiet(QUIET, BUSY_LIMIT) || idle_since.elapsed() > BUSY_LIMIT
             {
                 return true;
@@ -380,13 +463,30 @@ impl Page {
     }
 
     pub async fn capture(&self) -> anyhow::Result<ImageSurface> {
-        let snapshot = self
-            .view
-            .snapshot_future(SnapshotRegion::Visible, SnapshotOptions::NONE);
+        self.snapshot(SnapshotRegion::Visible).await
+    }
+
+    /// Like `capture`, with what is above and below the part in sight.
+    pub async fn capture_whole(&self) -> anyhow::Result<ImageSurface> {
+        self.snapshot(SnapshotRegion::FullDocument).await
+    }
+
+    async fn snapshot(&self, region: SnapshotRegion) -> anyhow::Result<ImageSurface> {
+        let snapshot = self.view.snapshot_future(region, SnapshotOptions::NONE);
         let surface = glib::future_with_timeout(Duration::from_secs(10), snapshot)
             .await
             .map_err(|_| anyhow::anyhow!("the page did not draw in time"))??;
         ImageSurface::try_from(surface).map_err(|_| anyhow::anyhow!("unexpected kind of capture"))
+    }
+
+    fn connect_size(self: &Rc<Self>) {
+        let page = Rc::downgrade(self);
+        self.view.connect_size_allocate(move |_, area| {
+            let size = (area.width(), area.height());
+            if let Some(page) = page.upgrade().filter(|page| page.sized.get().0 != size) {
+                page.sized.set((size, Instant::now()));
+            }
+        });
     }
 
     fn connect_loading(self: &Rc<Self>, browser: &Weak<Browser>) {
@@ -398,12 +498,14 @@ impl Page {
                     page.network.page_started();
                     page.stays.set(false);
                     page.set_out(true);
+                    page.move_on(page.awaited.borrow().is_some());
                     page.clear_prompts();
                     refresh(&owner);
                 }
                 LoadEvent::Redirected => page.set_out(false),
                 LoadEvent::Committed => {
                     page.awaited.take();
+                    page.pulse.renew();
                     // The page before it could still ask while this one was coming.
                     page.clear_prompts();
                     page.signing.page_left();
@@ -457,13 +559,16 @@ impl Page {
 
     /// Notes why a load ended early. True when a question about it is asked instead.
     fn load_failed(&self, browser: &Rc<Browser>, address: &str, error: &glib::Error) -> bool {
+        if self.is_moving() {
+            return true;
+        }
         if error.matches(gio::IOErrorEnum::Cancelled)
             && let Some(prompt) = browser.doubted(address)
         {
             self.ask(prompt, browser);
             return true;
         }
-        let was_dropped = error.matches(webkit2gtk::NetworkError::Cancelled)
+        let was_dropped = error.matches(web::NetworkError::Cancelled)
             || error.matches(gio::IOErrorEnum::Cancelled);
         // Loading of the page before it also ends like this, when the next one is asked for.
         let address = policy::without_sign_in(address);
@@ -476,18 +581,26 @@ impl Page {
         }
         // Whoever asked for the page tries again and tells about it.
         if !is_missed
-            && !error.matches(webkit2gtk::NetworkError::Cancelled)
+            && !error.matches(web::NetworkError::Cancelled)
             // A video or sound opened directly loads in the engine's own player.
-            && !error.matches(webkit2gtk::PluginError::WillHandleLoad)
-            && !error.matches(webkit2gtk::PolicyError::FrameLoadInterruptedByPolicyChange)
+            && !error.matches(web::PluginError::WillHandleLoad)
+            && !error.matches(web::PolicyError::FrameLoadInterruptedByPolicyChange)
         {
-            self.note(format!("loading {address} failed: {}", error.message()));
+            let (why, note) = (error.message(), format!("loading {address} failed"));
+            let note = format!("{note}: {why}");
+            self.failure.replace(Some((why.to_owned(), note.clone())));
+            self.note(note);
         }
         false
     }
 
     /// Loads a crashed page again, unless it only just crashed before.
     fn recover(&self, browser: &Weak<Browser>) {
+        self.frames.forget();
+        self.pulse.renew();
+        if self.pulse.take_ended() {
+            return;
+        }
         let before = self.crashed.replace(Some(Instant::now()));
         let text = if before.is_some_and(|before| before.elapsed() < CRASH_PAUSE) {
             "The page crashed again. Reload it to try once more."
@@ -563,11 +676,10 @@ impl Page {
                 .connect_notify_local(Some(property), move |_, _| refresh(&owner));
         }
         let owner = browser.clone();
-        self.view.connect_focus_in_event(move |view, _| {
+        web::on_focus(&self.view, move |view| {
             if let Some(browser) = owner.upgrade() {
                 browser.view_focused(view);
             }
-            glib::Propagation::Proceed
         });
         for (full, connect) in [
             (
@@ -591,6 +703,11 @@ impl Page {
 
     /// While the AI drives, the person's mouse and keys do not reach the page.
     fn connect_guard(&self, browser: &Weak<Browser>) {
+        let owner = browser.clone();
+        web::on_shortcut(&self.view, move |state, key| {
+            let browser = owner.upgrade();
+            browser.is_some_and(|browser| browser.shell.key_in_page(&browser, state, key))
+        });
         let owner = browser.clone();
         self.view.connect_event(move |_, event| {
             use gtk::gdk::EventType::{
@@ -759,7 +876,7 @@ impl Page {
     /// Whether to allow what a site asks for, if that needs no question.
     fn decide(&self, request: &PermissionRequest, browser: &Browser) -> Option<bool> {
         let is_person = browser.person_in_control();
-        if request.is::<PointerLockPermissionRequest>() {
+        if matches!(web::wish(request), Wish::Pointer) {
             // Games hold the pointer. It is the person's, so the AI cannot give it away.
             if is_person {
                 browser.set_status("Escape gives you the mouse pointer back");
@@ -862,22 +979,4 @@ fn load_with_policies(decision: &PolicyDecision, browser: &Weak<Browser>) -> boo
 
 fn destination(decision: &PolicyDecision) -> Option<glib::GString> {
     navigation(decision)?.request()?.uri()
-}
-
-fn settings() -> Settings {
-    let settings = Settings::new();
-    settings.set_enable_webrtc(false);
-    // Pages kept for the back button cost memory and would answer with stale content.
-    settings.set_enable_page_cache(false);
-    settings.set_enable_write_console_messages_to_stdout(true);
-    settings.set_enable_developer_extras(true);
-    settings.set_enable_smooth_scrolling(false);
-    settings.set_enable_media_stream(true);
-    settings.set_javascript_can_access_clipboard(true);
-    // Sites use `navigator.storage` without asking first, as every other browser has it.
-    raw::switch_on(
-        &settings,
-        &["StorageAPI", "StorageAPIEstimate", "RequestIdleCallback"],
-    );
-    settings
 }

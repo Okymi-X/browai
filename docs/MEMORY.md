@@ -1,7 +1,7 @@
 # Memory
 
 ## Current state
-- main has T-001..T-028. Audit on live sites done: 25 of 26 protected sites open without help. Missing by engine: video calls (WebRTC), DRM video, passkeys, AV1, WebGPU, file pickers for editing local files. Next idea: none planned.
+- main has T-001..T-031. T-032 (Browai.exe): engine named in one place (src/engine/web), protocol and private channel for WebView2 written and tried in Windows 11. Next: src/engine/web/windows with view, loading, prompts, downloads, capture, settings under the names of webkit2gtk; then input, keyring, cards above the page, packing. T-033 is macOS.
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
@@ -28,6 +28,16 @@
 - 2026-12-25 T-029: WebRTC is off by default and per site: WebKitGTK gives pages every host address (LAN, VPN, IPv6) without mDNS. Engine support is read from the feature list (PeerConnection).
 - 2026-12-25 T-030: Links of other programs go over D-Bus (org.freedesktop.Application on browai.profile-NAME); a window with an AI connected refuses them, so the AI never sees what the person opens.
 - 2026-12-25 T-031: Passwords and passkeys live in the keyring of the system, bound to the exact origin; the AI signs in only where the person allowed it and never sees the password
+- 2026-12-25 T-032: Windows gets a program of its own: GTK window as on Linux, WebView2 (part of Windows) under the names of the engine in src/engine/web; WSL was dropped because the user wants an .exe
+- 2026-12-25 T-032: Tried in Windows 11: GTK 3.24 cross-compiled on Linux with the MSYS2 ucrt64 libraries, WebView2 in a native child window, cards above it as native child windows or see-through popups, scripts in an isolated world and trusted input through the inspector protocol inside the program
+- 2026-12-25 T-034: A silent page is asked, not killed: 6 s without an answer raise the question Stuck for the person and the AI, 20 s after keep waiting. Silence does not count while a script of ours works, a dialog is open or the inspector is used
+- 2026-12-25 T-035: A simulated camera names itself as simulated and is given without asking only to pages of this computer; elsewhere the person allows it per site. The script is bound to the origin
+- 2026-12-25 T-035: browai ctl speaks one JSON line per connection over a socket (pipe on Windows) of the same user; only windows it opened listen, and they run the tools of the MCP server
+- 2026-12-25 T-032: WebView2 on Windows behind the same seam (src/engine/web) as WebKitGTK, although it is Chromium-based: the system brings and updates it, and one of our own would be ten times as large
+- 2026-12-25 T-032: Pages on Windows are native windows over GTK's: cards cut their shape out of them, the cursor of the AI is drawn on a sheet of glass above
+- 2026-12-25 T-032: SmartScreen is off on Windows, because it would send every visited address to Microsoft
+- 2026-12-25 T-032: Sizes in the window are points and go through shell/size.rs, because GTK 3 only enlarges by whole numbers and Windows by quarters
+- 2026-12-25 T-032: Light or dark is decided in shell/theme only: chosen, else the desktop (portal, UISettings), else the name of the GTK theme; pages are told the same
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -73,6 +83,19 @@
 - 2026-12-25 T-029: A synthetic touch event must not set emulating_pointer: the engine takes swipes for mouse drags, does not scroll, and WebKitGTK 2.54.6 drops the first tap's click.
 - 2026-12-25 T-030: Enchant finds no dictionaries without the hunspell package, and WebKit wants names with a country (fr_FR): dictionaries() in preferring.rs completes short ones.
 - 2026-12-25 T-031: Page tests with sound, video or fast clicks fail on main as well when every core is busy (a virtual machine is enough); repeat them on a calm computer before looking for a cause
+- 2026-12-25 T-032: WebView2 140: Target.setAutoAttach with waitForDebuggerOnStart leaves frames of other sites blank for good, as commands to them get no answer; attach without waiting and use runImmediately
+- 2026-12-25 T-034: After a crash the shared frame channel kept the documents of the dead process, which then counted as silent -> Frames::forget in recover()
+- 2026-12-25 T-034: WebKitGTK decides ontouchstart when a page process starts -> switching between desktop and a device needs a new process, only after the page agreed to be left
+- 2026-12-25 T-035: A page that is left could still answer a question asked at that moment; the answer came after the next page had registered, was taken for a new main document and threw that one out: the AI saw an empty page -> agent.js says nothing after pagehide (isLeft)
+- 2026-12-25 T-035: dbus-run-session tests share XDG_RUNTIME_DIR with the desktop: at-spi and the document portal of the person broke -> give them an own XDG_RUNTIME_DIR, NO_AT_BRIDGE=1, GTK_USE_PORTAL=0
+- 2026-12-25 T-035: WebKitGTK plays a video for a canvas only while it is in the document and not hidden; opacity 0 and 1 px are enough (camera.js)
+- 2026-12-25 T-032: Windows takes a window as large as the screen for full screen and puts the taskbar behind it; the invisible shadow counts. NonRudeHWND on the window prevents it
+- 2026-12-25 T-032: WebView2: a failed page is loaded again by Edge itself, a load dies with the process before it, and CapturePreview does nothing while a dialog is open
+- 2026-12-25 T-032: WebView2: children inherit pipes and keep callers waiting; standard handles are made private at the start (ai/pipes/windows.rs)
+- 2026-12-25 T-032: The search card closes when the keyboard leaves the window, so a picture taken by another program never shows it; click and picture belong into one program
+- 2026-12-25 T-032: Popup windows of GTK are always in front on Windows, also of other programs. The glass with the AI's cursor is put right above our own window instead (over.rs, stand_on)
+- 2026-12-25 T-032: WebView2 takes a preferred colour scheme for the profile and pages stay dark on a dark desktop all the same. Every page is told by Emulation.setEmulatedMedia (settings.rs, shade)
+- 2026-12-25 T-032: WebView2 at 125 or 150 %: contentSize is in pixels but clip is in points, and a part of a point counts as a whole one, so devices are placed by Format::placed with the density
 
 ## Commands
 - Build: `cargo build --release`
@@ -81,3 +104,5 @@
 - Icons: edit brand/mark.svg, then python3 brand/build.py
 - Page tests in a window: DISPLAY=:77 GDK_BACKEND=x11 WAYLAND_DISPLAY= WEBKIT_GST_DISABLE_GL_SINK=1 BROWAI_TEST_WINDOW=1 cargo test --test pages (with Xvfb :77 running)
 - Newest engine in a container: podman image from archlinux:latest with webkit2gtk-4.1, run --privileged with Xvfb and dbus-run-session, cargo test --test pages.
+- BROWAI_TEST_WINDOW=1 BROWAI_TEST_ONLY=daily cargo test --test pages runs only the faults of a day of use, in a window
+- packaging/windows/build.sh - Browai.exe, zip and installer for Windows, built on Linux

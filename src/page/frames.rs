@@ -3,11 +3,10 @@
 //! Each frame script asks for its next command and waits for the reply, so commands
 //! reach cross-origin frames without the page being able to notice.
 
-use crate::engine::raw::Reply;
+use crate::engine::web::{self, Reply, UserContentManager, open_channel};
 use anyhow::{Result, anyhow, bail};
 use futures_channel::oneshot;
-use gtk::glib::{self, prelude::*};
-use javascriptcore::{Value as JsValue, ValueExt};
+use gtk::glib;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -15,23 +14,17 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use webkit2gtk::{
-    UserContentInjectedFrames, UserContentManager, UserContentManagerExt, UserScript,
-    UserScriptInjectionTime,
-};
 
-const CHANNEL: &str = "browai";
-const WORLD: &str = "browai";
-const SIGNAL: &str = "script-message-with-reply-received::browai";
 const SCRIPT: &str = concat!(
     include_str!("scripts/news.js"),
     include_str!("scripts/audit.js"),
     include_str!("scripts/signin.js"),
     include_str!("scripts/agent.js")
 );
-/// For the page itself, as the engine has no passkeys.
+/// For the page itself, where the engine has no passkeys.
 const PASSKEYS: &str = include_str!("scripts/passkey.js");
-const TIMEOUT: Duration = Duration::from_millis(2500);
+const NO_PASSKEYS: &str = include_str!("scripts/no-passkey.js");
+pub(super) const TIMEOUT: Duration = Duration::from_millis(2500);
 const TURN: Duration = Duration::from_millis(5);
 
 /// Identifies one document in one frame. A reload makes a new token.
@@ -53,6 +46,8 @@ type Heard = Box<dyn Fn(&Token, News)>;
 pub enum News {
     /// The number of script errors changed.
     Errors,
+    /// The page itself did not answer in time.
+    Silence,
     /// A sign-in was sent.
     Entered { name: String, password: String },
     /// The page asks for a passkey, or takes that back.
@@ -113,33 +108,16 @@ impl Frames {
     /// Installs the script and the channel; returns what a new web view needs.
     /// With `passkeys`, pages can ask for them.
     pub fn install(passkeys: bool) -> (UserContentManager, Rc<Self>) {
-        let manager = UserContentManager::new();
         let frames = Rc::new(Self::default());
-        manager.register_script_message_handler_with_reply(CHANNEL, Some(WORLD));
         let receiver = frames.clone();
-        manager.connect_local(SIGNAL, false, move |values| {
-            if let (Some(text), Some(reply)) = (message_text(&values[1]), Reply::take(&values[2])) {
-                receiver.receive(&text, reply);
-            }
-            Some(true.to_value())
+        let for_page = match (web::HAS_PASSKEYS, passkeys) {
+            (false, true) => Some(PASSKEYS),
+            (true, false) => Some(NO_PASSKEYS),
+            (false, false) | (true, true) => None,
+        };
+        let manager = open_channel(SCRIPT, for_page, move |text, reply| {
+            receiver.receive(text, reply);
         });
-        manager.add_script(&UserScript::for_world(
-            SCRIPT,
-            UserContentInjectedFrames::AllFrames,
-            UserScriptInjectionTime::Start,
-            WORLD,
-            &[],
-            &[],
-        ));
-        if passkeys {
-            manager.add_script(&UserScript::new(
-                PASSKEYS,
-                UserContentInjectedFrames::TopFrame,
-                UserScriptInjectionTime::Start,
-                &[],
-                &[],
-            ));
-        }
         (manager, frames)
     }
 
@@ -223,6 +201,11 @@ impl Frames {
         self.all().into_iter().find(|frame| &*frame.token == token)
     }
 
+    /// The process of the pages is gone, and every document with it.
+    pub fn forget(&self) {
+        self.entries.borrow_mut().clear();
+    }
+
     /// Marks the channel as used by more than one tab.
     pub fn share(&self) {
         self.shared.set(true);
@@ -253,7 +236,11 @@ impl Frames {
 
     fn select(&self, wanted: impl Fn(&Entry) -> bool) -> Vec<Frame> {
         let entries = self.entries.borrow();
-        let mut seen: Vec<_> = entries.iter().filter(|(_, entry)| wanted(entry)).collect();
+        let is_open = |entry: &Entry| entry.idle.as_ref().is_none_or(Reply::is_open);
+        let mut seen: Vec<_> = entries
+            .iter()
+            .filter(|(_, entry)| is_open(entry) && wanted(entry))
+            .collect();
         seen.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.arrived));
         let describe = |(token, entry): (&Token, &Entry)| Frame {
             token: token.clone(),
@@ -277,7 +264,12 @@ impl Frames {
             Ok(Ok(Err(error))) => bail!(error),
             Ok(Err(_)) => bail!("the page changed while it was being read"),
             Err(_) => {
-                self.entries.borrow_mut().remove(token);
+                let gone = self.entries.borrow_mut().remove(token);
+                if gone.is_some_and(|entry| entry.path.is_empty())
+                    && let Some(heard) = &*self.heard.borrow()
+                {
+                    heard(&token.into(), News::Silence);
+                }
                 bail!("the page did not answer in time")
             }
         }
@@ -311,9 +303,4 @@ impl Frames {
         reply.send(&json!({ "id": id, "command": command, "args": args }).to_string());
         Ok(receiver)
     }
-}
-
-fn message_text(value: &glib::Value) -> Option<String> {
-    let message = value.get::<JsValue>().ok()?;
-    message.is_string().then(|| message.to_str().to_string())
 }

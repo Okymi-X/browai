@@ -1,10 +1,11 @@
 //! Drives the built program over standard input and output, the way an AI client does.
 
+mod program;
 mod support;
 
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use support::Scratch;
 
 struct Client {
@@ -22,13 +23,8 @@ struct Answer {
 
 impl Client {
     fn start(scratch: &Scratch, arguments: &[&str]) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_browai"))
+        let mut child = program::browai(scratch)
             .args(["--hidden"])
-            .env("XDG_DATA_HOME", scratch.join("data"))
-            // The keyring of whoever runs this is left alone.
-            .env("SECRET_BACKEND", "file")
-            .env("SECRET_FILE_TEST_PATH", scratch.join("test.keyring"))
-            .env("SECRET_FILE_TEST_PASSWORD", "test")
             .args(arguments)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

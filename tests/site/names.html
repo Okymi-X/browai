@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8><title>Names</title>
+<style>body{margin:20px;font:16px sans-serif}article{border:1px solid #ccc;padding:8px;margin:8px 0;width:300px}</style>
+<button onclick="setTimeout(()=>menu.innerHTML='<button onclick=&quot;log(\'deleted\')&quot;>Delete l’avis</button>',1000)">Open the menu</button>
+<span id=menu></span>
+<p><button onclick="log('put aside')">Save as draft</button> <button onclick="log('saved')">Save</button></p>
+<article><h3>Blue soap</h3><button onclick="log('added blue')">Add to cart</button></article>
+<article><h3>Red soap</h3><button onclick="log('added red')">Add to cart</button></article>
+<h2>Your review</h2><label>Your review <input oninput="log('review '+this.value)"></label>
+<pre id=log></pre>
+<script>const log=(t)=>{document.getElementById('log').textContent+=t+'\n'};</script>

@@ -4,6 +4,7 @@ use crate::ai::actions::Show;
 use crate::browser::Browser;
 use crate::control::human;
 use crate::control::whole_view;
+use crate::engine::web::WebViewExt;
 use crate::page::Page;
 use crate::sight::perceive::{self, Element, Survey};
 use crate::sight::timeline;
@@ -12,7 +13,6 @@ use anyhow::{Result, bail};
 use gtk::glib;
 use std::fmt::Write as _;
 use std::time::Duration;
-use webkit2gtk::WebViewExt;
 
 const MAX_ENLARGE: f64 = 3.0;
 const STILL_NEW: Duration = Duration::from_secs(20);

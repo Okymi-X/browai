@@ -1,5 +1,6 @@
 //! Command line options and their defaults.
 
+use crate::ai::terminal::LISTEN;
 use crate::format::Format;
 use crate::format::devices::Device;
 use anyhow::{Context, Result, bail};
@@ -27,6 +28,10 @@ With an address, such as localhost:47318, that page opens at once.
   --own-checks         Let the AI operate human checks on pages of this computer, to test your own site
   -h, --help           Show this help
   -V, --version        Show the version
+
+From a terminal, one command at a time in a window that stays open:
+  browai ctl open localhost:3000      then for example: browai ctl click Send
+  browai ctl help                     shows all of them
 
 Connect it to an MCP client, for example:
   claude mcp add browai -- /path/to/browai
@@ -56,9 +61,18 @@ pub struct Config {
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Run(Config),
+    /// Like `Run`, driven by `browai ctl`.
+    Listen(Config),
     Help,
     Version,
 }
+
+/// Names the folder where programs keep their data for the person.
+const DATA: &str = if cfg!(windows) {
+    "LOCALAPPDATA"
+} else {
+    "XDG_DATA_HOME"
+};
 
 /// The folders the defaults are derived from.
 pub struct Places {
@@ -69,8 +83,8 @@ pub struct Places {
 
 impl Places {
     pub fn from_env() -> Result<Self> {
-        let home = PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
-        let data = std::env::var_os("XDG_DATA_HOME")
+        let home = std::env::home_dir().context("your home folder is not known")?;
+        let data = std::env::var_os(DATA)
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
             .unwrap_or_else(|| home.join(".local/share"));
@@ -97,6 +111,7 @@ struct Options {
     bring_checks: bool,
     own_checks: bool,
     open: Option<String>,
+    listens: bool,
 }
 
 pub fn parse(args: impl IntoIterator<Item = OsString>, places: &Places) -> Result<Command> {
@@ -118,7 +133,12 @@ pub fn parse(args: impl IntoIterator<Item = OsString>, places: &Places) -> Resul
             bail!("invalid option '--{name}'");
         }
     }
-    options.finish(places).map(Command::Run)
+    let kind = if options.listens {
+        Command::Listen
+    } else {
+        Command::Run
+    };
+    options.finish(places).map(kind)
 }
 
 impl Options {
@@ -128,6 +148,7 @@ impl Options {
             "private" => self.private = true,
             "hidden" => self.hidden = true,
             "own-checks" => self.own_checks = true,
+            _ if name == LISTEN.trim_start_matches('-') => self.listens = true,
             _ => return false,
         }
         true
@@ -184,7 +205,11 @@ impl Options {
             upload_roots: upload_roots(self.files, &places.current, &places.home),
             downloads: self
                 .downloads
-                .unwrap_or_else(|| places.home.join("Downloads/browai")),
+                // The program that prints needs to know the whole way.
+                .map_or_else(
+                    || places.home.join("Downloads/browai"),
+                    |folder| places.current.join(folder),
+                ),
             live_tabs: self.live_tabs,
             proxy: self.proxy,
             bring_checks: self.bring_checks,
@@ -204,7 +229,7 @@ fn upload_roots(chosen: Vec<PathBuf>, current: &Path, home: &Path) -> Vec<PathBu
     }
 }
 
-fn profile_name(name: &str) -> Result<String> {
+pub fn profile_name(name: &str) -> Result<String> {
     let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     if name.is_empty() || name.len() > 64 || !name.chars().all(allowed) {
         bail!("a profile name may only contain letters, digits, - and _");
@@ -238,6 +263,14 @@ mod tests {
             Command::Run(config) => Ok(config),
             other => bail!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_folder_for_downloads_is_found_from_the_current_one() {
+        let config = run(&["--downloads", "dl"]).unwrap();
+        assert_eq!(config.downloads, Path::new("/work/dl"));
+        let config = run(&["--downloads", "/elsewhere"]).unwrap();
+        assert_eq!(config.downloads, Path::new("/elsewhere"));
     }
 
     #[test]

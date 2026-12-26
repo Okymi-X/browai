@@ -3,6 +3,7 @@
 
 use crate::shell::GAP;
 use crate::shell::move_to;
+use crate::shell::size::px;
 use crate::shell::widgets::{call, mark_pointed};
 use gtk::gdk;
 use gtk::glib::Propagation;
@@ -33,6 +34,8 @@ pub struct Drawer {
     narrow: Cell<bool>,
     /// A page fills the screen.
     full: Cell<bool>,
+    /// The window fills it.
+    whole: Cell<bool>,
     /// The keyboard goes to the sidebar once it is out.
     wants_keys: Rc<Cell<bool>>,
     /// A menu or a field of the sidebar is open, which would go away with it.
@@ -43,13 +46,13 @@ impl Drawer {
     pub fn new(sidebar: &impl IsA<gtk::Widget>, address: &gtk::Button) -> Self {
         let line = gtk::Box::new(gtk::Orientation::Vertical, 0);
         line.style_context().add_class("line");
-        line.set_size_request(LINE.0, LINE.1);
+        line.set_size_request(px(LINE.0), px(LINE.1));
         line.set_halign(gtk::Align::Center);
         line.set_valign(gtk::Align::Center);
         let edge = gtk::EventBox::new();
         edge.style_context().add_class("grip");
         edge.set_halign(gtk::Align::Start);
-        edge.set_size_request(EDGE, -1);
+        edge.set_size_request(px(EDGE), -1);
         edge.add(&line);
         call(&edge, "Show the sidebar (Ctrl+Alt+C)");
         mark_pointed(&edge, &edge);
@@ -58,7 +61,7 @@ impl Drawer {
         slide.set_transition_type(gtk::RevealerTransitionType::SlideRight);
         slide.set_transition_duration(SLIDE_MS);
         slide.set_halign(gtk::Align::Start);
-        slide.set_border_width(GAP as u32 / 2);
+        slide.set_border_width(px(GAP) as u32 / 2);
         slide.style_context().add_class("drawer");
         let drawer = Self {
             dock: gtk::Box::new(gtk::Orientation::Horizontal, 0),
@@ -69,6 +72,7 @@ impl Drawer {
             compact: Cell::default(),
             narrow: Cell::default(),
             full: Cell::default(),
+            whole: Cell::default(),
             wants_keys: Rc::default(),
             is_held: Rc::default(),
         };
@@ -117,18 +121,24 @@ impl Drawer {
         self.arrange();
     }
 
-    /// Whether the window has no room for the sidebar, whatever the person has chosen.
-    pub fn is_narrow(&self) -> bool {
-        self.narrow.get()
+    /// Whether the sidebar has no place beside the page now, whatever the person has chosen.
+    pub fn only_slides(&self) -> bool {
+        self.narrow.get() || self.whole.get()
     }
 
     pub fn follow(&self, width_of_window: i32) {
-        self.narrow.set(width_of_window < NARROW);
+        self.narrow.set(width_of_window < px(NARROW));
         self.arrange();
     }
 
     pub fn set_full(&self, full: bool) {
         self.full.set(full);
+        self.arrange();
+    }
+
+    /// Nothing is beside the page while the window has the whole screen.
+    pub fn set_whole(&self, whole: bool) {
+        self.whole.set(whole);
         self.arrange();
     }
 
@@ -186,7 +196,7 @@ impl Drawer {
     }
 
     fn arrange(&self) {
-        let is_behind = self.compact.get() || self.narrow.get();
+        let is_behind = self.compact.get() || self.only_slides();
         self.dock.set_visible(!is_behind && !self.full.get());
         if self.slide.is_visible() == is_behind {
             return;

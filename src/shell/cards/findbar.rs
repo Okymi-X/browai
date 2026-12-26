@@ -1,11 +1,12 @@
 //! Finding text on the page, for the person.
 
 use crate::browser::Browser;
-use crate::shell::widgets::{floating, hinted, icon_button, row};
+use crate::engine::web::{FindController, FindControllerExt, FindOptions, WebViewExt};
+use crate::shell::size::px;
+use crate::shell::widgets::{Icon, floating, hinted, icon_button, row};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::rc::{Rc, Weak};
-use webkit2gtk::{FindController, FindControllerExt, FindOptions, WebViewExt};
 
 const MANY: u32 = 1000;
 
@@ -23,9 +24,9 @@ impl FindBar {
         let entry = gtk::Entry::new();
         entry.set_width_chars(20);
         let field = hinted(&entry, "Find on this page");
-        let previous = icon_button("go-up-symbolic", "Previous match");
-        let next = icon_button("go-down-symbolic", "Next match");
-        let close = icon_button("window-close-symbolic", "Close");
+        let previous = icon_button(Icon::Up, "Previous match");
+        let next = icon_button(Icon::Down, "Next match");
+        let close = icon_button(Icon::Close, "Close");
         line.pack_start(&field, true, true, 0);
         for button in [&previous, &next, &close] {
             line.pack_start(button, false, false, 0);
@@ -33,8 +34,8 @@ impl FindBar {
         let widget = floating(&line);
         widget.set_halign(gtk::Align::End);
         widget.set_valign(gtk::Align::Start);
-        widget.set_margin_top(12);
-        widget.set_margin_end(12);
+        widget.set_margin_top(px(12));
+        widget.set_margin_end(px(12));
         widget.show_all();
         widget.hide();
         widget.set_no_show_all(true);

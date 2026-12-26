@@ -21,7 +21,8 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai entry selection { background: @ink; color: @surface; }
 .browai .quiet { color: @quiet; }
 
-.browai .page { background: white; }
+/* Seen at the round corners, and before there is anything of a page. */
+.browai .page { background: @surface; }
 
 .browai .sidebar { padding: 8px; background: none; border: none; color: @ink; }
 .browai .drawer .sidebar { background: @surface; border: 2px solid @ink; border-radius: 12px; }
@@ -126,9 +127,12 @@ window.browai .titlebar { min-height: 0; padding: 0; border: none; background: n
 .browai menu menuitem:disabled, .browai menu menuitem:disabled label { color: alpha(@ink, 0.4); }
 .browai menu separator { background: @line; min-height: 1px; margin: 4px 8px; }
 .browai menu menuitem accelerator { color: @quiet; }
-.browai menu menuitem radio, .browai menu menuitem check { background: none; border: none; box-shadow: none; color: transparent;
+.browai menu menuitem radio, .browai menu menuitem check { background: none; border: none; box-shadow: none;
   min-width: 14px; min-height: 14px; margin-right: 8px; }
-.browai menu menuitem radio:checked, .browai menu menuitem check:checked { color: @ink; }
+.browai menu menuitem radio:checked, .browai menu menuitem check:checked { background: @ink; background-clip: padding-box;
+  border: 4px solid transparent; border-radius: 7px; min-width: 6px; min-height: 6px; }
+/* The marks of GTK are SVG files, which it cannot read everywhere. */
+.browai check, .browai radio { -gtk-icon-source: none; }
 /* The names of controls, seen when the pointer rests on them. */
 tooltip.background { background-color: @ink; color: @surface; border: none; border-radius: 8px; box-shadow: none; }
 tooltip.background decoration { background: none; border: none; box-shadow: none; }
@@ -142,7 +146,8 @@ tooltip box { padding: 0; }
 .browai .welcome label { color: @quiet; }
 
 /* Settings: a sheet over the window, which steps back behind it. */
-.browai .behind { background: alpha(@surface, 0.72); }
+.browai .behind { background: alpha(@surface, 0.72); border-radius: 12px; }
+.browai.maximized .behind, .browai.fullscreen .behind, .browai.tiled .behind, .browai.solid-csd .behind { border-radius: 0; }
 .browai .sheet { background: @raised; color: @ink; border: 2px solid @ink; border-radius: 14px; padding: 16px; }
 .browai .sheet .head { padding-left: 4px; }
 .browai .sheet .title { font-size: 18px; font-weight: bold; }
@@ -167,8 +172,8 @@ tooltip box { padding: 0; }
 .browai switch slider { background: @raised; border: none; box-shadow: none; border-radius: 11px; min-width: 22px; min-height: 22px; margin: 2px; }
 .browai switch:focus { outline: 2px solid @ink; -gtk-outline-radius: 15px; }
 .browai checkbutton { color: @ink; padding-right: 10px; }
-.browai checkbutton check { background: none; border: 1px solid @quiet; box-shadow: none; color: @surface; border-radius: 5px; min-width: 16px; min-height: 16px; margin-right: 6px; }
-.browai checkbutton check:checked { background: @ink; border-color: @ink; }
+.browai checkbutton check { background: none; border: 1px solid @quiet; box-shadow: none; border-radius: 5px; min-width: 16px; min-height: 16px; margin-right: 6px; }
+.browai checkbutton check:checked { background: @surface; border: 5px solid @ink; border-radius: 6px; min-width: 8px; min-height: 8px; }
 .browai checkbutton:focus { outline: 2px solid @ink; outline-offset: 2px; }
 .browai .field entry { background: alpha(@ink, 0.08); border-radius: 8px; min-height: 32px; padding: 0 10px; }
 .browai .field entry:focus { box-shadow: inset 0 0 0 2px @ink; }
@@ -215,6 +220,9 @@ tooltip box { padding: 0; }
 /* The row above the web inspector; the rest of that window is in inspector.css. */
 .browai .inspector { padding: 6px 12px 0 10px; min-height: 32px; }
 .browai .inspector .space { padding: 0; }
+/* The row above the tools where the engine has no corner for our buttons. */
+.browai .tools { padding: 0 6px 4px 10px; }
+.browai .tools .space { padding: 0; }
 .browai .corner button:not(:disabled) { color: @quiet; }
 .browai .corner button:hover:not(:disabled) { color: @ink; }
 
