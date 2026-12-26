@@ -1422,8 +1422,14 @@ async fn the_ai_gives_no(name: &str, fixture: &Fixture) {
         glib::timeout_future(Duration::from_millis(50)).await;
     }
     if page.prompt().is_none() {
-        let told = act(&session, told).await;
-        panic!("nothing was asked after {name}; the page was told: {told:?}");
+        let told = act(&session, told).await.unwrap();
+        // The engine of Windows does not always pretend to have a camera.
+        assert!(
+            cfg!(windows) && told.contains("NotFoundError"),
+            "nothing was asked after {name}; the page was told: {told}"
+        );
+        println!("not tried, as this computer has no camera: the_ai_gives_no: {name}");
+        return;
     }
     let allow = json!({"action": "answer", "accept": true});
     let refused = act(&session, allow).await.unwrap_err();

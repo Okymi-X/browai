@@ -49,7 +49,7 @@ async fn a_page_is_seen_from_top_to_bottom(fixture: &Fixture) {
     let page = fixture.browser.page();
     let down = json!({"action": "scroll", "down": 500.0});
     act(&session, brief(down)).await.unwrap();
-    let scrolled = fixture.look().await.scroll.y;
+    let scrolled = fixture.depth().await;
     let clickable = page.seen.get();
 
     let (text, pictures) = seen(&session, json!({"action": "look", "whole": true})).await;

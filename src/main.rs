@@ -172,7 +172,14 @@ fn serve(
         }
     })?;
     let (session, main_loop) = (Session::new(browser.clone()), main_loop.clone());
+    let first = browser.config.open.is_some().then(|| browser.clone());
     context.spawn_local(async move {
+        // Whoever starts with an address means that page, and it can take a while.
+        if let Some(browser) = first {
+            let page = browser.page();
+            page.answered().await;
+            page.settle().await;
+        }
         while let Some(job) = waiting.next().await {
             session.work(job).await;
         }
