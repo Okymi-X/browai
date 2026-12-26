@@ -43,12 +43,10 @@ jobs:
       - uses: ./.github/actions/linux
       - name: Let the engine use its sandbox
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Everything, without a window
+      # Without a window: there is no desktop here that would give one a lasting size. The
+      # tests on Windows have one.
+      - name: Everything
         run: xvfb-run -a -s "-screen 0 1920x1200x24" dbus-run-session -- cargo test --locked
-      - name: The pages again, in a window
-        run: xvfb-run -a -s "-screen 0 1920x1200x24" dbus-run-session -- cargo test --locked --test pages
-        env:
-          BROWAI_TEST_WINDOW: "1"
 
   packages:
     name: Packages

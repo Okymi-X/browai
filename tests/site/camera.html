@@ -9,7 +9,9 @@ async function start(video = { facingMode: "user" }, audio = false) {
   const cameras = list.filter(({ kind }) => kind === "videoinput").map(({ label }) => label);
   const stream = await navigator.mediaDevices.getUserMedia({ video, audio });
   const [track] = stream.getVideoTracks();
-  shown.srcObject = stream;
+  // Without the sound, as calls show the own picture. Where no speaker is connected,
+  // WebKitGTK before 2.54 sometimes never starts with it.
+  shown.srcObject = new MediaStream([track]);
   await new Promise((done) => { shown.onloadeddata = done; });
   await new Promise((done) => setTimeout(done, 300));
   const canvas = document.createElement("canvas");
