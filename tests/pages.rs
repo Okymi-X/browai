@@ -75,6 +75,19 @@ impl Fixture {
             .await
             .unwrap()
     }
+
+    /// How far down the page is, once it no longer moves.
+    async fn depth(&self) -> i64 {
+        let mut depth = self.look().await.scroll.y;
+        loop {
+            glib::timeout_future(Duration::from_millis(150)).await;
+            let now = self.look().await.scroll.y;
+            if now == depth {
+                return depth;
+            }
+            depth = now;
+        }
+    }
 }
 
 /// For a second browser. Only a program that was started for it can have a hidden one.
@@ -314,7 +327,7 @@ async fn idle_tabs_sleep_and_wake(fixture: &Fixture) {
     control::scroll(browser, &browser.page(), None, (0.0, 500.0))
         .await
         .unwrap();
-    let scrolled = fixture.look().await.scroll.y;
+    let scrolled = fixture.depth().await;
     assert!(scrolled > 400);
     for _ in 0..2 {
         browser.new_tab();
@@ -331,7 +344,7 @@ async fn idle_tabs_sleep_and_wake(fixture: &Fixture) {
     page.settle().await;
     assert_eq!(page.title(), "Fixture");
     assert_eq!(
-        fixture.look().await.scroll.y,
+        fixture.depth().await,
         scrolled,
         "scroll position survives sleep"
     );
@@ -603,7 +616,7 @@ async fn drags_and_scrolls(fixture: &Fixture) {
         .await
         .unwrap();
     page.settle().await;
-    let moved = fixture.look().await.scroll.y;
+    let moved = fixture.depth().await;
     assert!((560..=640).contains(&moved), "asked for 600, moved {moved}");
     println!("ok drags_and_scrolls");
 }
@@ -1401,7 +1414,17 @@ async fn the_ai_gives_no(name: &str, fixture: &Fixture) {
     let page = fixture.browser.page();
     pretend_devices(&page);
     fixture.click(name).await;
-    comes_true("the question", || page.prompt().is_some()).await;
+    let told = json!({"action": "evaluate", "script": "return told.textContent"});
+    for _ in 0..100 {
+        if page.prompt().is_some() {
+            break;
+        }
+        glib::timeout_future(Duration::from_millis(50)).await;
+    }
+    if page.prompt().is_none() {
+        let told = act(&session, told).await;
+        panic!("nothing was asked after {name}; the page was told: {told:?}");
+    }
     let allow = json!({"action": "answer", "accept": true});
     let refused = act(&session, allow).await.unwrap_err();
     assert!(refused.contains("only the person"), "{refused}");

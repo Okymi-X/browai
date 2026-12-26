@@ -99,8 +99,12 @@ tests() {
 import json, sys
 for line in sys.stdin:
     built = json.loads(line)
-    if built.get("executable") and built["profile"]["test"]:
-        print(built["target"]["name"], built["executable"])' |
+    if not (built.get("executable") and built["profile"]["test"]):
+        continue
+    kind, name = built["target"]["kind"][0], built["target"]["name"]
+    # Tests of the programs would be called like the programs, and there are none.
+    if kind != "bin":
+        print("unit" if kind == "lib" else name, built["executable"])' |
     while read -r name file; do
       x86_64-w64-mingw32-strip -o "$programs/$name.exe" "$file"
     done
