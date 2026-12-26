@@ -27,7 +27,7 @@ jobs:
     steps:
       - name: What a new system lacks, and a person
         run: |
-          sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns
           if command -v apt-get; then
             apt-get update
             apt-get install -y curl ca-certificates sudo git python3 xvfb xauth dbus
