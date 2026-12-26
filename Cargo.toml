@@ -48,7 +48,7 @@ cairo-rs = { version = "0.22", features = ["png", "win32-surface"] }
 glib = { version = "0.22", features = ["v2_66"] }
 psl = "2"
 webview2-com = "0.39"
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Security_Credentials",
