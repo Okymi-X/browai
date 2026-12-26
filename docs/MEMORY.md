@@ -1,7 +1,9 @@
 # Memory
 
 ## Current state
-- main has T-001..T-031. T-032 (Browai.exe): engine named in one place (src/engine/web), protocol and private channel for WebView2 written and tried in Windows 11. Next: src/engine/web/windows with view, loading, prompts, downloads, capture, settings under the names of webkit2gtk; then input, keyring, cards above the page, packing. T-033 is macOS.
+- main has T-001..T-032, T-034, T-035: Browai for Linux and for Windows (WebView2), tried on a real Windows 11 at 150 % in dark mode; installer from packaging/windows/build.sh, package from packaging/PKGBUILD
+- open: T-033 macOS. It needs a Mac, or macOS runners after the person agreed to push the repository; the seam is src/engine/web with its two halves linux and windows as models
+- not tried: Windows 10, screens of different sizes, Windows Hello with a real person; Browai.exe is not signed
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
