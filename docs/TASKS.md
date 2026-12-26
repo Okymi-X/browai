@@ -332,9 +332,9 @@
 - Allow: risky site/public/page.js - the markup is one of two icons written in the script itself
 
 ## T-038 After the first release
-- Status: todo
+- Status: done
 - Type: fix
-- Branch: -
+- Branch: fix/T-038-after-release
 - Depends: T-037
 - Acceptance: the animation shows no pointer but the one of the AI; the README promises no more than the security policy; updates of dependencies come only where they can work; what the website says was tried has been tried
-- Verification: -
+- Verification: frames of the new animation looked at; README gate clean. Release v0.1.0 made by its tag, all jobs passed. The public commands run on GitHub in new systems: Ubuntu 24.04, Debian 13, Arch Linux and Fedora install it as a normal person, open a page and see it; on Windows Server 2025 it installs and answers. On this computer the public command updated the package and left the default browser alone; the proof of origin of the Arch package verifies

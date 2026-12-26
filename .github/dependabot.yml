@@ -7,6 +7,10 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    # These follow webview2-com, whose types they share; alone they do not build.
+    ignore:
+      - dependency-name: windows
+      - dependency-name: windows-registry
     groups:
       small:
         update-types: [minor, patch]

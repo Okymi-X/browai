@@ -20,17 +20,35 @@ jobs:
       fail-fast: false
       matrix:
         image: ["ubuntu:24.04", "debian:13", "archlinux:latest", "fedora:latest"]
-    container: ${{ matrix.image }}
+    container:
+      image: ${{ matrix.image }}
+      # The browser puts its pages into a sandbox, which the one of the container would forbid.
+      options: --privileged
     steps:
-      - name: What a new system lacks
+      - name: What a new system lacks, and a person
         run: |
-          if command -v apt-get; then apt-get update && apt-get install -y curl ca-certificates; fi
-          if command -v pacman; then pacman -Syu --noconfirm; fi
-          if command -v dnf; then
-            dnf install -y tar gzip webkit2gtk4.1 libsecret bubblewrap xdg-dbus-proxy
+          echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if command -v apt-get; then
+            apt-get update
+            apt-get install -y curl ca-certificates sudo git python3 xvfb xauth dbus
+          elif command -v pacman; then
+            pacman -Syu --noconfirm sudo git python xorg-server-xvfb xorg-xauth dbus ttf-dejavu
+          else
+            dnf install -y sudo git python3 xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon \
+              tar gzip webkit2gtk4.1 libsecret bubblewrap xdg-dbus-proxy
           fi
-      - run: curl -fsSL https://browai.okymi.org/install.sh | sh
-      - run: PATH="$HOME/.local/bin:$PATH" browai --version
+          useradd --create-home visitor
+          echo "visitor ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/visitor
+      - name: Install it
+        run: runuser -l visitor -c 'curl -fsSL https://browai.okymi.org/install.sh | sh'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open a page with it
+        run: |
+          chown -R visitor .
+          runuser -u visitor -- env HOME=/home/visitor \
+            PATH="/home/visitor/.local/bin:$PATH" packaging/try.sh browai
 
   windows:
     name: Windows
