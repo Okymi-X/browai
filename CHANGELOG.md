@@ -4,6 +4,8 @@ What people and their AI notice. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-26
+
 The first release, for Linux and Windows.
 
 - A browser with its own window, tabs, spaces and profile, driven by an AI through 24 MCP tools over stdio.
