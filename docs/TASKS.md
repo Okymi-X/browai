@@ -312,3 +312,11 @@
 - Depends: T-034
 - Acceptance: things are used by their text without a look before; the whole page is captured; one call shows several devices next to each other; `browai ctl` drives a window that stays open from a terminal, without a network port; the desktop says when the AI needs the person; a picture or a film can take the place of the camera, on pages of this computer and on sites the person allows; the time for `evaluate` can be set
 - Verification: `cargo test`: 69 unit tests, 2 of `browai ctl`, 3 over MCP, and all page tests, hidden and in a visible window on the desktop; `cargo clippy --all-targets` for Linux and Windows. By hand: names, whole page and screens side by side on Wikipedia and rust-lang.org; the notice with a stand-in for the notification service (shown, clicked, withdrawn at the end); on example.com the simulated camera only after the person's switch in the settings, and not on example.org. Not tried: these parts on Windows, which belongs to T-032
+
+## T-036 A repository others can use
+- Status: todo
+- Type: chore
+- Branch: -
+- Depends: T-032
+- Acceptance: on GitHub a newcomer sees within one screen what Browai is and how to install it; the licence, the rules for contributors and the way to report a fault in security are written down; every change is built and tested on Linux and Windows by itself; a tag alone makes a release with packages for Linux and Windows and their checksums
+- Verification: -
