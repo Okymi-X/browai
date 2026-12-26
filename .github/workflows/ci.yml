@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux
+        with:
+          components: clippy,rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Scripts
+        run: git ls-files -z '*.sh' packaging/debian/postinst packaging/debian/prerm | xargs -0 shellcheck
+
+  test:
+    name: Tests on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux
+      - name: Let the engine use its sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Everything, without a window
+        run: xvfb-run -a -s "-screen 0 1920x1200x24" dbus-run-session -- cargo test --locked
+      - name: The pages again, in a window
+        run: xvfb-run -a -s "-screen 0 1920x1200x24" dbus-run-session -- cargo test --locked --test pages
+        env:
+          BROWAI_TEST_WINDOW: "1"
+
+  packages:
+    name: Packages
+    uses: ./.github/workflows/packages.yml
+
+  # The one name that the rules of the main branch ask for.
+  done:
+    name: CI
+    if: always()
+    needs: [lint, test, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULTS" = "success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

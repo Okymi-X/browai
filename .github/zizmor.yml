@@ -1,0 +1,7 @@
+rules:
+  # actionlint and older runners do not know the new way to name one's own files yet.
+  self-repository:
+    disable: true
+  # The install commands are tried on systems as people have them today.
+  unpinned-images:
+    ignore: [install.yml]
