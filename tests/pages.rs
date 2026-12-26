@@ -747,6 +747,15 @@ async fn opens_and_refuses_addresses(fixture: &Fixture) {
         .unwrap();
     fixture.browser.page().settle().await;
     assert!(number(&fixture.look().await, "Press me").is_some());
+
+    // Every engine refuses this port, but not every one says so.
+    let session = Session::new(fixture.browser.clone());
+    let refused = json!({"action": "navigate", "to": "http://127.0.0.1:9/"});
+    let told = act(&session, refused).await.unwrap_err();
+    assert!(
+        told.starts_with("http://127.0.0.1:9/ did not open: "),
+        "{told}"
+    );
     println!("ok opens_and_refuses_addresses");
 }
 
@@ -793,9 +802,12 @@ async fn a_page_cannot_borrow_a_name(fixture: &Fixture) {
         page.place() == format!("{site}/replaced")
     })
     .await;
-    browser.navigate(&page, "http://127.0.0.1:9/").unwrap();
+    let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let silent = format!("http://{}/", unused.local_addr().unwrap());
+    drop(unused);
+    browser.navigate(&page, &silent).unwrap();
     page.settle().await;
-    assert_eq!(page.place(), "http://127.0.0.1:9/", "nothing answers there");
+    assert_eq!(page.place(), silent, "nothing answers there");
     println!("ok a_page_cannot_borrow_a_name");
 }
 
@@ -1361,7 +1373,7 @@ async fn calls_connect(fixture: &Fixture) {
     let nothing = act(&session, call.clone()).await.unwrap();
     assert_eq!(nothing, r#"["no calls","function"]"#, "off until allowed");
     let theirs = json!({"action": "settings", "for": "site", "calls": true});
-    let refused = act(&session, theirs).await.unwrap_err().to_string();
+    let refused = act(&session, theirs).await.unwrap_err();
     assert!(refused.contains("only the person"), "{refused}");
 
     let browser = &fixture.browser;
@@ -1391,7 +1403,7 @@ async fn the_ai_gives_no(name: &str, fixture: &Fixture) {
     fixture.click(name).await;
     comes_true("the question", || page.prompt().is_some()).await;
     let allow = json!({"action": "answer", "accept": true});
-    let refused = act(&session, allow).await.unwrap_err().to_string();
+    let refused = act(&session, allow).await.unwrap_err();
     assert!(refused.contains("only the person"), "{refused}");
     assert!(page.prompt().is_some(), "the person can still answer it");
     let refuse = json!({"action": "answer", "accept": false});

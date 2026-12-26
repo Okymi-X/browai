@@ -208,9 +208,9 @@ impl Session {
                 if !page.answers().await {
                     bail!("{what}. {}", self.stuck());
                 }
-                if let Some(why) = page.take_failure().filter(|_| is_going) {
+                if let Some(failure) = page.take_failure().filter(|_| is_going) {
                     self.browser.activity.failed("The page did not open");
-                    bail!("{} did not open: {why}", page.coming_address());
+                    bail!(failure);
                 }
                 if human::look(&page)
                     .await
