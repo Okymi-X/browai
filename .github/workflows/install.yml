@@ -1,0 +1,45 @@
+name: Install commands
+
+# The two commands that the website gives to people, run as they would run them. The release
+# calls this at its end; every week it shows whether a system changed under them.
+on:
+  workflow_call:
+  schedule:
+    - cron: "41 6 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "debian:13", "archlinux:latest", "fedora:latest"]
+    container: ${{ matrix.image }}
+    steps:
+      - name: What a new system lacks
+        run: |
+          if command -v apt-get; then apt-get update && apt-get install -y curl ca-certificates; fi
+          if command -v pacman; then pacman -Syu --noconfirm; fi
+          if command -v dnf; then
+            dnf install -y tar gzip webkit2gtk4.1 libsecret bubblewrap xdg-dbus-proxy
+          fi
+      - run: curl -fsSL https://browai.okymi.org/install.sh | sh
+      - run: PATH="$HOME/.local/bin:$PATH" browai --version
+
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - shell: powershell
+        run: irm https://browai.okymi.org/install.ps1 | iex
+      - shell: powershell
+        run: |
+          & "$env:LOCALAPPDATA\Programs\Browai\browai.com" --version
+          exit $LASTEXITCODE

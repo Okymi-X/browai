@@ -1,0 +1,147 @@
+name: Packages
+
+# Builds every package and tries it. CI calls this for each change, a release for its tag, so a
+# release has nothing in it that was not tried before.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  debian:
+    name: Debian, Ubuntu and archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux
+      - run: packaging/debian/build.sh
+      - name: Install it and open a page
+        run: |
+          sudo apt-get install -y ./target/debian/browai_*.deb
+          packaging/try.sh browai
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-debian
+          path: |
+            target/debian/*.deb
+            target/debian/*.tar.gz
+          if-no-files-found: error
+
+  arch:
+    name: Arch Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: archlinux:base-devel
+      # The browser puts its pages into a sandbox, which the one of the container would forbid.
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Let the engine use its sandbox
+        run: sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build it as somebody who is not root
+        run: |
+          pacman -Syu --noconfirm --needed rust python webkit2gtk-4.1 libsecret xdg-dbus-proxy \
+            bubblewrap xorg-server-xvfb xorg-xauth dbus ttf-dejavu
+          useradd -m builder
+          chown -R builder .
+          cd packaging
+          runuser -u builder -- makepkg --noconfirm
+      - name: Install it and open a page
+        run: |
+          pacman -U --noconfirm packaging/browai-*.pkg.tar.zst
+          runuser -u builder -- packaging/try.sh browai
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-arch
+          path: packaging/*.pkg.tar.zst
+          if-no-files-found: error
+
+  windows-program:
+    name: Windows, program
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          pacman -Syu --noconfirm --needed rustup mingw-w64-gcc glib2-devel python git
+          rustup toolchain install stable --profile minimal --component clippy \
+            --target x86_64-pc-windows-gnu
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/windows/parts
+          key: windows-parts-${{ hashFiles('packaging/windows/parts.txt') }}
+      - run: packaging/windows/build.sh program
+      - run: packaging/windows/build.sh lint
+      - run: packaging/windows/build.sh tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-program
+          path: target/windows/Browai
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-tests
+          path: target/windows/tests
+          if-no-files-found: error
+          retention-days: 3
+
+  windows-packages:
+    name: Windows, installer and zip
+    needs: windows-program
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-program
+          path: target/windows/Browai
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nsis zip
+      - run: packaging/windows/build.sh packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-windows
+          path: |
+            target/windows/*.exe
+            target/windows/*.zip
+          if-no-files-found: error
+
+  windows-test:
+    name: Tests on Windows
+    needs: windows-packages
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-windows
+          path: package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-tests
+          path: tests-built
+      - name: Install it, run the tests with it, remove it
+        shell: pwsh
+        run: packaging/windows/try.ps1 -Setup (Get-Item package/*-setup.exe) -Tests tests-built

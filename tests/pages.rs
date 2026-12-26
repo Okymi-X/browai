@@ -75,6 +75,19 @@ impl Fixture {
             .await
             .unwrap()
     }
+
+    /// How far down the page is, once it no longer moves.
+    async fn depth(&self) -> i64 {
+        let mut depth = self.look().await.scroll.y;
+        loop {
+            glib::timeout_future(Duration::from_millis(150)).await;
+            let now = self.look().await.scroll.y;
+            if now == depth {
+                return depth;
+            }
+            depth = now;
+        }
+    }
 }
 
 /// For a second browser. Only a program that was started for it can have a hidden one.
@@ -314,7 +327,7 @@ async fn idle_tabs_sleep_and_wake(fixture: &Fixture) {
     control::scroll(browser, &browser.page(), None, (0.0, 500.0))
         .await
         .unwrap();
-    let scrolled = fixture.look().await.scroll.y;
+    let scrolled = fixture.depth().await;
     assert!(scrolled > 400);
     for _ in 0..2 {
         browser.new_tab();
@@ -331,7 +344,7 @@ async fn idle_tabs_sleep_and_wake(fixture: &Fixture) {
     page.settle().await;
     assert_eq!(page.title(), "Fixture");
     assert_eq!(
-        fixture.look().await.scroll.y,
+        fixture.depth().await,
         scrolled,
         "scroll position survives sleep"
     );
@@ -603,7 +616,7 @@ async fn drags_and_scrolls(fixture: &Fixture) {
         .await
         .unwrap();
     page.settle().await;
-    let moved = fixture.look().await.scroll.y;
+    let moved = fixture.depth().await;
     assert!((560..=640).contains(&moved), "asked for 600, moved {moved}");
     println!("ok drags_and_scrolls");
 }
@@ -747,6 +760,15 @@ async fn opens_and_refuses_addresses(fixture: &Fixture) {
         .unwrap();
     fixture.browser.page().settle().await;
     assert!(number(&fixture.look().await, "Press me").is_some());
+
+    // Every engine refuses this port, but not every one says so.
+    let session = Session::new(fixture.browser.clone());
+    let refused = json!({"action": "navigate", "to": "http://127.0.0.1:9/"});
+    let told = act(&session, refused).await.unwrap_err();
+    assert!(
+        told.starts_with("http://127.0.0.1:9/ did not open: "),
+        "{told}"
+    );
     println!("ok opens_and_refuses_addresses");
 }
 
@@ -793,9 +815,12 @@ async fn a_page_cannot_borrow_a_name(fixture: &Fixture) {
         page.place() == format!("{site}/replaced")
     })
     .await;
-    browser.navigate(&page, "http://127.0.0.1:9/").unwrap();
+    let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let silent = format!("http://{}/", unused.local_addr().unwrap());
+    drop(unused);
+    browser.navigate(&page, &silent).unwrap();
     page.settle().await;
-    assert_eq!(page.place(), "http://127.0.0.1:9/", "nothing answers there");
+    assert_eq!(page.place(), silent, "nothing answers there");
     println!("ok a_page_cannot_borrow_a_name");
 }
 
@@ -1361,7 +1386,7 @@ async fn calls_connect(fixture: &Fixture) {
     let nothing = act(&session, call.clone()).await.unwrap();
     assert_eq!(nothing, r#"["no calls","function"]"#, "off until allowed");
     let theirs = json!({"action": "settings", "for": "site", "calls": true});
-    let refused = act(&session, theirs).await.unwrap_err().to_string();
+    let refused = act(&session, theirs).await.unwrap_err();
     assert!(refused.contains("only the person"), "{refused}");
 
     let browser = &fixture.browser;
@@ -1389,9 +1414,25 @@ async fn the_ai_gives_no(name: &str, fixture: &Fixture) {
     let page = fixture.browser.page();
     pretend_devices(&page);
     fixture.click(name).await;
-    comes_true("the question", || page.prompt().is_some()).await;
+    let told = json!({"action": "evaluate", "script": "return told.textContent"});
+    for _ in 0..100 {
+        if page.prompt().is_some() {
+            break;
+        }
+        glib::timeout_future(Duration::from_millis(50)).await;
+    }
+    if page.prompt().is_none() {
+        let told = act(&session, told).await.unwrap();
+        // The engine of Windows does not always pretend to have a camera.
+        assert!(
+            cfg!(windows) && told.contains("NotFoundError"),
+            "nothing was asked after {name}; the page was told: {told}"
+        );
+        println!("not tried, as this computer has no camera: the_ai_gives_no: {name}");
+        return;
+    }
     let allow = json!({"action": "answer", "accept": true});
-    let refused = act(&session, allow).await.unwrap_err().to_string();
+    let refused = act(&session, allow).await.unwrap_err();
     assert!(refused.contains("only the person"), "{refused}");
     assert!(page.prompt().is_some(), "the person can still answer it");
     let refuse = json!({"action": "answer", "accept": false});

@@ -1,0 +1,47 @@
+name: Something does not work
+description: Browai does something wrong, or does not do what it says
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you or the AI did, step by step, and what you saw. A public address where it happens helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `browai --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Arch Linux, Ubuntu, Debian, Fedora, Another Linux, Windows 11, Windows 10]
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop, screen and scaling
+      placeholder: GNOME on Wayland, 2560 x 1440 at 150 %
+  - type: dropdown
+    id: driver
+    attributes:
+      label: Who was driving
+      options: [An AI over MCP, "browai ctl in a terminal", I was]
+  - type: textarea
+    id: output
+    attributes:
+      label: Messages
+      description: What Browai printed, or the reply of the tool. Take out names, addresses and passwords first.
+      render: text

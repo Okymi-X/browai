@@ -39,6 +39,8 @@ use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
+/// Where a view is that shows nothing.
+const NOWHERE: &str = "about:blank";
 const FIRST_LOOK: Duration = Duration::from_millis(80);
 /// A page that crashes twice within this time is left alone.
 const CRASH_PAUSE: Duration = Duration::from_secs(60);
@@ -97,8 +99,8 @@ pub struct Page {
     pulse: Pulse,
     /// The size on the screen, and since when it has it.
     sized: Cell<((i32, i32), Instant)>,
-    /// Why the last address did not open, and the note that says so.
-    failure: RefCell<Option<(String, String)>>,
+    /// Says that the last address did not open, and why.
+    failure: RefCell<Option<String>>,
 }
 
 /// A camera that is none, and the site it is for.
@@ -361,11 +363,17 @@ impl Page {
         self.missed.take()
     }
 
-    /// Why what was asked for last did not open. Whoever takes it tells it.
+    /// What was asked for last did not open, and why. Whoever takes it tells it.
     pub fn take_failure(&self) -> Option<String> {
-        let (why, note) = self.failure.take()?;
-        self.notes.borrow_mut().retain(|told| *told != note);
-        Some(why)
+        let failure = self.failure.take()?;
+        self.notes.borrow_mut().retain(|told| *told != failure);
+        Some(failure)
+    }
+
+    fn did_not_open(&self, address: &str, why: &str) {
+        let failure = format!("{address} did not open: {why}");
+        self.failure.replace(Some(failure.clone()));
+        self.note(failure);
     }
 
     /// Nothing comes after all, as the page was not to be left.
@@ -504,12 +512,20 @@ impl Page {
                 }
                 LoadEvent::Redirected => page.set_out(false),
                 LoadEvent::Committed => {
-                    page.awaited.take();
+                    let awaited = page.awaited.take();
                     page.pulse.renew();
                     // The page before it could still ask while this one was coming.
                     page.clear_prompts();
                     page.signing.page_left();
                     let address = page.coming_address();
+                    // WebKitGTK before 2.54 shows an empty page for ports it refuses, and
+                    // does not say that anything failed.
+                    if let Some(Awaited::Coming(wanted)) = awaited
+                        && address == NOWHERE
+                        && wanted != NOWHERE
+                    {
+                        page.did_not_open(&wanted, "the web engine refuses this address");
+                    }
                     page.goal.take();
                     page.timeline.opened(&address);
                     dress(&owner, &page, &address);
@@ -586,10 +602,7 @@ impl Page {
             && !error.matches(web::PluginError::WillHandleLoad)
             && !error.matches(web::PolicyError::FrameLoadInterruptedByPolicyChange)
         {
-            let (why, note) = (error.message(), format!("loading {address} failed"));
-            let note = format!("{note}: {why}");
-            self.failure.replace(Some((why.to_owned(), note.clone())));
-            self.note(note);
+            self.did_not_open(&address, error.message());
         }
         false
     }

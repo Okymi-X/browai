@@ -1,0 +1,10 @@
+# Lets the browser put every web page into a sandbox of its own (user namespaces), which
+# Ubuntu since 23.10 allows only to programs it has a profile for. Nothing else is limited.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile browai /usr/bin/browai flags=(unconfined) {
+  userns,
+
+  include if exists <local/browai>
+}

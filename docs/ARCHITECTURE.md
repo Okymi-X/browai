@@ -107,9 +107,18 @@ The window for the person.
 ## Deployment
 `cargo build --release` produces one binary. The MCP client starts it (standard input is a pipe or socket); the window opens on the first tool call and the program ends with the client. Started from a terminal or a launcher it is an ordinary browser window without AI.
 
-`packaging/PKGBUILD` makes an Arch Linux package with the launcher entry and the icon: `cd packaging && makepkg -si`.
+Packages, all from `packaging/`:
+- Debian and Ubuntu: `debian/build.sh` makes the `.deb`, and an archive for other Linux systems. The package brings an AppArmor profile, without which Ubuntu 24.04 refuses the sandbox of the engine.
+- Arch Linux: `PKGBUILD`, with `cd packaging && makepkg -si`.
+- Windows: `windows/build.sh`, on Linux, makes `Browai.exe` as a zip and with an installer for one person that needs no administrator. `browai.com` beside it is the same program for terminals, because a window program of Windows has no output there. The programs are not signed.
+- `files.sh` says once what a Linux package puts where, and `notices.py` collects the licences of everything inside. `try.sh` and `windows/try.ps1` try an installed package.
 
-`packaging/windows/build.sh` makes `Browai.exe` on Linux, as a zip and with an installer for one person that needs no administrator. `browai.com` beside it is the same program for terminals, because a window program of Windows has no output there. The programs are not signed.
+GitHub (`.github/workflows/`):
+- `ci.yml` runs for every change: formatting, lints, tests on Linux, scripts, licences and known faults of dependencies, then `packages.yml`, which builds every package, installs it and runs the page tests with it, also on Windows. The job `CI` at the end is the one that `main` requires.
+- `release.yml` runs for a tag `v*`: the same packages, their `SHA256SUMS`, a signed statement of where they come from, and the notes from `CHANGELOG.md`. `packaging/release.sh <version>` prepares the tag.
+- `security.yml` looks every week at dependencies and workflows; `install.yml` runs the install scripts of the website as a person would.
+
+Website (`site/`): plain files without a build step, at https://browai.okymi.org. `public/install.sh` and `public/install.ps1` take the newest release and check it against `SHA256SUMS`, whose names they use to choose the package: names of release files are therefore an interface. `site/deploy.sh` puts the folder on the server in a container of its own.
 
 ## Memory
 Proportional set size of all processes, hidden release build against headless Chromium with a fresh profile, public sites, evening of 2026-12-24, two runs each. Live sites vary from run to run.

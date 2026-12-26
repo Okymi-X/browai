@@ -1,13 +1,14 @@
 # Builds the browser from this repository. In this folder: makepkg -si
 
 pkgname=browai
-pkgver=0.1.0
+pkgver=$(sed -n 's/^version = "\(.*\)"/\1/p' "${BASH_SOURCE[0]%/*}/../Cargo.toml" | head -1)
 pkgrel=1
 pkgdesc='A web browser that an AI drives over MCP and a person can take over'
 arch=('x86_64' 'aarch64')
-license=('LicenseRef-unpublished')
+url='https://browai.okymi.org'
+license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3' 'cairo' 'glib2' 'glibc' 'libgcc' 'bubblewrap' 'xdg-dbus-proxy' 'libsecret')
-makedepends=('cargo')
+makedepends=('cargo' 'python')
 optdepends=('gst-plugins-good: common video and sound on websites'
             'gst-libav: H.264 and AAC, the video and sound of most websites'
             'gst-plugins-bad: adaptive video streams, voice and video calls'
@@ -33,7 +34,6 @@ check() {
 
 package() {
   cd "$_repository"
-  install -Dm755 target/release/browai "$pkgdir/usr/bin/browai"
-  install -Dm644 packaging/browai.desktop "$pkgdir/usr/share/applications/browai.desktop"
-  install -Dm644 brand/app-icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/browai.svg"
+  packaging/files.sh target/release/browai "$pkgdir/usr"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/browai"
 }

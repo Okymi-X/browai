@@ -40,6 +40,7 @@
 - 2026-12-25 T-032: SmartScreen is off on Windows, because it would send every visited address to Microsoft
 - 2026-12-25 T-032: Sizes in the window are points and go through shell/size.rs, because GTK 3 only enlarges by whole numbers and Windows by quarters
 - 2026-12-25 T-032: Light or dark is decided in shell/theme only: chosen, else the desktop (portal, UISettings), else the name of the GTK theme; pages are told the same
+- 2026-12-26 T-036: The repository is public under MIT, because the person wants contributors; main takes pull requests with a green CI, and a tag alone makes a release
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
@@ -98,6 +99,8 @@
 - 2026-12-25 T-032: Popup windows of GTK are always in front on Windows, also of other programs. The glass with the AI's cursor is put right above our own window instead (over.rs, stand_on)
 - 2026-12-25 T-032: WebView2 takes a preferred colour scheme for the profile and pages stay dark on a dark desktop all the same. Every page is told by Emulation.setEmulatedMedia (settings.rs, shade)
 - 2026-12-25 T-032: WebView2 at 125 or 150 %: contentSize is in pixels but clip is in points, and a part of a point counts as a whole one, so devices are placed by Format::placed with the density
+- 2026-12-26 T-036: WebKitGTK 2.52 (Ubuntu 24.04) differs from 2.54: a refused port ends at about:blank without load-failed; video with sound may never start without a speaker
+- 2026-12-26 T-036: Test programs for Windows must not be called browai.exe, or they overwrite Browai.exe beside them
 
 ## Commands
 - Build: `cargo build --release`
@@ -108,3 +111,4 @@
 - Newest engine in a container: podman image from archlinux:latest with webkit2gtk-4.1, run --privileged with Xvfb and dbus-run-session, cargo test --test pages.
 - BROWAI_TEST_WINDOW=1 BROWAI_TEST_ONLY=daily cargo test --test pages runs only the faults of a day of use, in a window
 - packaging/windows/build.sh - Browai.exe, zip and installer for Windows, built on Linux
+- packaging/release.sh X.Y.Z then git push origin main vX.Y.Z makes a release; packaging/try.sh tries an installed program

@@ -3,7 +3,10 @@ name = "browai"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.92"
-description = "A separate web browser built for AI: it sees, reads and acts like a person, over MCP"
+description = "A web browser that an AI drives over MCP, and that you can take over at any time"
+license = "MIT"
+repository = "https://github.com/Okymi-X/browai"
+homepage = "https://browai.okymi.org"
 publish = false
 default-run = "browai"
 
