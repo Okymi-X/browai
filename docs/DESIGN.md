@@ -199,6 +199,14 @@ The logo is a mouse pointer with a face and an antenna: a browser with someone a
 | `favicon.svg`, `favicon.ico`, `favicon.png` | websites, tabs, MCP clients that show icons |
 | `cursor.png`, `logo.png` | built into the program; the cursor in parts that move against each other |
 
+### Website
+`site/` follows the same rules, because a visitor should recognise the window when it opens.
+
+- The headline has two voices: what the AI does stands left in violet, what the person does right in ink. Violet has no other use there; buttons and links are ink. On dark ground violet text is `#A08AFF` (6.2:1 or more).
+- Mona Sans, wide in headlines as the letters of the logo, and Martian Mono for commands. Both come from the site itself, and nothing is loaded from others.
+- The window below the headline is a model that works: the AI fills in a form, then hands over, and the visitor can take over at any moment. It says that it is a model. Pictures further down are taken from Browai.
+- It claims only what was tried, and names what was not. Everything readable is there without scripts, and with reduced motion the AI waits for the visitor.
+
 ## Accessibility
 Element names come from the accessible name first (label, aria, alt), so a site with good accessibility is also easier for the model.
 
