@@ -1,9 +1,10 @@
 # Memory
 
 ## Current state
-- main has T-001..T-032, T-034, T-035: Browai for Linux and for Windows (WebView2), tried on a real Windows 11 at 150 % in dark mode; installed on both computers of the person and connected to Claude there (user scope)
+- main has T-001..T-032, T-034..T-038: Browai for Linux and Windows, public at github.com/Okymi-X/browai, version 0.1.0 released, website at https://browai.okymi.org
 - open: T-033 macOS, left to contributors with a Mac; T-033 in docs/TASKS.md says where to start
-- not tried: Windows 10, screens of different sizes, Windows Hello with a real person; Browai.exe is not signed
+- not tried: Windows 10, screens of different sizes, Windows Hello with a real person, the camera question on a Windows without a camera; Browai.exe is not signed
+- site/ is not put online by itself: BROWAI_SITE=user@server site/deploy.sh after a change
 
 ## Decisions
 - 2026-12-24 T-001: a separate browser application in Rust, not a driver for Chrome, because the user asked for exactly that.
@@ -41,6 +42,7 @@
 - 2026-12-25 T-032: Sizes in the window are points and go through shell/size.rs, because GTK 3 only enlarges by whole numbers and Windows by quarters
 - 2026-12-25 T-032: Light or dark is decided in shell/theme only: chosen, else the desktop (portal, UISettings), else the name of the GTK theme; pages are told the same
 - 2026-12-26 T-036: The repository is public under MIT, because the person wants contributors; main takes pull requests with a green CI, and a tag alone makes a release
+- 2026-12-26 T-037: The website stands on the person's server in its own container on 127.0.0.1:47319, behind the web server that also serves a shop: change that server's file in place, validate, reload, then look at the shop
 
 ## Pitfalls
 - Page scaled and clicks land off target -> WebKitGTK scales pages by the desktop font dpi -> set `gtk-xft-dpi` to 96 dpi inside the application.
