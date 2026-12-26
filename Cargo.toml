@@ -65,7 +65,7 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
-windows-registry = "0.6"
+windows-registry = "0.101"
 
 # Line numbers in error reports are enough, and the build folder stays small.
 [profile.dev]
