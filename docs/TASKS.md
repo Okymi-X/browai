@@ -332,9 +332,9 @@
 - Allow: risky site/public/page.js - the markup is one of two icons written in the script itself
 
 ## T-038 After the first release
-- Status: todo
+- Status: doing
 - Type: fix
-- Branch: -
+- Branch: fix/T-038-after-release
 - Depends: T-037
 - Acceptance: the animation shows no pointer but the one of the AI; the README promises no more than the security policy; updates of dependencies come only where they can work; what the website says was tried has been tried
 - Verification: -
