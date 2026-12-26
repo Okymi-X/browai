@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Browai: a browser that your AI drives and you take over</title>
+  <meta name="description" content="A web browser with its own window that Claude, or any other MCP client, sees and uses like a person. You watch, and step in whenever you like. Free, for Linux and Windows.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9eaf0">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#191a23">
+  <link rel="canonical" href="https://browai.okymi.org/">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://browai.okymi.org/">
+  <meta property="og:title" content="Your AI drives. You take over.">
+  <meta property="og:description" content="A web browser that Claude, or any other MCP client, sees and uses like a person. Free, for Linux and Windows.">
+  <meta property="og:image" content="https://browai.okymi.org/media/card.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Browai: the AI filled in a form and asks the person to press Reserve">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="page.js" type="module"></script>
+  <script src="demo.js" type="module"></script>
+</head>
+<body>
+<svg class="shapes" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 410 519">
+    <path class="body" d="M161 72h28v70h-28z"/>
+    <path class="body" d="M0 123A45 45 0 0 1 62 81C170 120 286 173 388 227A44 44 0 0 1 387 303.5L284 359Q280 361 282 365L323.3 439A54 54 0 0 1 232.8 497.4L164 406Q161.5 402.5 157.5 405L69.4 462.8A45 45 0 0 1 0 425z"/>
+    <circle class="ball" cx="175" cy="37" r="37"/>
+    <rect class="face" x="35" y="188" width="256" height="156" rx="57"/>
+    <rect class="feature" x="84" y="228" width="39" height="63" rx="19.5"/>
+    <rect class="feature" x="208" y="228" width="39" height="63" rx="19.5"/>
+    <path class="smile" d="M144 300q20.5 18 41 0"/>
+  </symbol>
+  <symbol id="copy" viewBox="0 0 20 20"><path d="M7 7V4.5A1.5 1.5 0 0 1 8.5 3h7A1.5 1.5 0 0 1 17 4.5v7a1.5 1.5 0 0 1-1.5 1.5H13M4.5 7h7A1.5 1.5 0 0 1 13 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 15.5v-7A1.5 1.5 0 0 1 4.5 7z"/></symbol>
+  <symbol id="done" viewBox="0 0 20 20"><path d="m4 10.5 4 4 8-9"/></symbol>
+</svg>
+
+<header class="top wide">
+  <a class="name" href="/" aria-label="Browai, start of the page"><svg class="mark"><use href="#mark"/></svg><span>Browai</span></a>
+  <nav aria-label="On this page">
+    <a href="#sees">What it sees</a>
+    <a href="#yours">What stays yours</a>
+    <a href="#install">Install</a>
+    <a class="github" href="https://github.com/Okymi-X/browai">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero wide">
+    <h1><span class="ai">Your AI drives.</span> <span class="you">You take over.</span></h1>
+    <p class="lead">Browai is a web browser with a window of its own. Claude, or any other AI that speaks MCP, sees the pages and uses them as you would. You watch, and step in whenever you like.</p>
+    <div class="get">
+      <div class="systems" role="group" aria-label="Your system">
+        <label><input type="radio" name="system" value="linux" checked> Linux</label>
+        <label><input type="radio" name="system" value="windows"> Windows</label>
+      </div>
+      <div class="command for-linux"><code tabindex="0">curl -fsSL https://browai.okymi.org/install.sh | sh</code></div>
+      <div class="command for-windows"><code tabindex="0">irm https://browai.okymi.org/install.ps1 | iex</code></div>
+      <p class="small for-linux">Paste it into a terminal. <a href="install.sh">Read the script</a> or see <a href="#install">what it does</a>.</p>
+      <p class="small for-windows">Paste it into PowerShell. <a href="install.ps1">Read the script</a> or see <a href="#install">what it does</a>.</p>
+    </div>
+  </section>
+
+  <section class="stage wide" aria-label="Browai at work, a model you can use">
+    <div class="window" id="demo">
+      <div class="side" aria-hidden="true">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <div class="address">fernhill.example</div>
+        <b>Home</b>
+        <div class="tab"><i>F</i>Fernhill cabins</div>
+        <div class="tab new">New tab</div>
+      </div>
+      <div class="rail">
+        <span class="who"><svg><use href="#mark"/></svg></span>
+        <p role="status"><b data-who>AI is driving</b><span data-doing>Looking at the page</span></p>
+        <button type="button" data-turn hidden>Take over</button>
+      </div>
+      <div class="page" data-page>
+        <div class="shop" data-shop>
+          <div class="shop-top"><b>Fernhill cabins</b><span>The valley</span><span>Getting here</span></div>
+          <div class="shop-main">
+            <div class="cabins">
+              <article>
+                <svg viewBox="0 0 320 110" aria-hidden="true"><path fill="#dfe9d8" d="M0 0h320v110H0z"/><path fill="#7fa37b" d="M0 78Q80 42 160 70T320 58V110H0z"/><path fill="#b8643c" d="M118 86V52l30-22 30 22v34z"/><path fill="#fff" fill-opacity=".5" d="M140 86V66h16v20z"/></svg>
+                <h2>Birch</h2><p>sleeps 2, €74 a night</p>
+                <button type="button" data-cabin="Birch" data-price="74">Choose Birch</button>
+              </article>
+              <article>
+                <svg viewBox="0 0 320 110" aria-hidden="true"><path fill="#d5e4ea" d="M0 0h320v110H0z"/><path fill="#6b93a4" d="M0 72Q80 50 160 66T320 64V110H0z"/><path fill="#d9b25f" d="M132 86V52l30-22 30 22v34z"/><path fill="#fff" fill-opacity=".5" d="M154 86V66h16v20z"/></svg>
+                <h2>Heron</h2><p>sleeps 4, €96 a night</p>
+                <button type="button" data-cabin="Heron" data-price="96">Choose Heron</button>
+              </article>
+              <article>
+                <svg viewBox="0 0 320 110" aria-hidden="true"><path fill="#efe2d1" d="M0 0h320v110H0z"/><path fill="#a88763" d="M0 66Q80 58 160 62T320 70V110H0z"/><path fill="#7c3f2c" d="M146 86V52l30-22 30 22v34z"/><path fill="#fff" fill-opacity=".5" d="M168 86V66h16v20z"/></svg>
+                <h2>Kiln</h2><p>sleeps 2, €82 a night</p>
+                <button type="button" data-cabin="Kiln" data-price="82">Choose Kiln</button>
+              </article>
+              <article>
+                <svg viewBox="0 0 320 110" aria-hidden="true"><path fill="#dcdfe9" d="M0 0h320v110H0z"/><path fill="#7a84a6" d="M0 60Q80 66 160 58T320 76V110H0z"/><path fill="#3f5a4a" d="M160 86V52l30-22 30 22v34z"/><path fill="#fff" fill-opacity=".5" d="M182 86V66h16v20z"/></svg>
+                <h2>Alder</h2><p>sleeps 6, €128 a night</p>
+                <button type="button" data-cabin="Alder" data-price="128">Choose Alder</button>
+              </article>
+            </div>
+            <form class="stay" data-stay autocomplete="off">
+              <h2>Your stay</h2>
+              <label>Your name<input name="who" maxlength="40"></label>
+              <label>Arrival<input name="day" placeholder="12 June" maxlength="20"></label>
+              <label>Nights<select name="nights"><option>1 night</option><option>2 nights</option><option>3 nights</option></select></label>
+              <p class="sum"><span data-chosen>No cabin yet</span><span data-sum></span></p>
+              <button>Reserve</button>
+            </form>
+          </div>
+          <p class="thanks" data-thanks tabindex="-1" hidden></p>
+        </div>
+        <div class="pointer" data-pointer aria-hidden="true">
+          <svg viewBox="-30 -30 470 579">
+            <g class="edge"><path d="M161 72h28v70h-28z"/><circle cx="175" cy="37" r="37"/><path d="M0 123A45 45 0 0 1 62 81C170 120 286 173 388 227A44 44 0 0 1 387 303.5L284 359Q280 361 282 365L323.3 439A54 54 0 0 1 232.8 497.4L164 406Q161.5 402.5 157.5 405L69.4 462.8A45 45 0 0 1 0 425z"/></g>
+            <g class="stem"><path d="M161 72h28v70h-28z"/><circle class="ball" cx="175" cy="37" r="37"/></g>
+            <path d="M0 123A45 45 0 0 1 62 81C170 120 286 173 388 227A44 44 0 0 1 387 303.5L284 359Q280 361 282 365L323.3 439A54 54 0 0 1 232.8 497.4L164 406Q161.5 402.5 157.5 405L69.4 462.8A45 45 0 0 1 0 425z"/>
+            <rect class="face" x="35" y="188" width="256" height="156" rx="57"/>
+            <g class="eyes"><rect x="84" y="228" width="39" height="63" rx="19.5"/><rect x="208" y="228" width="39" height="63" rx="19.5"/></g>
+            <path class="smile" d="M144 300q20.5 18 41 0"/>
+          </svg>
+          <span data-tag></span>
+        </div>
+      </div>
+    </div>
+    <p class="call"><span>The AI asked for</span> <code data-call aria-hidden="true">look</code></p>
+    <p class="small">A model of the real window, with a made-up shop. Press <b>Take over</b> and use it yourself. <a href="media/driving.gif">See a recording of the real one</a>.</p>
+  </section>
+
+  <section class="sees wide" id="sees">
+    <h2>One look, and it knows where to click</h2>
+    <p class="lead">Each step can answer with a picture and a list. The numbers are places to click, and words work too: <q>click Reserve</q>.</p>
+    <figure class="look">
+      <img src="media/look.webp" width="1166" height="787" alt="The cabin shop as the AI sees it: links, buttons and fields framed in violet and numbered from 1 to 12" loading="lazy">
+      <pre tabindex="0" aria-label="The list that comes with the picture"><code>Tab 1: "Fernhill cabins"
+Section: "Your stay"
+Elements:
+<i>[5]</i> button "Choose Birch"
+<i>[6]</i> button "Choose Heron"
+<i>[7]</i> button "Choose Kiln"
+<i>[8]</i> button "Choose Alder"
+<i>[9]</i> textbox "Your name"
+<i>[10]</i> textbox "Arrival"
+<i>[11]</i> select "Nights"
+<i>[12]</i> button "Reserve"</code></pre>
+    </figure>
+    <div class="pair">
+      <p>It moves a real mouse, turns a real wheel and types on a real keyboard. It drags, draws, holds, opens menus, chooses files and works in several tabs.</p>
+      <p>It notices what changed since the last look, where, and after what. It can watch a video or a game for a while and keeps the moments that differ.</p>
+    </div>
+  </section>
+
+  <section class="screens wide">
+    <h2>Your site on every screen, in one picture</h2>
+    <p class="lead">Ask how a page looks on a phone, a tablet and a desktop, and the AI sees all three side by side. Or let it use the page as an iPhone 17 Pro would, with touch.</p>
+    <img src="media/screens.webp" width="1556" height="759" alt="The cabin shop on a phone, a tablet and a desktop next to each other" loading="lazy">
+    <div class="asks">
+      <h3>Things to ask for</h3>
+      <ul>
+        <li>Order something in my shop as a new customer, on an iPhone.</li>
+        <li>What is broken on the checkout page at 360 pixels?</li>
+        <li>Watch the game for a minute and tell me when the score jumps.</li>
+        <li>Fill in this form from my notes, and let me press the button.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="yours wide" id="yours">
+    <h2>What stays yours</h2>
+    <p class="lead">In Browai, violet means the AI. Everything else is yours, and the Escape key takes the page back at any moment.</p>
+    <div class="sides">
+      <div class="ai">
+        <h3>The AI can</h3>
+        <ul>
+          <li>open pages, click, type, scroll and fill in forms</li>
+          <li>ask you to step in, and wait until you are done</li>
+          <li>sign in where you allowed it, without seeing the password</li>
+          <li>see what a page logs while it drives</li>
+        </ul>
+      </div>
+      <div class="you">
+        <h3>Only you can</h3>
+        <ul>
+          <li>take over, and give back</li>
+          <li>pass CAPTCHAs and other human checks</li>
+          <li>save a sign-in, or confirm a passkey</li>
+          <li>let a site use your camera, microphone or screen</li>
+          <li>see your history, and what you did yourself</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="install wide" id="install">
+    <h2>Install it, then connect your AI</h2>
+    <div class="ways">
+      <article>
+        <h3>Linux</h3>
+        <div class="command"><code tabindex="0">curl -fsSL https://browai.okymi.org/install.sh | sh</code></div>
+        <p>Checks the download, then installs a package with <code>apt</code> or <code>pacman</code>, which ask for your password. On other systems it unpacks Browai into <code>~/.local</code>.</p>
+        <p>Then connect Claude Code:</p>
+        <div class="command"><code tabindex="0">claude mcp add --scope user browai -- browai</code></div>
+        <p class="small">Tried on Arch Linux, Ubuntu 24.04, Debian 13 and Fedora. For 64-bit Intel and AMD.</p>
+      </article>
+      <article>
+        <h3>Windows</h3>
+        <div class="command"><code tabindex="0">irm https://browai.okymi.org/install.ps1 | iex</code></div>
+        <p>Checks the download, then installs Browai for you alone, without administrator rights. Remove it in Settings, like any other app.</p>
+        <p>Then connect Claude Code, in PowerShell:</p>
+        <div class="command"><code tabindex="0">claude mcp add --scope user browai -- "$env:LOCALAPPDATA\Programs\Browai\Browai.exe"</code></div>
+        <p class="small">Tried on Windows 11. The program is not signed yet, so Windows may ask before it starts.</p>
+      </article>
+    </div>
+    <p>Any other MCP client starts the program <code>browai</code> over stdio. You can also take the files yourself from the <a href="https://github.com/Okymi-X/browai/releases/latest">newest release</a>, or drive a window from your own terminal: <code>browai ctl help</code>.</p>
+  </section>
+
+  <section class="answers wide">
+    <h2>Good to know</h2>
+    <div>
+      <details><summary>Does it solve CAPTCHAs?</summary><p>No, and it does not hide that it is a program. When a site wants to know whether a person is there, Browai brings the page to you, and the AI goes on once you have passed.</p></details>
+      <details><summary>Is it Chrome?</summary><p>No. It is a program of its own with its own window and profile, and does not touch the browser you use. It shows pages with the engine your system has: WebKitGTK on Linux, and WebView2 on Windows, which Microsoft makes from Chromium.</p></details>
+      <details><summary>What leaves my computer?</summary><p>Browai has no account and reports nothing home. The AI you connect gets the pictures and texts of the pages it looks at, so it is as private as that AI. On Windows, WebView2 follows your diagnostic settings for Windows.</p></details>
+      <details><summary>Can a website give my AI orders?</summary><p>What a page says is handed over marked as text from a website, with a mark the page cannot guess. That makes tricks harder, not impossible. Where it matters, watch, or tell the AI to hand over before the last step.</p></details>
+      <details><summary>Is there one for Mac?</summary><p>Not yet, because we have no Mac to build and try it on. The place for it in the code is ready. If you have one, <a href="https://github.com/Okymi-X/browai/blob/main/CONTRIBUTING.md#browai-for-macos">start here</a>.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer class="wide">
+  <p>Browai is free and open, under the MIT licence.</p>
+  <p><a href="https://github.com/Okymi-X/browai">Code</a> <a href="https://github.com/Okymi-X/browai/blob/main/CHANGELOG.md">Changes</a> <a href="https://github.com/Okymi-X/browai/security/policy">Security</a> <a href="https://github.com/Okymi-X/browai/issues">Report a fault</a></p>
+</footer>
+</body>
+</html>
