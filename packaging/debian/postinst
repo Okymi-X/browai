@@ -1,0 +1,6 @@
+#!/bin/sh
+# Ubuntu asks for the profile from now on, not only after the next start.
+set -e
+if [ "$1" = configure ] && command -v aa-enabled > /dev/null && aa-enabled --quiet 2> /dev/null; then
+  apparmor_parser --replace --write-cache --skip-bad-cache /etc/apparmor.d/browai || true
+fi

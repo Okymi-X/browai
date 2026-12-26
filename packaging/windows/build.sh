@@ -1,9 +1,15 @@
 #!/bin/bash
-# Builds Browai for Windows on Linux: packaging/windows/build.sh
+# Builds Browai for Windows on Linux: packaging/windows/build.sh [program|lint|tests|packages]
 #
-# Needs cargo with the target x86_64-pc-windows-gnu, mingw-w64-gcc, curl, bsdtar, zip and
-# glib-compile-schemas. With makensis (nsis) it makes an installer too. GTK for Windows comes
-# from MSYS2, in the versions and with the checksums of parts.txt.
+#   program   the folder target/windows/Browai. Needs cargo with the target
+#             x86_64-pc-windows-gnu, mingw-w64-gcc, curl, bsdtar, python3 and
+#             glib-compile-schemas. GTK for Windows comes from MSYS2, in the versions and
+#             with the checksums of parts.txt.
+#   lint      what clippy says about the parts for Windows; after `program`
+#   tests     the tests as programs, in target/windows/tests; after `program`
+#   packages  the zip and the installer from that folder. Needs zip and makensis (nsis).
+#
+# Without a word: the program and the packages.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -26,7 +32,7 @@ fetch() {
 }
 
 unpack() {
-  rm -rf "$work/root"
+  rm -rf "${work:?}/root"
   mkdir -p "$work/root"
   for part in "$parts"/*.zst; do
     bsdtar -xf "$part" -C "$work/root" --exclude '*/include/*' --exclude '*/share/doc/*' \
@@ -34,10 +40,13 @@ unpack() {
   done
 }
 
+cross() {
+  PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR=$PWD/$root/lib/pkgconfig \
+    PKG_CONFIG_SYSROOT_DIR=$PWD/$work/root cargo "$1" --locked --target "$target" "${@:2}"
+}
+
 build() {
-  export PKG_CONFIG_ALLOW_CROSS=1
-  export PKG_CONFIG_LIBDIR=$PWD/$root/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=$PWD/$work/root
-  cargo build --release --locked --target "$target" --bins --features terminal
+  cross build --release --bins --features terminal
 }
 
 # Copies the libraries a program needs, and those that they need.
@@ -61,26 +70,68 @@ collect() {
   bindings=$(cargo metadata --format-version 1 --locked --filter-platform "$target" |
     grep -o '"manifest_path":"[^"]*/webview2-com-sys-[^"]*"' | head -1 | cut -d'"' -f4)
   cp "$(dirname "$bindings")/x64/WebView2Loader.dll" "$folder/"
-  cp -r "$root/share/glib-2.0/schemas" "$folder/share/glib-2.0/"
+  cp -R "$root/share/glib-2.0/schemas" "$folder/share/glib-2.0/"
   glib-compile-schemas "$folder/share/glib-2.0/schemas"
   find "$folder/share/glib-2.0/schemas" -name '*.xml' -delete
+  add_licences
 }
 
-wrap() {
+add_licences() {
+  local texts=$folder/licenses
+  mkdir -p "$texts"
+  cp LICENSE "$texts/Browai.txt"
+  cp packaging/windows/webview2.txt "$texts/WebView2.txt"
+  packaging/notices.py "$target" > "$texts/Rust.txt"
+  cp -R "$root/share/licenses/." "$texts/"
+  sed 's/$/\r/' packaging/windows/libraries.txt > "$texts/Libraries.txt"
+}
+
+lint() {
+  cross clippy --all-targets --features terminal -- -D warnings
+}
+
+tests() {
+  local programs=$work/tests
+  rm -rf "$programs"
+  mkdir -p "$programs"
+  cross test --no-run --message-format=json |
+    python3 -c '
+import json, sys
+for line in sys.stdin:
+    built = json.loads(line)
+    if built.get("executable") and built["profile"]["test"]:
+        print(built["target"]["name"], built["executable"])' |
+    while read -r name file; do
+      x86_64-w64-mingw32-strip -o "$programs/$name.exe" "$file"
+    done
+  ls -l "$programs"
+}
+
+packages() {
   local name=Browai-$version-windows-x64
   rm -f "$work/$name.zip"
   (cd "$work" && zip -qr9 "$name.zip" Browai)
-  echo "$work/$name.zip"
-  if command -v makensis > /dev/null; then
-    makensis -V2 -DVERSION="$version" -DFOLDER="$PWD/$folder" \
-      -DOUTPUT="$PWD/$work/$name-setup.exe" -DICON="$PWD/brand/app-icon.ico" \
-      packaging/windows/setup.nsi
-    echo "$work/$name-setup.exe"
-  fi
+  makensis -V2 -DVERSION="$version" -DFOLDER="$PWD/$folder" \
+    -DOUTPUT="$PWD/$work/$name-setup.exe" -DICON="$PWD/brand/app-icon.ico" \
+    packaging/windows/setup.nsi
+  ls -l "$work/$name"*
 }
 
-fetch
-unpack
-build
-collect
-wrap
+program() {
+  fetch
+  unpack
+  build
+  collect
+}
+
+case ${1:-} in
+  program | lint | tests | packages) "$1" ;;
+  "")
+    program
+    packages
+    ;;
+  *)
+    echo "unknown step: $1" >&2
+    exit 2
+    ;;
+esac

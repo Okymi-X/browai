@@ -1,0 +1,18 @@
+Browai is free software under the MIT licence (Browai.txt).
+
+The .dll files beside Browai.exe are parts of other projects, unchanged, as the
+MSYS2 project builds them. Several of them, among them GTK, GLib, Pango, Cairo and
+librsvg, are under the GNU Lesser General Public License. Their licence texts are
+in the folders here. You may replace each of these files with a version of your own.
+
+The exact versions, with their checksums, are listed in
+  https://github.com/Okymi-X/browai/blob/main/packaging/windows/parts.txt
+Their source code and build instructions are at
+  https://github.com/msys2/MINGW-packages
+  https://repo.msys2.org/mingw/sources/
+
+WebView2Loader.dll belongs to the Microsoft Edge WebView2 SDK (WebView2.txt). The
+engine that shows the pages, WebView2, is a part of Windows and does not come with
+Browai.
+
+Rust.txt has the licence texts of the Rust packages built into Browai.exe.
