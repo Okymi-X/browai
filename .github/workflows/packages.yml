@@ -46,6 +46,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Let the engine use its sandbox
+        run: sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Build it as somebody who is not root
         run: |
           pacman -Syu --noconfirm --needed rust python webkit2gtk-4.1 libsecret xdg-dbus-proxy \
