@@ -86,7 +86,7 @@ Violet in the window means the AI. Everything else is yours, and `Escape` takes 
 | see what a page logs while it drives | see your history, and what you did yourself |
 | use a picture as a camera on your own sites | let a site use the real camera, microphone or screen |
 
-Browai does not solve CAPTCHAs, does not hide that it is a program, and opens no network port. What a page says reaches the AI marked as text from a website, so that a page cannot pass for an instruction.
+Browai does not solve CAPTCHAs, does not hide that it is a program, and opens no network port. What a page says reaches the AI marked as text from a website. That makes tricks harder, not impossible, so watch it where it matters.
 
 ## Without an AI
 
