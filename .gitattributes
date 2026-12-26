@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.webp binary
+*.gif binary
+*.webm binary
+*.woff2 binary
+Cargo.lock linguist-generated
+packaging/windows/parts.txt linguist-generated
