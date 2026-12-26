@@ -330,3 +330,11 @@
 - Acceptance: https://browai.okymi.org shows within one screen what Browai is, gives one command to install it for each system, and lets a visitor try who drives; it works on a phone, by keyboard, in light and dark, and loads nothing from others; the server can be set up again from the repository
 - Verification: looked at with Browai at 1440 and 390 points, in light and dark. Its page check at 360, 820 and 1440 finds no script error, failed request, overflow, missing name, low contrast or small target. As a visitor, on both widths: took over, chose another cabin, typed a name, gave back; the AI filled in the rest and kept what was chosen, then handed over, and Reserve answered. Caddyfile validated, shellcheck clean, headers read from the public address, the page arrives unchanged, the shop on the same server answers as before
 - Allow: risky site/public/page.js - the markup is one of two icons written in the script itself
+
+## T-038 After the first release
+- Status: todo
+- Type: fix
+- Branch: -
+- Depends: T-037
+- Acceptance: the animation shows no pointer but the one of the AI; the README promises no more than the security policy; updates of dependencies come only where they can work; what the website says was tried has been tried
+- Verification: -
