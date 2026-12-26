@@ -314,9 +314,10 @@
 - Verification: `cargo test`: 69 unit tests, 2 of `browai ctl`, 3 over MCP, and all page tests, hidden and in a visible window on the desktop; `cargo clippy --all-targets` for Linux and Windows. By hand: names, whole page and screens side by side on Wikipedia and rust-lang.org; the notice with a stand-in for the notification service (shown, clicked, withdrawn at the end); on example.com the simulated camera only after the person's switch in the settings, and not on example.org. Not tried: these parts on Windows, which belongs to T-032
 
 ## T-036 A repository others can use
-- Status: doing
+- Status: done
 - Type: chore
 - Branch: chore/T-036-github
 - Depends: T-032
 - Acceptance: on GitHub a newcomer sees within one screen what Browai is and how to install it; the licence, the rules for contributors and the way to report a fault in security are written down; every change is built and tested on Linux and Windows by itself; a tag alone makes a release with packages for Linux and Windows and their checksums
 - Verification: GitHub Actions run of pull request 1, all jobs passed: lints; 73 unit tests, the terminal, MCP and page tests on Ubuntu 24.04 (WebKitGTK 2.52); .deb, archive, Arch package, installer and zip built, installed and tried; the same tests with the installed program on Windows Server 2025. By hand: the .deb on Debian 13 opens a page and sees it. The CI found four faults that are fixed: an address the engine refuses was told as opened, the first terminal command could come before the first page, and two tests that hurried. Not tried there: the camera question, as that Windows has no camera
+- Allow: secret .github/workflows/security.yml - public digests that pin container images, not credentials
