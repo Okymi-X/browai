@@ -1,8 +1,8 @@
 # Memory
 
 ## Current state
-- main has T-001..T-032, T-034, T-035: Browai for Linux and for Windows (WebView2), tried on a real Windows 11 at 150 % in dark mode; installer from packaging/windows/build.sh, package from packaging/PKGBUILD
-- open: T-033 macOS. It needs a Mac, or macOS runners after the person agreed to push the repository; the seam is src/engine/web with its two halves linux and windows as models
+- main has T-001..T-032, T-034, T-035: Browai for Linux and for Windows (WebView2), tried on a real Windows 11 at 150 % in dark mode; installed on both computers of the person and connected to Claude there (user scope)
+- open: T-033 macOS, left to contributors with a Mac; T-033 in docs/TASKS.md says where to start
 - not tried: Windows 10, screens of different sizes, Windows Hello with a real person; Browai.exe is not signed
 
 ## Decisions

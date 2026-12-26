@@ -293,8 +293,8 @@
 - Type: feat
 - Branch: feat/T-033-macos
 - Depends: T-032
-- Acceptance: Browai runs on macOS over the engine of the system, through the same single place that names the engine; what could not be tried without a Mac is named
-- Verification: pending
+- Acceptance: Browai runs on macOS over the engine of the system (WKWebView), through the same single place that names the engine; the page tests that apply pass on a Mac
+- Verification: pending. Left to contributors with a Mac, as the person decided. Start with a folder `macos` in `src/engine/web`, which gives the same names as `windows` there; the other places with a half for each system are found with `rg "cfg\(windows\)" src`
 
 ## T-034 Faults found in a day of use
 - Status: done
