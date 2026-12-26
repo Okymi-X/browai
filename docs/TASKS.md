@@ -265,12 +265,12 @@
 - Allow: risky tests/signing/mod.rs - the test sets three variables before any thread starts, so that the keyring of the person is never touched; the block states its safety argument
 
 ## T-032 Browai.exe for Windows
-- Status: doing
+- Status: done
 - Type: feat
 - Branch: feat/T-032-browai-exe
 - Depends: T-031
 - Acceptance: a Windows program of its own, without WSL and without anything of Edge to be seen: the window, cards, cursor, settings and sign-ins of Browai over the web engine that is part of Windows; the AI drives it over stdio with the same tools; the page tests that apply pass on a Windows machine; built on Linux by one documented command; as large as the desktop wants it (125, 150 %) and in its light or dark, the taskbar stays in front; an installer for one person; Linux stays as it is
-- Verification: pending
+- Verification: on a Windows 11 computer at 150 % in dark mode and before that in a Windows machine at 100 %: all page tests in a visible window (57) and hidden (54), 3 over MCP and 2 of `browai ctl`; the installed package looked at there: size, taskbar, theme, cards, settings, devices, place of menus. On Linux `cargo test` with 73 unit tests and all page tests, and `cargo clippy --all-targets` for both systems. Not tried: Windows 10, several screens with different sizes, a passkey with a real finger or face; the program is not signed
 - Allow: risky src/ai/pipes/windows.rs - the handles of standard input and output are only to be had from the system; each block states its safety argument
 - Allow: risky src/browser/links/windows.rs - one call lets the window that is open come to the front; each block states its safety argument
 - Allow: risky src/engine/memory/windows.rs - the memory of the processes is asked of the system; each block states its safety argument
