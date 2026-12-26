@@ -284,6 +284,9 @@
 - Allow: risky src/engine/web/windows/view.rs - GDK's window handle is not in the bindings, and windows of the system are made and moved; each block states its safety argument
 - Allow: risky src/keys/keyring/windows.rs - the credential store of Windows gives pointers; each block states its safety argument
 - Allow: risky src/shell/window/taskbar.rs - a mark on the window tells the taskbar to stay in front; each block states its safety argument
+- Allow: risky src/engine/web/linux/*.rs - moved unchanged from src/engine/raw.rs into the half of Linux; each unsafe block states its safety argument
+- Allow: risky tests/pages.rs - the test sets one variable for the engine before any thread starts; the block states its safety argument
+- Allow: secret packaging/windows/browai.manifest - the public name of a part of Windows that every program with today's dialogs gives, no secret
 
 ## T-033 Browai for macOS
 - Status: todo
